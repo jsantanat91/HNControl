@@ -1,5 +1,9 @@
 # HN Control — notas de versión
 
+## Web 2.6.7 · 3 de diciembre de 2026
+
+- Directorio de clientes y contactos para HN Support con la credencial de integración existente. Se excluyen prospectos temporales. Sin cambios a la APK ni migraciones de Control.
+
 ## APK 2.3.3 · 27 de noviembre de 2026
 
 - Nuevo icono de conectividad en el teléfono, al abrir la app y en la pantalla de acceso.

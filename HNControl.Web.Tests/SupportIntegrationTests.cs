@@ -50,6 +50,13 @@ internal static class SupportIntegrationTests
         db.ServiceInventoryItems.Add(new ServiceInventoryItem { Name="Servicio inactivo",IsActive=false });
         await db.SaveChangesAsync();
         JsonElement Json(IActionResult result) => JsonSerializer.SerializeToElement(((ObjectResult)result).Value,new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        db.ClientContacts.Add(new ClientContact { ClientId=client.Id,Name="Compras",Email="compras@example.test" });
+        await db.SaveChangesAsync();
+        var directory = Json(await controller.DirectorySnapshot(default)).GetProperty("items");
+        var people = directory.EnumerateArray().Single(c=>c.GetProperty("id").GetGuid()==client.Id).GetProperty("contacts");
+        check(people.GetArrayLength()==2 && people[0].GetProperty("isPrimary").GetBoolean()
+            && !people[1].GetProperty("isPrimary").GetBoolean() && directory.GetArrayLength()==3,
+            "Support: directorio incluye ficha, contacto secundario y estado inactivo sin credenciales");
         var catalog = Json(await controller.List());
         var item = catalog.GetProperty("items")[0];
         check(catalog.GetProperty("total").GetInt32()==1 && item.GetProperty("providerAccountNumber").GetString()=="ACCOUNT-001"

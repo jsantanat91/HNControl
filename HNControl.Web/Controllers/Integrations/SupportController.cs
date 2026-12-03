@@ -51,6 +51,30 @@ public class SupportController(ApplicationDbContext db, IConfiguration config, S
         technicians = await db.EmployeeProfiles.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.FullName).Select(x => new { id = x.UserId, name = x.FullName }).ToListAsync(),
     });
 
+    // One read-only snapshot: the receiver never reconciles from a partial page.
+    [HttpGet("directory")]
+    public async Task<IActionResult> DirectorySnapshot(CancellationToken cancellationToken)
+    {
+        var clients = await db.Clients.AsNoTracking().AsSingleQuery().Where(c => !c.IsTemporaryLead)
+            .OrderBy(c => c.Id).Select(c => new {
+                c.Id, c.ClientCode, c.Name, c.Rfc, c.IsActive, c.ContactName, c.Email, c.Phone,
+                Contacts = c.Contacts.OrderByDescending(p => p.IsPrimary).ThenBy(p => p.Id)
+                    .Select(p => new DirectoryPerson(p.Id.ToString(),p.Name,p.Email,p.Phone,p.Role,p.IsPrimary)).ToList()
+            }).ToListAsync(cancellationToken);
+        var items = clients.Select(c => {
+            var contacts = c.Contacts;
+            if (!string.IsNullOrWhiteSpace(c.ContactName) || !string.IsNullOrWhiteSpace(c.Email) || !string.IsNullOrWhiteSpace(c.Phone)) {
+                var i = contacts.FindIndex(p => !string.IsNullOrWhiteSpace(c.Email)
+                    && string.Equals(p.Email.Trim(),c.Email.Trim(),StringComparison.OrdinalIgnoreCase)
+                    && (string.IsNullOrWhiteSpace(c.ContactName) || string.Equals(p.Name.Trim(),c.ContactName.Trim(),StringComparison.OrdinalIgnoreCase)));
+                if (i < 0) contacts.Insert(0,new DirectoryPerson("main",c.ContactName ?? c.Name,c.Email ?? "",c.Phone ?? "","",true));
+                else contacts[i] = contacts[i] with { IsPrimary = true };
+            }
+            return new { c.Id,c.ClientCode,c.Name,c.Rfc,c.IsActive,contacts };
+        }).ToList();
+        return Ok(new { version = 1, total = items.Count, items });
+    }
+
     private async Task<object?> ReadOrder(long ticketId) {
         var link = await db.SupportOrderLinks.AsNoTracking().Include(x => x.Order).SingleOrDefaultAsync(x => x.SourceId == Source && x.TicketId == ticketId);
         if (link?.Order == null) return null;
@@ -102,6 +126,7 @@ public class SupportController(ApplicationDbContext db, IConfiguration config, S
     }
 }
 
+public sealed record DirectoryPerson(string Id,string Name,string Email,string Phone,string Role,bool IsPrimary);
 public sealed record ServiceDto(Guid Id,string Name,bool IsActive,string CarrierKey,string OtherCarrierName,Guid? ClientId,string ClientName,
     string ClientCode,Guid? AccountId,string AccountLabel,string ProviderAccountNumber,bool AccountIsActive,string ServiceNumber,
     string SerialNumber,string KitNumber,string DeviceModel,string PlanName,decimal? SpeedMbps,string PhysicalLocation,
