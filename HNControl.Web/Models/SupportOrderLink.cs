@@ -10,6 +10,7 @@ public class SupportOrderLink
     public Guid OrderId { get; set; }
     public ServiceOrder? Order { get; set; }
     public Guid? InventoryServiceId { get; set; }
+    [ConcurrencyCheck] public DateTime? VisitAtUtc { get; set; }
     [MaxLength(200)] public string RequestedBy { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

@@ -3,9 +3,13 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.8";
+    public const string Version = "2.6.9";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.9", new DateOnly(2026, 12, 3), "Citas de soporte en órdenes de servicio", new[]
+        {
+            new ReleaseChange("Integración", "Support puede crear o reagendar la visita sobre la misma orden. La hora CDMX queda en las instrucciones del técnico. Migración aditiva de SupportOrderLinks; sin cambios a la APK.")
+        }),
         new ReleaseNote("2.6.8", new DateOnly(2026, 12, 3), "Factibilidad con el formulario 2.5", new[]
         {
             new ReleaseChange("Factibilidad", "El detalle solo muestra Presupuesto en levantamientos anteriores: el formulario 2.5 ya no lo pregunta (ni cargo ni giro). Sin SQL ni configuración nueva.")

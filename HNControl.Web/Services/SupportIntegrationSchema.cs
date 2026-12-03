@@ -10,5 +10,6 @@ CREATE TABLE IF NOT EXISTS "SupportOrderLinks" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "IX_SupportOrderLinks_SourceId_TicketId" ON "SupportOrderLinks"("SourceId","TicketId");
 CREATE INDEX IF NOT EXISTS "IX_SupportOrderLinks_OrderId" ON "SupportOrderLinks"("OrderId");
+ALTER TABLE "SupportOrderLinks" ADD COLUMN IF NOT EXISTS "VisitAtUtc" timestamptz;
 """;
 }

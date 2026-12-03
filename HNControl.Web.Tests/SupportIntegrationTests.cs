@@ -101,6 +101,23 @@ internal static class SupportIntegrationTests
         db.SupportOrderLinks.Add(new SupportOrderLink { TicketId=1,OrderId=order.Id });
         var rejected=false;try{await db.SaveChangesAsync();}catch(DbUpdateException){rejected=true;db.ChangeTracker.Clear();}
         check(rejected && await db.SupportOrderLinks.CountAsync()==2, "Support: la base rechaza físicamente un segundo vínculo con el mismo ticket");
+        var when = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(2).AddHours(16),TimeSpan.Zero);
+        var visit = new VisitOrderInput {TicketId=3,ClientId=other.Id,Title="Visita por ticket manual",Description="Revisar el enlace en sitio.",RequestedBy="Soporte",
+            StartDate=DateOnly.FromDateTime(when.UtcDateTime),EndDate=DateOnly.FromDateTime(when.UtcDateTime),VisitAt=when};
+        var initial = Json(await controller.Schedule(visit)).GetProperty("order");
+        var visitId=initial.GetProperty("id").GetGuid();
+        check(initial.GetProperty("visitAt").GetDateTimeOffset()==when && initial.GetProperty("clientId").GetGuid()==other.Id
+            && (await db.ServiceOrders.FindAsync(visitId))!.Description.Contains("Cita en sitio (CDMX)"), "Visita: creación con fecha, hora e instrucciones para el técnico");
+        var beforeRetry=mail.Attempts;
+        check(Json(await controller.Schedule(visit)).GetProperty("reused").GetBoolean() && mail.Attempts==beforeRetry,"Visita: un reintento no duplica orden ni aviso de creación");
+        visit.VisitAt=when.AddDays(1);
+        check(await controller.Schedule(visit) is ConflictObjectResult,"Visita: no sobrescribe la cita de un formulario desactualizado");
+        visit.ExpectedVisitAt=when;
+        check(Json(await controller.Schedule(visit)).GetProperty("order").GetProperty("id").GetGuid()==visitId && await db.ServiceOrders.CountAsync()==3,"Visita: reprogramación sobre la misma orden");
+        visit.ClientId=client.Id;
+        check(await controller.Schedule(visit) is ConflictObjectResult,"Visita: rechaza una orden existente de otro cliente");
+        visit.TicketId=2;visit.ClientId=other.Id;visit.ExpectedVisitAt=null;
+        check(Json(await controller.Schedule(visit)).GetProperty("reused").GetBoolean() && await db.ServiceOrders.CountAsync()==3,"Visita: agenda sobre una orden manual preexistente");
     }
     private sealed class TestEmail:IEmailSender {
         public int Attempts {get;private set;}

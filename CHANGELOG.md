@@ -1,5 +1,9 @@
 # HN Control — notas de versión
 
+## Web 2.6.9 · 3 de diciembre de 2026
+
+Citas de Support con fecha y hora en la orden técnica. Un ticket conserva su orden al reintentar o reagendar. Migración aditiva incluida en el SQL de integración; sin cambios móviles.
+
 ## Web 2.6.8 · 3 de diciembre de 2026
 
 - Factibilidad: el detalle muestra *Presupuesto* solo si el levantamiento lo trae. El formulario 2.5 ya no pregunta presupuesto, cargo ni giro; esos datos llegan vacíos y Control los tolera.

@@ -79,16 +79,56 @@ public class SupportController(ApplicationDbContext db, IConfiguration config, S
         var link = await db.SupportOrderLinks.AsNoTracking().Include(x => x.Order).SingleOrDefaultAsync(x => x.SourceId == Source && x.TicketId == ticketId);
         if (link?.Order == null) return null;
         return new { id = link.OrderId, ticketId, title = link.Order.Title, status = link.Order.Status.GetDisplayName(),
+            clientId = link.Order.ClientId, serviceId = link.InventoryServiceId,
+            visitAt = link.VisitAtUtc is DateTime at ? DateTime.SpecifyKind(at,DateTimeKind.Utc) : (DateTime?)null,
             createdAt = link.CreatedAt, path = $"/Admin/ServiceOrders/Details/{link.OrderId}" };
     }
     [HttpGet("orders/{ticketId:long}")]
     public async Task<IActionResult> Order(long ticketId) => Ok(new { order = await ReadOrder(ticketId) });
 
     [HttpPost("orders")]
-    public async Task<IActionResult> Create(CreateOrderInput input) {
+    public Task<IActionResult> Create(CreateOrderInput input) => SaveOrder(input, null);
+
+    [HttpPost("orders/visit")]
+    public Task<IActionResult> Schedule(VisitOrderInput input) =>
+        input.VisitAt is null || input.VisitAt.Value <= DateTimeOffset.UtcNow
+        ? Task.FromResult<IActionResult>(BadRequest(new { message = "La visita requiere una fecha futura." }))
+        : SaveOrder(input, input);
+
+    private static string VisitLine(DateTime utc) => "Cita en sitio (CDMX): " +
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneInfo.FindSystemTimeZoneById("America/Mexico_City")).ToString("yyyy-MM-dd HH:mm");
+
+    private async Task<IActionResult> ScheduleExisting(VisitOrderInput input) {
+        var link = await db.SupportOrderLinks.Include(x => x.Order).SingleAsync(x => x.SourceId == Source && x.TicketId == input.TicketId);
+        var order = link.Order!;
+        if (order.ClientId != input.ClientId || link.InventoryServiceId != input.ServiceId)
+            return Conflict(new { message = "La orden corresponde a otro cliente o servicio." });
+        var when = input.VisitAt!.Value.UtcDateTime;
+        if (order.Status is not (ServiceOrderStatus.Created or ServiceOrderStatus.InProgress))
+            return Conflict(new { message = "La orden ya no admite citas." });
+        if (link.VisitAtUtc != when) {
+            if (link.VisitAtUtc != input.ExpectedVisitAt?.UtcDateTime)
+                return Conflict(new { message = "La cita cambió. Consulta de nuevo la orden." });
+            var description = order.Description;
+            if (link.VisitAtUtc is DateTime previous && description.StartsWith(VisitLine(previous)+"\n",StringComparison.Ordinal))
+                description = description[(VisitLine(previous).Length+1)..];
+            var updated = VisitLine(when)+"\n"+description;
+            if (updated.Length > 2000) return BadRequest(new {message="No hay espacio para la cita en las instrucciones de la orden."});
+            order.Description = updated;
+            if (order.Status == ServiceOrderStatus.Created) order.StartedAt = when;
+            if (order.EstimatedEndDate == null || order.EstimatedEndDate < when) order.EstimatedEndDate = when;
+            link.VisitAtUtc = when;
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateConcurrencyException) { return Conflict(new {message="Otro operador actualizó la cita."}); }
+        }
+        return Ok(new { order=await ReadOrder(input.TicketId), reused=true });
+    }
+
+    private async Task<IActionResult> SaveOrder(CreateOrderInput input, VisitOrderInput? visit) {
         if (input.TicketId <= 0 || input.ClientId == Guid.Empty || input.Title.Trim().Length < 5 || Source.Length > 80) return BadRequest(new { message = "Datos de orden inválidos." });
         var previous = await ReadOrder(input.TicketId);
-        if (previous != null) return Ok(new { order = previous, reused = true });
+        if (previous != null) return visit != null ? await ScheduleExisting(visit) : Ok(new { order = previous, reused = true });
+        if (visit?.ExpectedVisitAt != null) return Conflict(new {message="La orden esperada no existe."});
         if (!await db.Clients.AnyAsync(x => x.Id == input.ClientId && x.IsActive && !x.IsTemporaryLead)) return BadRequest(new { message = "Selecciona un cliente activo de Control." });
         if (input.ServiceId.HasValue) {
             var service = await db.ServiceInventoryItems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == input.ServiceId && x.IsActive);
@@ -106,18 +146,23 @@ public class SupportController(ApplicationDbContext db, IConfiguration config, S
             DeliveryJson = new HNControl.Shared.OrderDeliveryData { Kind = "service" }.Serialize(),
             PublicToken = Guid.NewGuid().ToString("N"), CreatedAt = DateTime.UtcNow, CurrentArea = ServiceOrderWorkflowArea.Levantamiento
         };
+        if (visit?.VisitAt is DateTimeOffset appointment) {
+            order.StartedAt = appointment.UtcDateTime;
+            if (order.EstimatedEndDate < order.StartedAt) order.EstimatedEndDate = order.StartedAt;
+            order.Description = VisitLine(appointment.UtcDateTime)+"\n"+order.Description;
+        }
         // The unique source/ticket link is committed with the order before any notifications.
         await using (var tx = await db.Database.BeginTransactionAsync()) {
             db.ServiceOrders.Add(order);
             var template = await db.ServiceOrderChecklistTemplates.Include(x => x.Items).Where(x => x.IsActive && x.Type == input.Type).OrderBy(x => x.Name).FirstOrDefaultAsync();
             if (template != null) foreach(var item in template.Items.OrderBy(x => x.SortOrder)) order.Checklist.Add(new ServiceOrderChecklistItem { OrderId = order.Id, SortOrder = item.SortOrder, Category = item.Category, Title = item.Title, IsRequired = item.IsRequired, IsDone = false, Notes = "" });
-            db.SupportOrderLinks.Add(new SupportOrderLink { SourceId = Source, TicketId = input.TicketId, OrderId = order.Id, InventoryServiceId = input.ServiceId, RequestedBy = input.RequestedBy });
+            db.SupportOrderLinks.Add(new SupportOrderLink { SourceId = Source, TicketId = input.TicketId, OrderId = order.Id, InventoryServiceId = input.ServiceId, RequestedBy = input.RequestedBy, VisitAtUtc=visit?.VisitAt?.UtcDateTime });
             notifications.QueueCreated(order);
             try { await db.SaveChangesAsync(); await tx.CommitAsync(); }
             catch (DbUpdateException) {
                 await tx.RollbackAsync(); db.ChangeTracker.Clear();
                 var concurrent = await ReadOrder(input.TicketId);
-                if (concurrent != null) return Ok(new { order = concurrent, reused = true });
+                if (concurrent != null) return visit != null ? Conflict(new {message="La orden ya se creó. Consulta y confirma su cita."}) : Ok(new { order = concurrent, reused = true });
                 throw;
             }
         }
@@ -131,7 +176,11 @@ public sealed record ServiceDto(Guid Id,string Name,bool IsActive,string Carrier
     string ClientCode,Guid? AccountId,string AccountLabel,string ProviderAccountNumber,bool AccountIsActive,string ServiceNumber,
     string SerialNumber,string KitNumber,string DeviceModel,string PlanName,decimal? SpeedMbps,string PhysicalLocation,
     string SupportPhone,string Lan,string Ddns,string FixedIp,DateTime UpdatedAt);
-public sealed class CreateOrderInput {
+public sealed class VisitOrderInput : CreateOrderInput {
+    [Required] public DateTimeOffset? VisitAt {get;set;}
+    public DateTimeOffset? ExpectedVisitAt {get;set;}
+}
+public class CreateOrderInput {
     public long TicketId { get; set; }
     public Guid ClientId { get; set; }
     public Guid? ServiceId { get; set; }
