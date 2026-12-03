@@ -253,7 +253,8 @@
                 <div class="col-md-6"><span class="text-muted">Ciudad:</span> @s.City</div>
                 <div class="col-md-6"><span class="text-muted">Dirección:</span> @s.Address</div>
                 <div class="col-md-6"><span class="text-muted">Urgencia:</span> @s.Urgency</div>
-                <div class="col-md-6"><span class="text-muted">Presupuesto:</span> @s.Budget</div>
+                @* El formulario 2.5 ya no pregunta presupuesto; solo se muestra en levantamientos anteriores. *@
+                @if (!string.IsNullOrEmpty(s.Budget)) { <div class="col-md-6"><span class="text-muted">Presupuesto:</span> @s.Budget</div> }
                 @if (!string.IsNullOrEmpty(s.Executive)) { <div class="col-md-6"><span class="text-muted">Ejecutivo:</span> @s.Executive</div> }
                 @if (!string.IsNullOrEmpty(s.Visit)) { <div class="col-md-6"><span class="text-muted">Visita técnica:</span> @s.Visit</div> }
             </div>

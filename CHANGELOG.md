@@ -1,5 +1,10 @@
 # HN Control — notas de versión
 
+## Web 2.6.8 · 3 de diciembre de 2026
+
+- Factibilidad: el detalle muestra *Presupuesto* solo si el levantamiento lo trae. El formulario 2.5 ya no pregunta presupuesto, cargo ni giro; esos datos llegan vacíos y Control los tolera.
+- **Despliegue:** sin SQL ni configuración nueva.
+
 ## Web 2.6.7 · 3 de diciembre de 2026
 
 - Directorio de clientes y contactos para HN Support con la credencial de integración existente. Se excluyen prospectos temporales. Sin cambios a la APK ni migraciones de Control.
