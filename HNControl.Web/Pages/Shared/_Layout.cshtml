@@ -53,6 +53,7 @@
     var canSalesQuotes = CanAction(HNControl.Web.Models.AppActions.SalesQuotesView) || CanAction(HNControl.Web.Models.AppActions.SalesQuotesManage);
     var canSalesCalls = CanAction(HNControl.Web.Models.AppActions.SalesCallsView);
     var canSalesFeasibility = CanAction(HNControl.Web.Models.AppActions.SalesFeasibilityView);
+    var canSolutionProposals = canSalesFeasibility && Has(AppModules.Sales) && (canSalesQuotes || CanAction(AppActions.ClientsEdit));
     var canSalesTemplates = CanAction(HNControl.Web.Models.AppActions.TemplatesManage);
     var canSalesCatalog = CanAction(HNControl.Web.Models.AppActions.SalesCatalogView) || CanAction(HNControl.Web.Models.AppActions.SalesCatalogManage);
     var canClientsOwn = CanAction(HNControl.Web.Models.AppActions.ClientsViewOwn);
@@ -241,6 +242,10 @@
                             }
                         </a>
                     }
+                    @if (canSolutionProposals)
+                    {
+                        <a class="hn-side-link @Active("/Ventas/Propuesta")" asp-page="/Sales/Proposals"><span class="hn-side-icon"><i class="bi bi-file-earmark-check"></i></span><span class="hn-side-text">Propuestas</span></a>
+                    }
                     <a class="hn-side-link @Active("/Admin/ServiceOrders")" asp-page="/Admin/ServiceOrders/Index">
                         <span class="hn-side-icon"><i class="bi bi-clipboard-check"></i></span>
                         <span class="hn-side-text">&Oacute;rdenes</span>
@@ -420,6 +425,10 @@
                             }
                         </a>
                     }
+                    @if (canSolutionProposals)
+                    {
+                        <a class="hn-side-link @Active("/Ventas/Propuesta")" asp-page="/Sales/Proposals"><span class="hn-side-icon"><i class="bi bi-file-earmark-check"></i></span><span class="hn-side-text">Propuestas</span></a>
+                    }
                     @if (Has(AppModules.ServiceOrders))
                     {
                         <a class="hn-side-link @Active("/ServiceOrders")" asp-page="/ServiceOrders/Index">
@@ -578,7 +587,7 @@
             <main class="hn-main">
                 <div class="container-xl">
                     @* Factibilidad (2.6.2) es un módulo aislado: sin el submenú ni las acciones de cotización de Ventas. *@
-                    @if (isSalesPath && !path.StartsWith("/Ventas/Factibilidad", StringComparison.OrdinalIgnoreCase)) { <partial name="~/Pages/Sales/_SalesSubmenu.cshtml" /> }
+                    @if (isSalesPath && !path.StartsWith("/Ventas/Factibilidad", StringComparison.OrdinalIgnoreCase) && !path.StartsWith("/Ventas/Propuesta", StringComparison.OrdinalIgnoreCase) && !path.StartsWith("/Sales/Proposal", StringComparison.OrdinalIgnoreCase)) { <partial name="~/Pages/Sales/_SalesSubmenu.cshtml" /> }
                     @RenderBody()
                     <script>
                         // Encabezado de cada módulo como card azul (2.6.2): el primer h1 de la página y sus botones.
@@ -657,6 +666,10 @@
                     @if (canSalesFeasibility)
                     {
                         <a class="hn-side-link @Active("/Ventas/Factibilidad")" href="/Ventas/Factibilidad"><span class="hn-side-icon"><i class="bi bi-pin-map"></i></span><span class="hn-side-text">Factibilidad</span>@if (feasibilityBadgeCount > 0){<span class="badge rounded-pill bg-danger ms-auto" title="Levantamientos nuevos">@feasibilityBadgeCount</span>}</a>
+                    }
+                    @if (canSolutionProposals)
+                    {
+                        <a class="hn-side-link @Active("/Ventas/Propuesta")" asp-page="/Sales/Proposals"><span class="hn-side-icon"><i class="bi bi-file-earmark-check"></i></span><span class="hn-side-text">Propuestas</span></a>
                     }
                     <a class="hn-side-link @Active("/Admin/ServiceOrders")" asp-page="/Admin/ServiceOrders/Index"><span class="hn-side-icon"><i class="bi bi-clipboard-check"></i></span><span class="hn-side-text">&Oacute;rdenes</span>@if (newServiceOrdersCount > 0){<span class="badge rounded-pill bg-danger ms-auto">@newServiceOrdersCount</span>}</a>
                     <a class="hn-side-link @Active("/Admin/Viaticos")" asp-page="/Admin/Viaticos/Index"><span class="hn-side-icon"><i class="bi bi-cash-stack"></i></span><span class="hn-side-text">Vi&aacute;ticos</span>@if (viaticosBadgeCount > 0){<span class="badge rounded-pill bg-danger ms-auto">@viaticosBadgeCount</span>}</a>
@@ -780,6 +793,10 @@
                                 }
                             </div>
                         </details>
+                    }
+                    @if (canSolutionProposals)
+                    {
+                        <a class="hn-side-link @Active("/Ventas/Propuesta")" asp-page="/Sales/Proposals"><span class="hn-side-icon"><i class="bi bi-file-earmark-check"></i></span><span class="hn-side-text">Propuestas</span></a>
                     }
                     @if (Has(AppModules.Knowledge))
                     { <a class="hn-side-link @Active("/Knowledge")" asp-page="/Knowledge/Index"><span class="hn-side-icon"><i class="bi bi-journal-text"></i></span><span class="hn-side-text">Documentos</span></a> }

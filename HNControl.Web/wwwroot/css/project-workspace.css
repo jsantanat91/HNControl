@@ -1,0 +1,54 @@
+.project-workspace { color: #182d48; }
+.project-workspace .pw-hero {
+    border-radius: 1rem;
+    padding: clamp(1.35rem, 4vw, 2.5rem);
+    background: radial-gradient(ellipse at 95% 5%, #264e79 0%, transparent 52%), #112742;
+    color: #fff;
+}
+.project-workspace .pw-hero h1 { margin: .8rem 0 .35rem; font-size: clamp(1.65rem, 4vw, 2.55rem); font-weight: 740; overflow-wrap: anywhere; }
+.project-workspace .pw-hero p { margin: 0 0 1.25rem; color: #d1e2f5; }
+.project-workspace .pw-status,
+.project-workspace .pw-badge { padding: .26rem .67rem; border-radius: 50rem; display: inline-block; font-size: .75rem; font-weight: 650; }
+.project-workspace .pw-status { color: #c4faec; background: #235555; }
+.project-workspace .pw-badge { color: #405873; background: #edf2f9; }
+.project-workspace .pw-badge-done { color: #175e50; background: #e2f4ee; }
+.project-workspace .pw-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin: 1rem 0; }
+.project-workspace .pw-summary > div { padding: .95rem 1rem; background: #fff; border: 1px solid #dce5ef; border-radius: .8rem; }
+.project-workspace .pw-summary span { display: block; color: #5c6f87; font-size: .78rem; margin-bottom: .35rem; }
+.project-workspace .pw-summary strong { font-size: 1.08rem; font-weight: 650; }
+.project-workspace .pw-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.project-workspace .pw-nav a { border-radius: 99px; padding: .48rem .86rem; text-decoration: none; background: #eaf1f8; color: #294566; font-size: .83rem; font-weight: 650; }
+.project-workspace .pw-nav a:hover, .project-workspace .pw-nav a:focus-visible { background: #dff2ee; color: #175e50; }
+.project-workspace .pw-card { border: 1px solid #dce5ef; border-radius: .9rem; margin-bottom: 1rem; padding: clamp(1rem, 2.5vw, 1.45rem); box-shadow: 0 4px 18px #1d35520c; scroll-margin-top: 5rem; }
+.project-workspace .pw-card-head { display: flex; align-items: flex-start; gap: .75rem; margin-bottom: 1.05rem; }
+.project-workspace .pw-card-head h2 { margin: 0 0 .2rem; font-size: 1.25rem; font-weight: 700; }
+.project-workspace .pw-card-head p { margin: 0; font-size: .87rem; color: #576c85; }
+.project-workspace .pw-icon { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; flex: 0 0 2.2rem; background: #e7f4f1; color: #13675c; border-radius: .65rem; font-size: 1.05rem; }
+.project-workspace .pw-progress { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; font-size: .82rem; font-weight: 650; }
+.project-workspace .pw-progress progress { flex: 1; accent-color: #168173; height: .72rem; }
+.project-workspace .pw-notes, .project-workspace .pw-reading dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.project-workspace .pw-checklist label { display: flex; align-items: baseline; gap: .55rem; margin-bottom: .45rem; }
+.project-workspace .pw-provider-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.project-workspace .pw-checklist label input { align-self: flex-start; flex: 0 0 auto; }
+.project-workspace textarea { min-width: 0; }
+.pw-charter-sheet { margin: 2rem auto; max-width: 48rem; padding: 0 1.2rem; color: #192f49; font: 15px system-ui, sans-serif; }
+.pw-charter-sheet header { border-top: 6px solid #185f63; border-bottom: 1px solid #cbd8e4; margin: 1.4rem 0; padding: .6rem 0 .8rem; }
+.pw-charter-sheet header p { font-size: .8rem; font-weight: 700; letter-spacing: .08em; }
+.pw-charter-sheet h1 { margin: .3rem 0; font-size: 2rem; }
+.pw-charter-sheet h2 { margin: .3rem 0; font-size: 1.15rem; }
+.pw-charter-sheet section { margin: 1.15rem 0; }
+.pw-charter-sheet section p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pw-charter-sheet h3 { break-after: avoid; margin: 0 0 .35rem; }
+.pw-charter-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.pw-charter-meta dt { font-weight: 700; }
+.pw-charter-meta dd { margin: .2rem 0 0; }
+@media (max-width: 650px) {
+    .project-workspace .pw-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .project-workspace .pw-provider-grid { grid-template-columns: 1fr; }
+    .project-workspace .pw-card-head:has(.pw-card-action) { flex-wrap: wrap; }
+    .project-workspace .pw-card-action { flex: 0 0 100%; }
+}
+@media print {
+    .pw-charter-sheet { margin: 0; max-width: none; }
+    .pw-print-hide { display: none; }
+}

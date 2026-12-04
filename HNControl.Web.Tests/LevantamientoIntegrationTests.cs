@@ -141,13 +141,21 @@ internal static class LevantamientoIntegrationTests
             && LevantamientoSurveyService.ReadSites("x.xlsx",[1,2,3]).Count==0,
             "Factibilidades: lee sitios (dirección y MB) de CSV y Excel, y tolera archivos dañados");
 
-        // ---------- Cliente y orden desde la factibilidad ----------
+        // Cliente y propuesta desde la factibilidad.
         var nuevo = Json(await controller.Survey(Input("lev-7","Nueva Empresa SA",rfc:"NUE010101AB2",sitesName:"sitios.xlsx",sites:ms.ToArray()), default));
         var nuevoId = nuevo.GetProperty("id").GetGuid();
         var hermano = Json(await controller.Survey(Input("lev-8","Nueva Empresa SA",rfc:"NUE010101AB2"), default)).GetProperty("id").GetGuid();
-        var (sinCliente, sinClienteError) = await surveys.CreateOrderAsync(nuevoId, "u1", "https://x/Ventas/Factibilidad/1");
-        check(!nuevo.GetProperty("clientLinked").GetBoolean() && sinCliente==null && sinClienteError!.Contains("cliente"),
-            "Factibilidades: no permite crear orden sin cliente");
+        using var zohoFixture = new FakeZohoBooks();
+        using var zoho = new ZohoBooksEstimates(zohoFixture, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
+        {
+            ["ZohoBooks:DataCenter"] = "com", ["ZohoBooks:OrganizationId"] = "12", ["ZohoBooks:ClientId"] = "demo-client",
+            ["ZohoBooks:ClientSecret"] = "demo-secret", ["ZohoBooks:RefreshToken"] = "demo-refresh"
+        }).Build());
+        var proposals = new SolutionProposalWorkflow(db, zoho);
+        const string estimateId = "90072000000009901";
+        var (sinCliente, sinClienteError) = await proposals.LinkAsync(nuevoId, estimateId, "u1", default);
+        check(!nuevo.GetProperty("clientLinked").GetBoolean() && sinCliente==null && sinClienteError!.Contains("cliente") && zohoFixture.Requests == 0,
+            "Factibilidades: no consulta Zoho ni crea propuesta sin cliente y dictamen viable");
         var (alta, _) = await surveys.CreateClientAsync(nuevoId, "u1");
         var altaDb = await db.Clients.AsNoTracking().Include(x => x.Contacts).SingleAsync(x => x.Id == alta!.Id);
         check(altaDb.ClientCode=="HN-0001" && altaDb.Name=="Nueva Empresa SA" && altaDb.Rfc=="NUE010101AB2" && altaDb.Kind==ClientKind.Moral
@@ -159,9 +167,9 @@ internal static class LevantamientoIntegrationTests
         check(otraVez==null && otraVezError!=null && await db.Clients.CountAsync(x => x.Rfc=="NUE010101AB2")==1,
             "Factibilidades: no duplica el cliente si ya está ligado");
         // ---------- Dictamen de viabilidad (2.6.3) ----------
-        var (sinDictamen, sinDictamenError) = await surveys.CreateOrderAsync(nuevoId, "u1", "x");
-        check(sinDictamen==null && sinDictamenError!.Contains("dictamen") && !await db.ServiceOrders.AnyAsync(),
-            "Dictamen: sin dictamen viable no se crea la orden aunque haya cliente");
+        var (sinDictamen, _) = await proposals.LinkAsync(nuevoId, estimateId, "u1", default);
+        check(sinDictamen==null && !await db.ServiceOrders.AnyAsync(),
+            "Dictamen: sin dictamen viable no se crea la propuesta aunque haya cliente");
         var todosSi = LevantamientoReview.Checks.ToDictionary(c => c.Key, c => (string?)LevantamientoReview.Yes);
         var pendientes = new Dictionary<string, string?> { ["cobertura"] = "si" };
         var conNo = new Dictionary<string, string?>(todosSi) { ["capacidad"] = "no" };
@@ -173,12 +181,12 @@ internal static class LevantamientoIntegrationTests
         var causa = "Sin capacidad en el nodo <Norte> hasta enero.";
         check(await surveys.DecideAsync(nuevoId, false, conNo, causa, "u1") == null, "Dictamen: registra no viable con su causa");
         var noViable = await db.LevantamientoSurveys.AsNoTracking().SingleAsync(x => x.Id == nuevoId);
-        var (ordenNoViable, ordenNoViableError) = await surveys.CreateOrderAsync(nuevoId, "u1", "x");
+        var (noViableProposal, _) = await proposals.LinkAsync(nuevoId, estimateId, "u1", default);
         var cuerpoNo = LevantamientoReview.EmailBody(noViable, 2, true);
         check(noViable.Status==LevantamientoSurveyStatus.NotFeasible && noViable.DecidedByUserId=="u1"
             && LevantamientoReview.Parse(noViable.ReviewChecksJson).Count==LevantamientoReview.Checks.Count
-            && ordenNoViable==null && ordenNoViableError!.Contains("no viable"),
-            "Dictamen: no viable detiene el flujo y no permite crear la orden");
+            && noViableProposal==null && zohoFixture.Requests==0,
+            "Dictamen: no viable detiene el flujo y no permite ligar propuesta");
         check(cuerpoNo.Contains("no viable por ahora") && cuerpoNo.Contains("&lt;Norte&gt;") && !cuerpoNo.Contains("<Norte>")
             && cuerpoNo.Contains("No disponible") && cuerpoNo.Contains("2 sitio(s)") && cuerpoNo.Contains("HN SOLUTIONS")
             && LevantamientoReview.EmailSubject(noViable).Contains("Resultado"),
@@ -189,32 +197,71 @@ internal static class LevantamientoIntegrationTests
             && await mailer.SendAsync(nuevoId, null) == null && correo.Sent is [{ To: "marta@nueva.test" }]
             && (await db.LevantamientoSurveys.AsNoTracking().SingleAsync(x => x.Id == nuevoId)).DecisionEmailSentAt != null,
             "Dictamen: envía el correo al contacto del levantamiento y registra el envío");
-        check(await surveys.DecideAsync(nuevoId, true, todosSi, "Cobertura confirmada.", "u1") == null
+        check(await surveys.DecideAsync(nuevoId, true, todosSi, "Cobertura confirmada.", "u1") != null
+            && await surveys.ReopenAsync(nuevoId, "Ya tenemos cobertura en el sitio.", "u2") == null
+            && (await db.LevantamientoSurveys.AsNoTracking().SingleAsync(x => x.Id == nuevoId)) is { Status: LevantamientoSurveyStatus.InReview } reopened
+            && LevantamientoSurveyService.DecisionHistory(reopened) is [{ Status: LevantamientoSurveyStatus.NotFeasible, ReopenedBy: "u2", EmailSentAt: not null }]
+            && await surveys.DecideAsync(nuevoId, true, todosSi, "Cobertura confirmada.", "u1") == null
             && (await db.LevantamientoSurveys.AsNoTracking().SingleAsync(x => x.Id == nuevoId)) is { Status: LevantamientoSurveyStatus.Feasible, DecisionEmailSentAt: null }
             && LevantamientoReview.EmailBody(await db.LevantamientoSurveys.AsNoTracking().SingleAsync(x => x.Id == nuevoId), 0, false) is { } cuerpoSi
             && cuerpoSi.Contains("Proyecto viable") && !cuerpoSi.Contains("Adjuntamos"),
-            "Dictamen: se puede cambiar a viable antes de la orden y queda pendiente reenviar el correo");
+            "Dictamen: reapertura conserva decisión y envío anteriores, y admite un dictamen nuevo");
 
-        var (orden, _) = await surveys.CreateOrderAsync(nuevoId, "u1", "https://control.test/Ventas/Factibilidad/" + nuevoId);
+        var (proposalId, linkError) = await proposals.LinkAsync(nuevoId, estimateId, "u1", default);
+        check(proposalId.HasValue && linkError==null && !await db.ServiceOrders.AnyAsync() && zohoFixture.Requests==3,
+            "Propuestas: la factibilidad viable consulta OAuth, estimación y PDF, sin crear una orden");
+        var proposal = await db.SolutionProposals.SingleAsync(x => x.Id == proposalId);
+        check(proposal.EstimateNumber == "EST-100" && proposal.ClientId == alta.Id && proposal.PdfSha256?.Length == 64
+            && (await proposals.LinkAsync(nuevoId, estimateId, "u1", default)).Id == proposalId && zohoFixture.Requests == 3,
+            "Propuestas: registra cliente, PDF y hash e impide duplicar al volver a vincular");
+        var originalPdf = proposal.PdfBytes!.ToArray();
+        proposal.SigningIssuedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
-        var guardada = await db.LevantamientoSurveys.AsNoTracking().SingleAsync(x => x.Id == nuevoId);
-        check(await surveys.DecideAsync(nuevoId, false, conNo, causa, "u1") is { } bloqueado && bloqueado.Contains("orden"),
-            "Dictamen: con orden creada ya no se puede cambiar");
-        check(orden!=null && orden.ClientId==alta.Id && orden.Type==ServiceOrderType.LevantamientoTecnico && guardada.ServiceOrderId==orden.Id
-            && guardada.Status==LevantamientoSurveyStatus.Feasible && orden.Description!.Contains("Av. Tres 1, MTY · 200 MB")
-            && orden.Description.Contains("Ancho de banda: 100 Mbps") && !orden.Description.Contains("google.com/maps"),
-            "Factibilidades: con cliente crea la orden de levantamiento con resumen y sitios");
-        check((await surveys.CreateOrderAsync(nuevoId, "u1", "x")).Order==null
+        zohoFixture.Status = "accepted";
+        zohoFixture.Pdf = "%PDF-1.7 revision 2";
+        check(await proposals.SyncAsync(proposal.Id, default) == null && proposal.ZohoStatus == "accepted"
+            && proposal.PdfBytes!.SequenceEqual(originalPdf) && zohoFixture.Requests == 5,
+            "Propuestas: sincroniza estado con token reutilizado y conserva el PDF que se envió a firma");
+        check(await surveys.ReopenAsync(nuevoId, "Otro cambio", "u2") is { } blocked && blocked.Contains("vigente")
             && await surveys.LinkClientAsync(nuevoId, client.Id, "u1")!=null
             && await surveys.LinkClientAsync(hermano, inactive.Id, "u1")!=null
             && await surveys.LinkClientAsync(hermano, client.Id, "u1")==null,
-            "Factibilidades: no repite orden ni cambia cliente con orden; solo liga a clientes activos");
+            "Factibilidades: conserva cliente con propuestas y bloquea reapertura mientras una propuesta esté vigente");
+        check(await proposals.VoidAsync(proposal.Id, "Se ajustó el alcance.", "u2", default) == null
+              && (await proposals.LinkAsync(nuevoId, estimateId, "u2", default)).Id is { } revisedId && revisedId != proposal.Id,
+            "Propuestas: archiva la revisión y permite ligar una nueva sin borrar las evidencias previas");
         var mismoRfc = Json(await controller.Survey(Input("lev-9","Empresa Lev SA de CV",rfc:"ABC010101XY1"), default)).GetProperty("id").GetGuid();
         await db.LevantamientoSurveys.Where(x => x.Id == mismoRfc).ExecuteUpdateAsync(x => x.SetProperty(s => s.ClientId, (Guid?)null));
         db.ChangeTracker.Clear();
         var (existente, _) = await surveys.CreateClientAsync(mismoRfc, "u1");
         check(existente?.Id==client.Id && await db.Clients.CountAsync(x => x.Rfc=="ABC010101XY1")==1,
             "Factibilidades: crear cliente con un RFC ya registrado liga al existente en lugar de duplicar");
+    }
+
+    private sealed class FakeZohoBooks : HttpMessageHandler, IHttpClientFactory
+    {
+        public int Requests { get; private set; }
+        public string Status { get; set; } = "sent";
+        public string Pdf { get; set; } = "%PDF-1.7 revision 1";
+
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            var uri = request.RequestUri!;
+            var isPdf = uri.Query.Contains("accept=pdf", StringComparison.Ordinal);
+            var body = request.Method == HttpMethod.Post
+                ? """{"access_token":"token-falso","expires_in":3600,"api_domain":"https://www.zohoapis.com"}"""
+                : isPdf ? Pdf : JsonSerializer.Serialize(new
+                {
+                    code = 0, estimate = new { estimate_id = uri.Segments.Last(), estimate_number = "EST-100", status = Status, customer_name = "Nueva Empresa SA" }
+                });
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, isPdf ? "application/pdf" : "application/json")
+            });
+        }
     }
 
     private sealed class CapturingEmail : IEmailSender

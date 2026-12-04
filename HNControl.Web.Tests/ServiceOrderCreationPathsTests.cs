@@ -4,20 +4,17 @@ using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using AdminCreate = HNControl.Web.Pages.Admin.ServiceOrders.CreateModel;
 using AdminDetails = HNControl.Web.Pages.Admin.ServiceOrders.DetailsModel;
 using AdminIndex = HNControl.Web.Pages.Admin.ServiceOrders.IndexModel;
 using ViaticsIndex = HNControl.Web.Pages.Admin.Viaticos.IndexModel;
-using FeasibilityPage = HNControl.Web.Pages.Sales.FeasibilityDetailModel;
 using TicketsPage = HNControl.Web.Pages.Tickets.IndexModel;
 
 internal static class ServiceOrderCreationPathsTests
@@ -80,40 +77,27 @@ internal static class ServiceOrderCreationPathsTests
         check(PendingNotice(create) && email.Attempts == 2 && !await db.ServiceOrderAuditLogs.AnyAsync(x => x.EventType == ServiceOrderAuditEvent.EmailSent),
             "Fallo SMTP en alta administrativa informa pendientes sin registrar correos enviados ni perder la orden");
 
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddSingleton(db);
-        services.AddIdentityCore<ApplicationUser>().AddEntityFrameworkStores<ApplicationDbContext>();
-        using var provider = services.BuildServiceProvider();
-        var userManager = provider.GetRequiredService<UserManager<ApplicationUser>>();
-        var feasibility = new LevantamientoSurvey
-        {
-            ExternalId = "lev-orden-1", ClientId = client.Id, Company = client.Name, Email = "cliente@example.test",
-            Services = "Internet dedicado", ContactName = "Contacto", Phone = "5500000000", Address = "Dirección de prueba",
-            Status = LevantamientoSurveyStatus.Feasible, DecidedAt = DateTime.UtcNow
-        };
-        db.LevantamientoSurveys.Add(feasibility);
+        var owner = new EmployeeProfile { UserId = "project-owner", FullName = "Responsable activo", IsActive = true };
+        db.EmployeeProfiles.Add(owner);
+        var project = new Project { ClientId = client.Id, AssignedUserId = owner.UserId, Title = "Proyecto integral" };
+        db.Projects.Add(project);
+        var contract = new ClientServiceContract { ClientId = client.Id, ProjectId = project.Id, Label = "Internet dedicado" };
+        db.ClientServiceContracts.Add(contract);
         await db.SaveChangesAsync();
-        var convert = Page(new FeasibilityPage(db, null!, userManager, new LevantamientoSurveyService(db), notices, null!, null!, config));
-        var conversionResult = await convert.OnPostCreateOrderAsync(feasibility.Id) as RedirectToPageResult;
-        await db.Entry(feasibility).ReloadAsync();
-        var convertedId = feasibility.ServiceOrderId!.Value;
-        var convertedSchedule = await RequestSnapshot(convertedId);
-        var convertedOrder = await db.ServiceOrders.AsNoTracking().SingleAsync(x => x.Id == convertedId);
-        check(conversionResult?.RouteValues?["id"]?.Equals(convertedId) == true
-            && feasibility.Status == LevantamientoSurveyStatus.Feasible && convertedOrder.Type == ServiceOrderType.LevantamientoTecnico
-            && convertedOrder.Description!.Contains("https://control.example.test/Ventas/Factibilidad/" + feasibility.Id)
-            && convertedSchedule?.ScheduledDateConfirmed == false,
-            "Factibilidad → orden de levantamiento guarda orden, vínculo y solicitud de avisos aunque SMTP falle");
-        check(PendingNotice(convert) && email.Attempts == 4,
-            "Factibilidad → orden muestra aviso de entrega pendiente para Ingeniería y cliente");
-        var countBeforeRepeat = await db.ServiceOrders.CountAsync();
-        var repeatResult = await convert.OnPostCreateOrderAsync(feasibility.Id) as RedirectToPageResult;
-        check(repeatResult?.RouteValues?["id"]?.Equals(convertedId) == true
-            && await db.ServiceOrders.CountAsync() == countBeforeRepeat && email.Attempts == 4
-            && await db.ServiceOrderAuditLogs.CountAsync(x => x.OrderId == convertedId
-                && x.EventType == ServiceOrderAuditEvent.CreationNotificationRequested) == 1,
-            "Repetir orden desde factibilidad no crea otra orden ni duplica solicitudes o intentos de correo");
+        var fromProject = Page(new AdminCreate(db, notices));
+        fromProject.Input = new AdminCreate.InputModel
+        {
+            ClientId = client.Id, ProjectId = project.Id, ClientServiceContractId = contract.Id, Title = "Instalación desde proyecto",
+            Type = ServiceOrderType.NuevaInstalacion, StartDate = selectedDay, ExpectedEndDate = selectedDay.AddDays(1)
+        };
+        var projectResult = await fromProject.OnPostAsync() as RedirectToPageResult;
+        var projectOrder = await db.ServiceOrders.AsNoTracking().SingleAsync(x => x.Title == "Instalación desde proyecto");
+        check(projectResult?.RouteValues?["id"]?.Equals(projectOrder.Id) == true
+            && projectOrder.ProjectId == project.Id && projectOrder.ClientServiceContractId == contract.Id
+            && (await RequestSnapshot(projectOrder.Id))?.ScheduledDateConfirmed == true,
+            "Orden desde proyecto conserva los vínculos con el cliente, proyecto y contrato");
+        check(PendingNotice(fromProject) && email.Attempts == 4,
+            "Fallo SMTP en alta desde proyecto conserva la orden y mantiene los avisos pendientes");
 
         var ticket = new Ticket
         {

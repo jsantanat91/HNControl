@@ -31,6 +31,9 @@ public class CreateModel : PageModel
     public Guid ClientId { get; set; }
     [BindProperty(SupportsGet = true)]
     public Guid? FeasibilityId { get; set; }
+    [BindProperty(SupportsGet = true)]
+    public Guid? ProposalId { get; set; }
+    public string? ProposalNumber { get; private set; }
 
     public string ClientName { get; set; } = "";
     public string ClientCode { get; set; } = "";
@@ -124,6 +127,18 @@ public class CreateModel : PageModel
 
     public async Task<IActionResult> OnGetAsync()
     {
+        if (ProposalId.HasValue)
+        {
+            var (proposal, response) = await ResolveProposalAsync();
+            if (response != null) return response;
+            var source = proposal!;
+            ProposalNumber = source.EstimateNumber;
+            Input.Label = LevantamientoSurveyService.Clip(string.IsNullOrWhiteSpace(source.Survey?.Services)
+                ? $"Servicio · Propuesta {source.EstimateNumber}" : source.Survey.Services, 200);
+            Input.BranchAddress = LevantamientoSurveyService.Clip(source.Survey?.Address, 320);
+            Input.Contacts = ClientContactRouting.Selection(source.NotificationContactsJson);
+            FeasibilityId = null;
+        }
         var client = await _db.Clients.FirstOrDefaultAsync(c => c.Id == ClientId);
         if (client == null) return NotFound();
 
@@ -156,6 +171,20 @@ public class CreateModel : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
+        SolutionProposal? sourceProposal = null;
+        if (ProposalId.HasValue)
+        {
+            var (proposal, response) = await ResolveProposalAsync();
+            if (response != null) return response;
+            sourceProposal = proposal!;
+            ProposalNumber = sourceProposal.EstimateNumber;
+            FeasibilityId = null;
+            Input.ProjectId = null;
+            ModelState.Remove(nameof(FeasibilityId));
+            ModelState.Remove("Input.ProjectId");
+            if (Input.SignedContract is { Length: > 0 })
+                ModelState.AddModelError("Input.SignedContract", "Emite el contrato y registra las firmas en Control después de guardarlo.");
+        }
         var client = await _db.Clients.FirstOrDefaultAsync(c => c.Id == ClientId);
         if (client == null) return NotFound();
 
@@ -240,7 +269,7 @@ public class CreateModel : PageModel
             serviceType = parsedType;
 
         string? contactsJson;
-        try { contactsJson = await ClientContactRouting.CaptureAsync(_db, ClientId, Input.Contacts); }
+        try { contactsJson = await ClientContactRouting.CaptureAsync(_db, ClientId, Input.Contacts, sourceProposal?.NotificationContactsJson); }
         catch (ArgumentException ex) { ModelState.AddModelError("Input.Contacts", ex.Message); return Page(); }
         var contract = new ClientServiceContract
         {
@@ -292,7 +321,17 @@ public class CreateModel : PageModel
             return Page();
         }
         _db.ClientServiceContracts.Add(contract);
-        await _db.SaveChangesAsync();
+        if (sourceProposal != null)
+        {
+            sourceProposal.ClientServiceContract = contract;
+            sourceProposal.UpdatedAt = DateTime.UtcNow;
+        }
+        try { await _db.SaveChangesAsync(); }
+        catch (DbUpdateConcurrencyException) when (sourceProposal != null)
+        {
+            TempData["Error"] = "La propuesta cambió mientras capturabas el contrato. Consulta su estado antes de reintentar.";
+            return RedirectToPage("/Sales/ProposalSigning", new { id = sourceProposal.Id });
+        }
 
         if (Input.SignedContract != null && Input.SignedContract.Length > 0)
         {
@@ -340,7 +379,22 @@ public class CreateModel : PageModel
             }
         }
 
-        return RedirectToPage("/Clients/Details", new { id = ClientId });
+        return sourceProposal == null ? RedirectToPage("/Clients/Details", new { id = ClientId })
+            : RedirectToPage("/Clients/Documents", new { clientId = ClientId });
+    }
+
+    private async Task<(SolutionProposal? Proposal, IActionResult? Response)> ResolveProposalAsync()
+    {
+        var actions = HttpContext.RequestServices.GetRequiredService<IActionAccessService>();
+        if (!await SolutionProposalWorkflow.CanManageAsync(User, actions)) return (null, Forbid());
+        var proposal = await _db.SolutionProposals.Include(x => x.Survey)
+            .SingleOrDefaultAsync(x => x.Id == ProposalId && x.ClientId == ClientId);
+        if (proposal == null) return (null, NotFound());
+        if (!ProposalSigningService.CanCreateContract(proposal))
+            return (null, BadRequest("La propuesta debe estar vigente y firmada por ambas partes."));
+        if (proposal.ClientServiceContractId.HasValue)
+            return (null, RedirectToPage("/Clients/Documents", new { clientId = ClientId }));
+        return (proposal, null);
     }
 
     private async Task<string> NextClientCodeAsync()

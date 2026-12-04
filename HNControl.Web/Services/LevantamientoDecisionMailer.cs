@@ -12,7 +12,7 @@ public class LevantamientoDecisionMailer(ApplicationDbContext db, IEmailSender e
     {
         var survey = await db.LevantamientoSurveys.FirstOrDefaultAsync(x => x.Id == surveyId, ct);
         if (survey == null) return "No se encontró el levantamiento.";
-        if (survey.DecidedAt == null || survey.Status is not (LevantamientoSurveyStatus.Feasible or LevantamientoSurveyStatus.NotFeasible))
+        if (survey.DecidedAt == null || survey.Status is not (LevantamientoSurveyStatus.Feasible or LevantamientoSurveyStatus.Quoted or LevantamientoSurveyStatus.NotFeasible))
             return "Primero emite el dictamen de viabilidad.";
         var address = (string.IsNullOrWhiteSpace(to) ? survey.Email : to).Trim();
         if (!ClientCommunicationTemplates.IsEmail(address)) return "El correo del cliente no es válido.";
@@ -37,7 +37,9 @@ public class LevantamientoDecisionMailer(ApplicationDbContext db, IEmailSender e
         }
         survey.DecisionEmailTo = LevantamientoSurveyService.Clip(address, 256);
         survey.DecisionEmailSentAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        survey.UpdatedAt = survey.DecisionEmailSentAt.Value;
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return "El correo se envió, pero la factibilidad cambió en otra sesión y no se pudo registrar el envío."; }
         return null;
     }
 

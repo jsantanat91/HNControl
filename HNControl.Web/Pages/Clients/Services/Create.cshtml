@@ -11,7 +11,14 @@
         <div class="text-muted small">@Model.ClientName</div>
             <div class="mt-1"><span class="badge rounded-pill bg-primary-subtle text-primary border border-primary px-3 py-2 fw-semibold">@Model.ClientCode</span></div>
     </div>
-    <a class="btn btn-outline-secondary" asp-page="/Clients/Details" asp-route-id="@Model.ClientId">Volver</a>
+    @if (Model.ProposalId.HasValue)
+    {
+        <a class="btn btn-outline-secondary" asp-page="/Sales/ProposalSigning" asp-route-id="@Model.ProposalId">Volver a la propuesta</a>
+    }
+    else
+    {
+        <a class="btn btn-outline-secondary" asp-page="/Clients/Details" asp-route-id="@Model.ClientId">Volver</a>
+    }
             </div>
 
 @if (!string.IsNullOrWhiteSpace(Model.Error))
@@ -23,6 +30,11 @@
     <div class="card-body">
         <input type="hidden" asp-for="ClientId" />
         <input type="hidden" asp-for="FeasibilityId" />
+        <input type="hidden" asp-for="ProposalId" />
+        @if (Model.ProposalId.HasValue)
+        {
+            <p class="alert alert-info">Propuesta @Model.ProposalNumber firmada. Completa los datos comerciales, fiscales y técnicos antes de emitir el contrato.</p>
+        }
         <partial name="_ClientContactSelector" model='@(new HNControl.Web.Services.ContactSelectorModel(Model.ClientId, Model.Input.Contacts, "Input.Contacts"))' />
         <div asp-validation-summary="All" class="alert alert-warning mb-3"></div>
         <div class="px-3 pb-3">
@@ -293,12 +305,15 @@
                 <label class="form-label" asp-for="Input.ContractNumber">Número de contrato</label>
                 <input class="form-control" asp-for="Input.ContractNumber" />
             </div>
-            <div class="col-md-6">
-                <label class="form-label" asp-for="Input.ProjectId">Proyecto ligado (opcional)</label>
-                <select class="form-select" asp-for="Input.ProjectId" asp-items="Model.ProjectItems">
-                    <option value="">-- Sin proyecto --</option>
-                </select>
-            </div>
+            @if (!Model.ProposalId.HasValue)
+            {
+                <div class="col-md-6">
+                    <label class="form-label" asp-for="Input.ProjectId">Proyecto ligado (opcional)</label>
+                    <select class="form-select" asp-for="Input.ProjectId" asp-items="Model.ProjectItems">
+                        <option value="">-- Sin proyecto --</option>
+                    </select>
+                </div>
+            }
             <div class="col-md-6">
                 <label class="form-label" asp-for="Input.SalesOpportunityId">Venta relacionada (opcional)</label>
                 <select class="form-select" asp-for="Input.SalesOpportunityId" asp-items="Model.SalesOpportunityItems">
@@ -312,16 +327,19 @@
             <summary class="hn-form-section-heading">
                 <span class="hn-form-step" aria-hidden="true">05</span>
                 <span>
-                    <span class="hn-form-section-title" role="heading" aria-level="2">Archivo y observaciones</span>
-                    <span class="hn-form-section-hint">Documento firmado y notas adicionales, si ya los tienes.</span>
+                    <span class="hn-form-section-title" role="heading" aria-level="2">@(Model.ProposalId.HasValue ? "Observaciones" : "Archivo y observaciones")</span>
+                    <span class="hn-form-section-hint">@(Model.ProposalId.HasValue ? "Información adicional para tu equipo." : "Documento firmado y notas adicionales, si ya los tienes.")</span>
                 </span>
             </summary>
             <div class="row g-3 hn-form-section-fields">
-            <div class="col-12">
-                <label class="form-label" asp-for="Input.SignedContract">Contrato firmado (PDF)</label>
-                <input class="form-control" type="file" asp-for="Input.SignedContract" accept="application/pdf,.pdf" />
-                <div class="form-text">Maximo 20 MB.</div>
-            </div>
+            @if (!Model.ProposalId.HasValue)
+            {
+                <div class="col-12">
+                    <label class="form-label" asp-for="Input.SignedContract">Contrato firmado (PDF)</label>
+                    <input class="form-control" type="file" asp-for="Input.SignedContract" accept="application/pdf,.pdf" />
+                    <div class="form-text">Máximo 20 MB.</div>
+                </div>
+            }
             <div class="col-12">
                 <label class="form-label" asp-for="Input.Notes">Notas internas</label>
                 <textarea class="form-control" rows="3" asp-for="Input.Notes" placeholder="Observaciones internas. El alcance del servicio web se captura arriba."></textarea>
@@ -332,7 +350,14 @@
 
     <div class="card-footer d-flex flex-wrap gap-2 hn-form-actions">
         <button class="btn btn-primary" type="submit">Guardar</button>
-        <a class="btn btn-outline-secondary" asp-page="/Clients/Details" asp-route-id="@Model.ClientId">Cancelar</a>
+        @if (Model.ProposalId.HasValue)
+        {
+            <a class="btn btn-outline-secondary" asp-page="/Sales/ProposalSigning" asp-route-id="@Model.ProposalId">Cancelar</a>
+        }
+        else
+        {
+            <a class="btn btn-outline-secondary" asp-page="/Clients/Details" asp-route-id="@Model.ClientId">Cancelar</a>
+        }
     </div>
 </form>
 

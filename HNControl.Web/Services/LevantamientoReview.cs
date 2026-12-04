@@ -6,7 +6,7 @@ namespace HNControl.Web.Services;
 
 /// <summary>
 /// Dictamen de viabilidad de una factibilidad (2.6.3): puntos técnicos revisados, decisión y correo al cliente.
-/// "No viable" detiene el flujo (no se crea orden); el cliente sí puede crearse o ligarse.
+/// Un dictamen no viable se conserva y se puede reabrir para evaluar nuevas condiciones.
 /// </summary>
 public static class LevantamientoReview
 {
@@ -68,14 +68,14 @@ public static class LevantamientoReview
         return null;
     }
 
-    public static string EmailSubject(LevantamientoSurvey s) => s.Status == LevantamientoSurveyStatus.Feasible
+    public static string EmailSubject(LevantamientoSurvey s) => LevantamientoSurveyService.IsViable(s.Status)
         ? $"HN Solutions · Su proyecto es viable: {s.Company}"
         : $"HN Solutions · Resultado de la evaluación de su proyecto: {s.Company}";
 
     /// <summary>Correo al cliente con el formato homologado de Control (<see cref="ClientCommunicationTemplates.Layout"/>).</summary>
     public static string EmailBody(LevantamientoSurvey s, int siteCount, bool withPdf)
     {
-        var viable = s.Status == LevantamientoSurveyStatus.Feasible;
+        var viable = LevantamientoSurveyService.IsViable(s.Status);
         var results = Parse(s.ReviewChecksJson);
         var greeting = string.IsNullOrWhiteSpace(s.ContactName) ? s.Company : s.ContactName;
         var rows = string.Join("", Checks

@@ -32,16 +32,15 @@
     </div>
 
     <div class="d-flex flex-wrap gap-2">
-        <a class="btn btn-outline-secondary" asp-page="/Projects/Index">Volver</a>
+        <a class="btn btn-outline-secondary" asp-page="/Projects/Workspace" asp-route-id="@Model.Project.Id">Volver al expediente</a>
         <a class="btn btn-outline-dark" asp-page-handler="ExportPdf" asp-route-id="@Model.Project.Id">PDF</a>
         @if (User.IsInRole(AppRoles.Admin))
         {
-            <a class="btn btn-primary" asp-page="/Admin/ServiceOrders/Create" asp-route-clientId="@Model.Project.ClientId" asp-route-projectId="@Model.Project.Id">Crear orden</a>
             <a class="btn btn-outline-primary" asp-page="/Projects/Edit" asp-route-id="@Model.Project.Id">Editar</a>
         }
         @if (User.IsInRole(AppRoles.Admin) && Model.Project.Status == ProjectStatus.Open)
         {
-            <a class="btn btn-outline-danger" asp-page="/Projects/Close" asp-route-id="@Model.Project.Id">Cerrar</a>
+            <a class="btn btn-outline-primary" asp-page="/Projects/Workspace" asp-route-id="@Model.Project.Id" asp-fragment="go-live">Go Live</a>
         }
     </div>
 </div>

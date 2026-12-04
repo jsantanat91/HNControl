@@ -68,7 +68,10 @@
         <h1 class="h4 m-0">Configuración</h1>
         <div class="text-muted small">General y Fiscal (SAT/PAC/SMTP) para operación central y timbrado.</div>
     </div>
-    <a class="btn btn-outline-secondary" asp-page="/Admin/System/Backup">Respaldo DB</a>
+    <div class="d-flex flex-wrap justify-content-end gap-2">
+        <a class="btn btn-outline-primary" asp-page="/Admin/System/ZohoBooks"><i class="bi bi-link-45deg"></i> Zoho Books</a>
+        <a class="btn btn-outline-secondary" asp-page="/Admin/System/Backup">Respaldo DB</a>
+    </div>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(Model.Flash))

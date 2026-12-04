@@ -1,0 +1,143 @@
+@page "{id:guid}"
+@model HNControl.Web.Pages.Sales.ProposalSigningModel
+@{
+    ViewData["Title"] = "Firma de propuesta";
+    var p = Model.Proposal;
+    var issued = p.SigningIssuedAt.HasValue;
+    var clientSigned = p.ClientSignedAt.HasValue;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/hn-document-signing.css" asp-append-version="true" />
+}
+
+<div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+    <div><h1 class="h3 mb-1">Firma de propuesta @p.EstimateNumber</h1><p class="text-muted mb-0">@p.Client?.Name</p></div>
+    <a asp-page="/Sales/ProposalDetail" asp-route-id="@p.Id" class="btn btn-outline-secondary">Volver a la propuesta</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Notice)) { <div class="alert alert-success" role="status">@Model.Notice</div> }
+@if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-warning" role="alert">@Model.Error</div> }
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <section class="card shadow-soft h-100" aria-label="Estado de las firmas">
+            <div class="card-body">
+                <h2 class="h5">Estado de las firmas</h2>
+                <dl class="mb-3">
+                    <dt>Cliente</dt>
+                    <dd>@(Model.Route?.Primary.Name ?? "Contacto por seleccionar") · @(clientSigned ? AppTime.ToMx(p.ClientSignedAt!.Value).ToString("dd/MM/yyyy HH:mm") : "Pendiente")</dd>
+                    <dt>HN Solutions</dt>
+                    <dd>@(p.ProviderSignedAt.HasValue ? $"{p.ProviderSignedByName} · {AppTime.ToMx(p.ProviderSignedAt.Value):dd/MM/yyyy HH:mm}" : "Pendiente")</dd>
+                </dl>
+                <div class="d-flex flex-wrap gap-2">
+                    @if (p.SyncedAt != null)
+                    {
+                        <a asp-page-handler="DownloadPdf" asp-route-id="@p.Id" asp-route-original="true" class="btn btn-outline-primary"><i class="bi bi-download" aria-hidden="true"></i> PDF de Zoho</a>
+                    }
+                    @if (p.IsFullySigned)
+                    {
+                        <a asp-page-handler="DownloadPdf" asp-route-id="@p.Id" class="btn btn-outline-primary"><i class="bi bi-download" aria-hidden="true"></i> PDF firmado</a>
+                    }
+                </div>
+                @if (p.SigningEmailSentAt.HasValue)
+                {
+                    <p class="text-muted small mt-3 mb-0">Liga enviada a @Model.Route?.Primary.Email el @AppTime.ToMx(p.SigningEmailSentAt.Value).ToString("dd/MM/yyyy HH:mm").</p>
+                }
+                @if (p.SigningConfirmationSentAt.HasValue)
+                {
+                    <p class="text-muted small mt-2 mb-0">Confirmación enviada el @AppTime.ToMx(p.SigningConfirmationSentAt.Value).ToString("dd/MM/yyyy HH:mm").</p>
+                }
+            </div>
+        </section>
+    </div>
+    <div class="col-lg-7">
+        @if (p.VoidedAt.HasValue)
+        {
+            <div class="alert alert-secondary mb-0" role="status">Esta revisión fue anulada. Sus documentos se conservan para consulta.</div>
+        }
+        else if (p.IsFullySigned)
+        {
+            <section class="card shadow-soft">
+                <div class="card-body">
+                    <h2 class="h5">Contrato y proyecto</h2>
+                    @if (!p.ClientServiceContractId.HasValue)
+                    {
+                        <p>Prepara los datos del servicio y emite el contrato con el proceso de firma habitual.</p>
+                        @if (Model.CanManage) { <a asp-page="/Clients/Services/Create" asp-route-clientId="@p.ClientId" asp-route-proposalId="@p.Id" class="btn btn-primary">Preparar contrato</a> }
+                    }
+                    else
+                    {
+                        <p>@(Model.ContractSigned ? "Contrato firmado por ambas partes." : "Completa la firma del cliente y la firma de HN en el contrato.")</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a asp-page="/Clients/Documents" asp-route-clientId="@p.ClientId" class="btn btn-outline-primary">Documentos y firma de contrato</a>
+                            @if (p.ProjectId.HasValue)
+                            {
+                                <a asp-page="/Projects/Workspace" asp-route-id="@p.ProjectId" class="btn btn-primary">Ir al proyecto</a>
+                            }
+                            else if (Model.ContractSigned && Model.CanSignProvider)
+                            {
+                                <a asp-page="/Projects/Create" asp-route-proposalId="@p.Id" class="btn btn-primary">Preparar proyecto</a>
+                            }
+                        </div>
+                    }
+                    @if (Model.CanManage && !p.SigningConfirmationSentAt.HasValue)
+                    {
+                        <form method="post" asp-page-handler="Confirm" asp-route-id="@p.Id" class="mt-3"><button class="btn btn-outline-secondary">Enviar confirmación final</button></form>
+                    }
+                </div>
+            </section>
+        }
+        else if (clientSigned)
+        {
+            @if (Model.CanSignProvider)
+            {
+                <form method="post" asp-page-handler="SignProvider" asp-route-id="@p.Id" class="signing-panel signing-form" onsubmit="return captureSig()">
+                    <div class="signing-form-head"><h2 class="h5">Firma de HN Solutions</h2><p>Revisa el PDF con el alcance aprobado y completa la aceptación.</p></div>
+                    <div class="signing-form-body"><partial name="_ProposalSignaturePad" model='@("Revisé la propuesta y acepto firmarla electrónicamente en representación de HN Solutions.")' /></div>
+                    <div class="signing-submit"><button type="submit" class="btn btn-primary"><span>Firmar documento</span></button></div>
+                </form>
+            }
+            else
+            {
+                <div class="alert alert-info mb-0">El cliente ya firmó. Falta la contrafirma de un administrador de HN Solutions.</div>
+            }
+        }
+        else if (Model.CanManage)
+        {
+            <section class="card shadow-soft">
+                <div class="card-body">
+                    <h2 class="h5">Firma del cliente</h2>
+                    @if (!ProposalSigningService.IsZohoReady(p.ZohoStatus) || p.SyncedAt == null)
+                    {
+                        <p class="text-muted mb-0">Envía la estimación comercial en Zoho Books y sincronízala antes de generar la liga de firma.</p>
+                    }
+                    else
+                    {
+                        <form method="post" asp-page-handler="Invite" asp-route-id="@p.Id">
+                            @if (!issued)
+                            {
+                                <input type="hidden" name="expectedPdfSha256" value="@p.PdfSha256" />
+                                <partial name="_ClientContactSelector" model='@(new ContactSelectorModel(p.ClientId, Model.Contacts, "Contacts"))' />
+                                <div class="form-check mb-3">
+                                    <input id="confirmRevision" name="confirmRevision" type="checkbox" value="true" class="form-check-input" required />
+                                    <label for="confirmRevision" class="form-check-label">Revisé el PDF de Zoho y confirmo que corresponde a @p.Client?.Name y a esta factibilidad.</label>
+                                    <p class="form-text mb-0">Se conserva esta revisión del PDF y el contacto autorizado al enviar la liga.</p>
+                                </div>
+                            }
+                            else
+                            {
+                                <p>La liga se envía únicamente a <strong>@Model.Route?.Primary.Email</strong>.</p>
+                            }
+                            <button type="submit" class="btn btn-primary">@(p.SigningEmailSentAt.HasValue ? "Reenviar liga" : "Enviar liga para firma")</button>
+                        </form>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/hn-document-signing.js" asp-append-version="true"></script>
+}

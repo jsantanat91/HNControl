@@ -30,6 +30,7 @@ public class EditModel : PageModel
     public string ClientName { get; set; } = "";
     public string ClientCode { get; set; } = "";
     public string ClientAddress { get; set; } = "";
+    public Guid? LinkedProposalId { get; private set; }
 
     public bool HasContractFile => Contract != null && !string.IsNullOrWhiteSpace(Contract.SignedContractStoragePath);
     public string ContractFileName => Contract?.SignedContractOriginalFileName ?? "contrato.pdf";
@@ -135,6 +136,7 @@ public class EditModel : PageModel
         ClientName = Contract.Client?.Name ?? "";
         ClientCode = Contract.Client?.ClientCode ?? "";
         ClientAddress = Contract.Client?.Address ?? "";
+        LinkedProposalId = await ProposalForContractAsync(Contract.Id);
 
         await LoadProjectsAsync(ClientId);
         await LoadSalesOpportunitiesAsync(ClientId);
@@ -201,6 +203,15 @@ public class EditModel : PageModel
         ClientName = Contract.Client?.Name ?? "";
         ClientCode = Contract.Client?.ClientCode ?? "";
         ClientAddress = Contract.Client?.Address ?? "";
+        LinkedProposalId = await ProposalForContractAsync(Contract.Id);
+        if (LinkedProposalId.HasValue)
+        {
+            // The project can only be opened from the signed proposal and contract workflow.
+            Input.ProjectId = Contract.ProjectId;
+            ModelState.Remove("Input.ProjectId");
+            if (Input.SignedContract is { Length: > 0 })
+                ModelState.AddModelError("Input.SignedContract", "Registra las firmas del contrato en Documentos del cliente.");
+        }
 
         await LoadProjectsAsync(ClientId);
         await LoadSalesOpportunitiesAsync(ClientId);
@@ -321,6 +332,9 @@ public class EditModel : PageModel
         await _db.SaveChangesAsync();
         return RedirectToPage("/Clients/Details", new { id = ClientId });
     }
+
+    private Task<Guid?> ProposalForContractAsync(Guid contractId) => _db.SolutionProposals.AsNoTracking()
+        .Where(x => x.ClientServiceContractId == contractId).Select(x => (Guid?)x.Id).FirstOrDefaultAsync();
 
     private async Task<string> NextClientCodeAsync()
     {

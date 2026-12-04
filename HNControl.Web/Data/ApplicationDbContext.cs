@@ -62,6 +62,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public DbSet<LoginTwoFactorChallenge> LoginTwoFactorChallenges => Set<LoginTwoFactorChallenge>();
     public DbSet<EmployeeOrgChartNode> EmployeeOrgChartNodes => Set<EmployeeOrgChartNode>();
     public DbSet<SystemConfiguration> SystemConfigurations => Set<SystemConfiguration>();
+    public DbSet<ZohoBooksConnection> ZohoBooksConnections => Set<ZohoBooksConnection>();
 
     // --------------------
     // Carrier (Internet)
@@ -74,6 +75,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public DbSet<ServiceInventoryItem> ServiceInventoryItems => Set<ServiceInventoryItem>();
     public DbSet<SupportOrderLink> SupportOrderLinks => Set<SupportOrderLink>();
     public DbSet<LevantamientoSurvey> LevantamientoSurveys => Set<LevantamientoSurvey>();
+    public DbSet<SolutionProposal> SolutionProposals => Set<SolutionProposal>();
 
     // --------------------
     // Inventarios
@@ -152,6 +154,22 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.ServiceOrder).WithMany().HasForeignKey(x => x.ServiceOrderId).OnDelete(DeleteBehavior.SetNull);
         });
+        b.Entity<SolutionProposal>(e =>
+        {
+            e.HasIndex(x => x.SurveyId).IsUnique().HasFilter("\"VoidedAt\" IS NULL");
+            e.HasIndex(x => x.ZohoEstimateId).IsUnique().HasFilter("\"VoidedAt\" IS NULL");
+            e.HasIndex(x => x.ClientServiceContractId).IsUnique();
+            e.HasIndex(x => x.ProjectId).IsUnique();
+            e.HasIndex(x => x.SigningToken).IsUnique().HasFilter("\"SigningToken\" IS NOT NULL");
+            e.HasOne(x => x.Survey).WithMany().HasForeignKey(x => x.SurveyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ClientServiceContract).WithMany().HasForeignKey(x => x.ClientServiceContractId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Project).WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<ProjectWorkspace>().HasOne(x => x.Project).WithOne()
+            .HasForeignKey<ProjectWorkspace>(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<ProjectWorkspaceEvent>().HasOne(x => x.Project).WithMany()
+            .HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<EmployeeDeduction>().HasIndex(x => x.SourceServiceOrderId).IsUnique();
 
 

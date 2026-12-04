@@ -46,6 +46,10 @@ public sealed record LevantamientoSectionItem(string? Heading, string? Key, stri
     public bool IsLink => Value != null && Value.StartsWith("https://www.google.com/maps?q=", StringComparison.Ordinal);
 }
 
+public sealed record LevantamientoDecisionHistory(LevantamientoSurveyStatus Status, DateTime? DecidedAt,
+    string? DecidedBy, string Comments, string ChecksJson, string EmailTo, DateTime? EmailSentAt,
+    DateTime ReopenedAt, string? ReopenedBy, string Reason);
+
 public sealed partial class LevantamientoSurveyService(ApplicationDbContext db)
 {
     public const int MaxPdfBytes = 5 * 1024 * 1024;
@@ -209,18 +213,21 @@ public sealed partial class LevantamientoSurveyService(ApplicationDbContext db)
         var survey = await db.LevantamientoSurveys.FirstOrDefaultAsync(x => x.Id == surveyId, ct);
         if (survey == null) return "No se encontró el levantamiento.";
         if (survey.ServiceOrderId != null) return "Ya tiene orden de servicio; no se puede cambiar el cliente.";
+        if (await db.SolutionProposals.AnyAsync(x => x.SurveyId == surveyId, ct))
+            return "La factibilidad tiene historial de propuestas y conserva el cliente ligado.";
         if (!await db.Clients.AnyAsync(x => x.Id == clientId && x.IsActive, ct)) return "Cliente no válido.";
         survey.ClientId = clientId; survey.UpdatedAt = DateTime.UtcNow; survey.UpdatedByUserId = userId;
-        await db.SaveChangesAsync(ct);
-        return null;
+        return await SaveReviewAsync(ct);
     }
 
-    /// <summary>Records the feasibility decision (2.6.3). Locked once a service order exists.</summary>
+    /// <summary>Records a decision for a new or reopened feasibility review.</summary>
     public async Task<string?> DecideAsync(Guid surveyId, bool viable, IDictionary<string, string?>? answers, string? comments, string? userId, CancellationToken ct = default)
     {
         var survey = await db.LevantamientoSurveys.FirstOrDefaultAsync(x => x.Id == surveyId, ct);
         if (survey == null) return "No se encontró el levantamiento.";
         if (survey.ServiceOrderId != null) return "Ya tiene orden de servicio; el dictamen ya no se puede cambiar.";
+        if (survey.Status is not (LevantamientoSurveyStatus.New or LevantamientoSurveyStatus.InReview))
+            return "Reabre la evaluación antes de emitir un nuevo dictamen.";
         var results = LevantamientoReview.Normalize(answers);
         var error = LevantamientoReview.Validate(viable, results, comments);
         if (error != null) return error;
@@ -231,70 +238,46 @@ public sealed partial class LevantamientoSurveyService(ApplicationDbContext db)
         survey.DecidedByUserId = userId;
         survey.DecisionEmailSentAt = null;
         survey.UpdatedAt = DateTime.UtcNow; survey.UpdatedByUserId = userId;
-        await db.SaveChangesAsync(ct);
-        return null;
+        return await SaveReviewAsync(ct);
+    }
+
+    public async Task<string?> ReopenAsync(Guid surveyId, string? reason, string? userId, CancellationToken ct = default)
+    {
+        var cleanReason = (reason ?? "").Trim();
+        if (cleanReason.Length is < 5 or > 600) return "Indica el motivo de la reapertura (entre 5 y 600 caracteres).";
+        var survey = await db.LevantamientoSurveys.FindAsync([surveyId], ct);
+        if (survey == null) return "No se encontró el levantamiento.";
+        if (survey.Status is LevantamientoSurveyStatus.New or LevantamientoSurveyStatus.InReview) return "La evaluación ya está abierta.";
+        if (survey.ServiceOrderId != null) return "La factibilidad conserva una orden histórica y su dictamen.";
+        if (await db.SolutionProposals.AnyAsync(x => x.SurveyId == surveyId && x.VoidedAt == null, ct))
+            return "La factibilidad tiene una propuesta vigente. Gestiona el seguimiento desde la propuesta.";
+
+        var now = DateTime.UtcNow;
+        var history = DecisionHistory(survey);
+        history.Add(new(survey.Status, survey.DecidedAt, survey.DecidedByUserId, survey.DecisionComments,
+            survey.ReviewChecksJson, survey.DecisionEmailTo, survey.DecisionEmailSentAt, now, userId, cleanReason));
+        survey.DecisionHistoryJson = JsonSerializer.Serialize(history);
+        survey.Status = LevantamientoSurveyStatus.InReview;
+        survey.DecidedAt = survey.DecisionEmailSentAt = null;
+        survey.DecidedByUserId = null;
+        survey.DecisionEmailTo = survey.DecisionComments = "";
+        survey.ReviewChecksJson = "[]";
+        survey.UpdatedAt = now;
+        survey.UpdatedByUserId = userId;
+        return await SaveReviewAsync(ct);
+    }
+
+    public static List<LevantamientoDecisionHistory> DecisionHistory(LevantamientoSurvey survey) =>
+        JsonSerializer.Deserialize<List<LevantamientoDecisionHistory>>(survey.DecisionHistoryJson) ?? [];
+
+    private async Task<string?> SaveReviewAsync(CancellationToken ct)
+    {
+        try { await db.SaveChangesAsync(ct); return null; }
+        catch (DbUpdateConcurrencyException) { return "La factibilidad cambió en otra sesión. Actualiza y revisa su estado."; }
     }
 
     public static bool IsViable(LevantamientoSurveyStatus status) =>
         status is LevantamientoSurveyStatus.Feasible or LevantamientoSurveyStatus.Quoted;
-
-    /// <summary>Builds the technical survey order. The caller queues/sends notifications. Requires a linked client and a viable decision.</summary>
-    public async Task<(ServiceOrder? Order, string? Error)> CreateOrderAsync(Guid surveyId, string? userId, string detailUrl, CancellationToken ct = default)
-    {
-        var survey = await db.LevantamientoSurveys.FirstOrDefaultAsync(x => x.Id == surveyId, ct);
-        if (survey == null) return (null, "No se encontró el levantamiento.");
-        if (survey.ServiceOrderId != null) return (null, "Este levantamiento ya tiene orden de servicio.");
-        if (survey.ClientId == null || !await db.Clients.AnyAsync(x => x.Id == survey.ClientId && x.IsActive, ct))
-            return (null, "Primero crea o liga el cliente; la orden de servicio necesita un cliente existente.");
-        if (survey.Status == LevantamientoSurveyStatus.NotFeasible)
-            return (null, "El proyecto está dictaminado como no viable; no se puede crear la orden de servicio.");
-        if (!IsViable(survey.Status))
-            return (null, "Primero emite el dictamen de viabilidad; la orden solo se crea para proyectos viables.");
-
-        var order = new ServiceOrder
-        {
-            Title = Clip("Levantamiento técnico · " + (survey.Services.Length > 0 ? survey.Services : survey.Company), 200),
-            Type = ServiceOrderType.LevantamientoTecnico,
-            Status = ServiceOrderStatus.Created,
-            ClientId = survey.ClientId.Value,
-            Description = Clip(BuildOrderDescription(survey, detailUrl), 2000),
-            StartedAt = TimeUtil.UtcDate(DateTime.Today),
-            EstimatedEndDate = TimeUtil.UtcDate(DateTime.Today.AddDays(2)),
-            PublicToken = Guid.NewGuid().ToString("N"),
-            CreatedAt = DateTime.UtcNow,
-            CurrentArea = ServiceOrderWorkflowArea.Levantamiento
-        };
-        db.ServiceOrders.Add(order);
-        survey.ServiceOrder = order;
-        survey.UpdatedAt = DateTime.UtcNow; survey.UpdatedByUserId = userId;
-        return (order, null);
-    }
-
-    public static string BuildOrderDescription(LevantamientoSurvey s, string detailUrl)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine("Levantamiento recibido desde el formulario web");
-        sb.AppendLine($"Detalle completo, PDF y archivos: {detailUrl}");
-        sb.AppendLine($"Servicios: {s.Services}");
-        sb.AppendLine($"Contacto: {s.ContactName}{(s.ContactRole.Length > 0 ? " (" + s.ContactRole + ")" : "")} · {s.Phone} · {s.Email}");
-        if (s.Address.Length > 0 || s.City.Length > 0) sb.AppendLine($"Sitio: {s.Address} {s.City}".Trim());
-        if (s.Urgency.Length > 0) sb.AppendLine($"Urgencia: {s.Urgency}");
-        if (s.Visit.Length > 0) sb.AppendLine($"Visita técnica: {s.Visit}");
-        var sites = ReadSites(s.SitesFileName, s.SitesBytes);
-        if (sites.Count > 0)
-        {
-            sb.AppendLine().AppendLine($"[Sitios: {sites.Count}]");
-            foreach (var site in sites.Take(15)) sb.AppendLine($"{site.Address} · {site.Capacity} MB");
-            if (sites.Count > 15) sb.AppendLine($"… y {sites.Count - 15} más en el archivo");
-        }
-        foreach (var sec in ParseSections(s.SectionsJson).Where(x => x.Title is not ("Datos de la empresa" or "Proyecto y seguimiento")))
-        {
-            sb.AppendLine().AppendLine($"[{sec.Title}]");
-            foreach (var it in sec.Items.Where(i => i.Key != null && !i.IsLink))
-                sb.AppendLine($"{it.Key}: {it.Value}");
-        }
-        return sb.ToString().TrimEnd();
-    }
 
     public static List<LevantamientoSection> ParseSections(string? json)
     {

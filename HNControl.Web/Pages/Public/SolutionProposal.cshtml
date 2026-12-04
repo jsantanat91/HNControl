@@ -1,0 +1,80 @@
+@page "{token}"
+@model HNControl.Web.Pages.Public.SolutionProposalModel
+@{
+    Layout = "_LayoutPublic";
+    ViewData["Title"] = "Firma de propuesta de solución";
+    var p = Model.Proposal;
+    var token = RouteData.Values["token"];
+    var status = p.IsFullySigned ? "Firmada por ambas partes" : p.ClientSignedAt.HasValue ? "Pendiente de firma HN" : "Pendiente de tu firma";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/hn-document-signing.css" asp-append-version="true" />
+}
+
+<div class="hn-signing">
+    <header class="signing-brand">
+        <div class="signing-wordmark"><span class="signing-monogram" aria-hidden="true">HN</span><strong>HN Solutions</strong></div>
+        <span class="signing-private"><i class="bi bi-file-earmark-check" aria-hidden="true"></i> Portal de firma</span>
+    </header>
+    <section class="signing-hero" aria-labelledby="proposal-title">
+        <h1 id="proposal-title">Propuesta de solución @p.EstimateNumber</h1>
+        <div class="signing-hero-bottom">
+            <p>@p.Client?.Name</p>
+            <span class="signing-status @(p.IsFullySigned ? "is-complete" : "")"><span aria-hidden="true"></span>@status</span>
+        </div>
+    </section>
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div class="alert alert-danger signing-alert" role="alert">@Model.Error</div>
+    }
+    <div class="signing-grid">
+        <aside class="signing-aside">
+            <section class="signing-panel signing-review">
+                <h2 class="h5">@(!p.ClientSignedAt.HasValue ? "Revisa la propuesta" : "Documentos")</h2>
+                <p>Consulta el alcance y los importes en el documento de Zoho Books.</p>
+                <a asp-page-handler="DownloadPdf" asp-route-token="@token" asp-route-original="true" class="btn signing-download"><i class="bi bi-download" aria-hidden="true"></i> Descargar PDF original</a>
+                @if (p.IsFullySigned)
+                {
+                    <a asp-page-handler="DownloadPdf" asp-route-token="@token" class="btn signing-download mt-2"><i class="bi bi-download" aria-hidden="true"></i> Descargar propuesta firmada</a>
+                }
+            </section>
+        </aside>
+        @if (p.ClientSignedAt.HasValue)
+        {
+            <section class="signing-panel signing-confirmation" aria-labelledby="confirmation-title">
+                <span class="signing-success-icon"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
+                <h2 id="confirmation-title">@(p.IsFullySigned ? "Propuesta firmada" : "Recibimos tu firma")</h2>
+                <p>@(p.IsFullySigned ? "Ya puedes descargar una copia con ambas firmas." : "Cuando HN Solutions firme, te enviaremos la copia final por correo.")</p>
+                <dl class="signing-record">
+                    <div><dt>Firma del cliente</dt><dd>@Model.Signer.Name</dd><dd class="signing-record-date">@AppTime.ToMx(p.ClientSignedAt.Value).ToString("dd/MM/yyyy · HH:mm")</dd></div>
+                    @if (p.ProviderSignedAt.HasValue)
+                    {
+                        <div><dt>Firma de HN Solutions</dt><dd>@p.ProviderSignedByName</dd><dd class="signing-record-date">@AppTime.ToMx(p.ProviderSignedAt.Value).ToString("dd/MM/yyyy · HH:mm")</dd></div>
+                    }
+                </dl>
+            </section>
+        }
+        else if (!ProposalSigningService.IsZohoReady(p.ZohoStatus))
+        {
+            <section class="signing-panel signing-confirmation">
+                <h2>Propuesta pendiente de actualización</h2>
+                <p>Solicita a HN Solutions una propuesta vigente para continuar con la firma.</p>
+            </section>
+        }
+        else
+        {
+            <form method="post" asp-page-handler="Sign" asp-route-token="@token" class="signing-panel signing-form" onsubmit="return captureSig()">
+                <div class="signing-form-head"><h2>Completa tu firma</h2><p>Firma prevista para @Model.Signer.Name · @Model.Signer.Email</p></div>
+                <div class="signing-form-body">
+                    <partial name="_ProposalSignaturePad" model='@("Revisé la propuesta y acepto firmarla electrónicamente en representación del cliente.")' />
+                </div>
+                <div class="signing-submit"><button type="submit" class="btn btn-primary"><span>Firmar documento</span><i class="bi bi-arrow-right" aria-hidden="true"></i></button></div>
+            </form>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/hn-document-signing.js" asp-append-version="true"></script>
+}

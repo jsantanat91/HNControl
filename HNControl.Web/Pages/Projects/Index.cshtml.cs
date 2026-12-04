@@ -33,7 +33,7 @@ public class IndexModel : PageModel
 
     public async Task OnGetAsync()
     {
-        CanEdit = AppRoles.IsGlobalAdmin(User) || await _actions.HasActionAsync(User, AppActions.ProjectsEdit);
+        CanEdit = AppRoles.IsGlobalAdmin(User);
         PageSize = PageSize is 10 or 20 or 50 or 100 ? PageSize : 20;
         Page = Page < 1 ? 1 : Page;
 
@@ -44,8 +44,8 @@ public class IndexModel : PageModel
             .AsNoTracking()
             .AsQueryable();
 
-        if (!canViewAll && userId != null)
-            q = q.Where(p => p.AssignedUserId == userId);
+        if (!canViewAll)
+            q = string.IsNullOrEmpty(userId) ? q.Where(p => false) : q.Where(p => p.AssignedUserId == userId);
 
         if (DateFrom.HasValue)
         {

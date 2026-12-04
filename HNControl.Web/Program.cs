@@ -20,6 +20,11 @@ using Npgsql;
 using System.Text.RegularExpressions;
 
 var builder = WebApplication.CreateBuilder(args);
+if (OperatingSystem.IsLinux())
+{
+    builder.Configuration.AddKeyPerFile("/run/hn-openproject", optional: true, reloadOnChange: true);
+    builder.Configuration.AddKeyPerFile("/run/hn-nextcloud", optional: true, reloadOnChange: true);
+}
 
 // --------------------
 // DB (PostgreSQL)
@@ -113,6 +118,27 @@ builder.Services.AddScoped<SupportIntegrationAuth>();
 builder.Services.AddScoped<LevantamientoIntegrationAuth>();
 builder.Services.AddScoped<LevantamientoSurveyService>();
 builder.Services.AddScoped<LevantamientoDecisionMailer>();
+builder.Services.AddScoped<SolutionProposalWorkflow>();
+builder.Services.AddScoped<ProposalSigningService>();
+builder.Services.AddScoped<ProjectWorkspaceConnections>();
+builder.Services.AddScoped<NextcloudProjectDocuments>();
+builder.Services.AddHttpClient(NextcloudProjectDocuments.ClientName).RedactLoggedHeaders(["Authorization"]).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
+});
+builder.Services.AddScoped<ZohoBooksConnectionSettings>();
+builder.Services.AddSingleton<ZohoBooksEstimates>();
+builder.Services.AddHttpClient(ZohoBooksEstimates.ClientName).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
+});
+builder.Services.AddHttpClient("project-schedule").RedactLoggedHeaders(["Authorization"]).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
+});
 builder.Services.AddScoped<MobileJwtTokenService>();
 builder.Services.AddScoped<SystemHealthReader>();
 builder.Services.AddScoped<ServiceInventoryService>();
@@ -335,6 +361,12 @@ using (var scope = app.Services.CreateScope())
     catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
     {
         app.Logger.LogWarning("LevantamientoSurveys requiere permiso CREATE: ejecute Sql/20261124_levantamiento_surveys.sql. {Message}", ex.MessageText);
+    }
+
+    try { await OnboardingSchema.EnsureAsync(db); }
+    catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+    {
+        app.Logger.LogWarning("El nuevo flujo comercial requiere aplicar los scripts Sql/20261204_*.sql como propietario, en orden: propuestas, firmas y espacios de trabajo. {Message}", ex.MessageText);
     }
 
     await SeedRolesAndAdminAsync(services, app.Configuration);

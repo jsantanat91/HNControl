@@ -24,6 +24,8 @@ public class CreateModel : PageModel
     public MultiSelectList ContractItems { get; set; } = default!;
 
     [BindProperty] public InputModel Input { get; set; } = new();
+    [BindProperty(SupportsGet = true)] public Guid? ProposalId { get; set; }
+    public string? ProposalNumber { get; private set; }
 
     public string? Info { get; set; }
     public string? Error { get; set; }
@@ -65,16 +67,39 @@ public class CreateModel : PageModel
         public int? InitialActivityDays { get; set; }
     }
 
-    public async Task OnGetAsync(Guid? clientId = null)
+    public async Task<IActionResult> OnGetAsync(Guid? clientId = null)
     {
-        await LoadListsAsync();
         if (clientId.HasValue)
             Input.ClientId = clientId.Value;
-        await LoadContractItemsAsync(Input.ClientId);
+        if (ProposalId.HasValue)
+        {
+            var (source, response) = await ResolveProposalAsync();
+            if (response != null) return response;
+            ProposalNumber = source!.EstimateNumber;
+            Input.ClientId = source.ClientId;
+            Input.ContractIds = [source.ClientServiceContractId!.Value];
+            Input.Title = source.ClientServiceContract!.Label;
+        }
+        await LoadListsAsync();
+        await LoadContractItemsAsync(Input.ClientId, Input.ContractIds);
+        return Page();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
+        SolutionProposal? sourceProposal = null;
+        if (ProposalId.HasValue)
+        {
+            var (source, response) = await ResolveProposalAsync();
+            if (response != null) return response;
+            sourceProposal = source!;
+            ProposalNumber = sourceProposal.EstimateNumber;
+            // El expediente de origen fija tanto el cliente como el único contrato del alta.
+            Input.ClientId = sourceProposal.ClientId;
+            Input.ContractIds = [sourceProposal.ClientServiceContractId!.Value];
+            ModelState.Remove("Input.ClientId");
+            ModelState.Remove("Input.ContractIds");
+        }
         await LoadListsAsync();
         await LoadContractItemsAsync(Input.ClientId, Input.ContractIds);
         if (!await _db.Clients.AnyAsync(c => c.Id == Input.ClientId && !c.IsTemporaryLead))
@@ -82,6 +107,9 @@ public class CreateModel : PageModel
         var selectedContracts = Input.ContractIds.Distinct().ToList();
         if (await _db.ClientServiceContracts.CountAsync(c => c.ClientId == Input.ClientId && selectedContracts.Contains(c.Id)) != selectedContracts.Count)
             ModelState.AddModelError("Input.ContractIds", "Selecciona únicamente contratos del cliente indicado.");
+        if (sourceProposal == null && selectedContracts.Count > 0 && await _db.SolutionProposals.AnyAsync(x =>
+            x.ClientServiceContractId != null && selectedContracts.Contains(x.ClientServiceContractId.Value)))
+            ModelState.AddModelError("Input.ContractIds", "Los contratos que vienen de una propuesta deben iniciar su proyecto desde el expediente de la propuesta.");
 
 
         if (string.IsNullOrWhiteSpace(Input.Title))
@@ -128,7 +156,19 @@ public class CreateModel : PageModel
         try
         {
             _db.Projects.Add(p);
+            if (sourceProposal != null)
+            {
+                sourceProposal.Project = p;
+                sourceProposal.ClientServiceContract!.Project = p;
+                sourceProposal.ClientServiceContract.UpdatedAt = DateTime.UtcNow;
+                sourceProposal.UpdatedAt = DateTime.UtcNow;
+            }
             await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException) when (sourceProposal != null)
+        {
+            TempData["Error"] = "La propuesta cambió mientras preparabas el proyecto. Consulta su estado antes de reintentar.";
+            return RedirectToPage("/Sales/ProposalSigning", new { id = sourceProposal.Id });
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
         {
@@ -166,6 +206,8 @@ public class CreateModel : PageModel
             }
         }
 
+        if (sourceProposal != null) return RedirectToPage("/Projects/Workspace", new { id = p.Id });
+
         try
         {
             await AssignContractsAsync(p.Id, Input.ClientId, Input.ContractIds);
@@ -181,6 +223,22 @@ public class CreateModel : PageModel
 
         // Evita depender del nombre interno de Razor Pages; al crear, volvemos al listado público del módulo.
         return LocalRedirect("/Projects");
+    }
+
+    private async Task<(SolutionProposal? Proposal, IActionResult? Response)> ResolveProposalAsync()
+    {
+        if (!AppRoles.IsGlobalAdmin(User)) return (null, Forbid());
+        var proposal = await _db.SolutionProposals.Include(x => x.ClientServiceContract)
+            .SingleOrDefaultAsync(x => x.Id == ProposalId);
+        if (proposal == null) return (null, NotFound());
+        if (!ProposalSigningService.CanCreateContract(proposal) || !await ProposalSigningService.HasSignedContractAsync(_db, proposal)
+            || proposal.ClientServiceContract == null || proposal.ClientServiceContract.ClientId != proposal.ClientId)
+            return (null, BadRequest("Completa la firma de ambas partes en la propuesta y el contrato antes de preparar el proyecto."));
+        if (proposal.ProjectId.HasValue)
+            return (null, RedirectToPage("/Projects/Workspace", new { id = proposal.ProjectId }));
+        if (proposal.ClientServiceContract.ProjectId.HasValue)
+            return (null, BadRequest("El contrato ya está vinculado a un proyecto. Revisa el expediente antes de continuar."));
+        return (proposal, null);
     }
 
     public async Task<IActionResult> OnGetContractsAsync(Guid clientId) =>

@@ -3,9 +3,16 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.9";
+    public const string Version = "2.6.10";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.10", new DateOnly(2026, 12, 4), "Alta de cliente y expediente de proyecto", new[]
+        {
+            new ReleaseChange("Factibilidad", "El dictamen viable pasa a Propuestas. El no viable se puede reabrir con motivo e historial."),
+            new ReleaseChange("Propuestas", "Consulta estimaciones y PDF de Zoho Books. Registra por separado la firma del cliente y de HN antes del contrato."),
+            new ReleaseChange("Proyectos", "Expediente con acta, alcance, interesados, hitos, órdenes y Go Live. Plan de trabajo en OpenProject y documentos en Nextcloud desde Control."),
+            new ReleaseChange("Despliegue", "Migraciones aditivas de diciembre. Configura las integraciones antes de usarlas.")
+        }),
         new ReleaseNote("2.6.9", new DateOnly(2026, 12, 3), "Citas de soporte en órdenes de servicio", new[]
         {
             new ReleaseChange("Integración", "Support puede crear o reagendar la visita sobre la misma orden. La hora CDMX queda en las instrucciones del técnico. Migración aditiva de SupportOrderLinks; sin cambios a la APK.")

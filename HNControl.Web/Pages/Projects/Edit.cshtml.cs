@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HNControl.Web.Pages.Projects;
 
-[Authorize(Roles = AppRoles.Admin)]
+[Authorize(Roles = AppRoles.Admin + "," + AppRoles.SuperAdmin)]
 public class EditModel : PageModel
 {
     private readonly ApplicationDbContext _db;
@@ -45,12 +45,10 @@ public class EditModel : PageModel
         [DataType(DataType.DateTime)]
         public DateTime? EstimatedEndDate { get; set; } = DateTime.UtcNow.AddDays(7);
 
-        [Required] public ProjectStatus Status { get; set; } = ProjectStatus.Open;
-
         [MaxLength(400)]
         public string Objective { get; set; } = "";
 
-        [MaxLength(1200)]
+        [MaxLength(800)]
         public string Scope { get; set; } = "";
 
         public string Description { get; set; } = "";
@@ -63,6 +61,7 @@ public class EditModel : PageModel
     {
         var p = await _db.Projects.FirstOrDefaultAsync(x => x.Id == id);
         if (p == null) return NotFound();
+        if (p.Status == ProjectStatus.Closed) return RedirectToPage("/Projects/Workspace", new { id });
 
         var linkedContractIds = await _db.ClientServiceContracts
             .Where(c => c.ProjectId == p.Id)
@@ -77,7 +76,6 @@ public class EditModel : PageModel
             Title = p.Title,
             StartDate = p.StartDate,
             EstimatedEndDate = p.EstimatedEndDate,
-            Status = p.Status,
             Objective = p.Objective,
             Scope = p.Scope,
             Description = p.ActivityDescription,
@@ -93,6 +91,10 @@ public class EditModel : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
+        var p = await _db.Projects.FirstOrDefaultAsync(x => x.Id == Input.Id);
+        if (p == null) return NotFound();
+        if (p.Status == ProjectStatus.Closed) return RedirectToPage("/Projects/Workspace", new { id = p.Id });
+
         await LoadListsAsync();
         await LoadContractItemsAsync(Input.ClientId, Input.ContractIds);
         if (!await _db.Clients.AnyAsync(c => c.Id == Input.ClientId && !c.IsTemporaryLead))
@@ -100,13 +102,19 @@ public class EditModel : PageModel
         var selectedContracts = Input.ContractIds.Distinct().ToList();
         if (await _db.ClientServiceContracts.CountAsync(c => c.ClientId == Input.ClientId && selectedContracts.Contains(c.Id)) != selectedContracts.Count)
             ModelState.AddModelError("Input.ContractIds", "Selecciona únicamente contratos del cliente indicado.");
-
+        var sourceContracts = await _db.SolutionProposals.AsNoTracking()
+            .Where(s => s.ClientServiceContractId != null
+                && (s.ProjectId == p.Id || selectedContracts.Contains(s.ClientServiceContractId.Value)))
+            .Select(s => new { s.ProjectId, ContractId = s.ClientServiceContractId!.Value })
+            .ToListAsync();
+        if (sourceContracts.Any(s => s.ProjectId != p.Id || !selectedContracts.Contains(s.ContractId) || p.ClientId != Input.ClientId))
+            ModelState.AddModelError("Input.ContractIds", "Conserva el cliente y el contrato de origen del expediente firmado.");
+        if (p.ClientId != Input.ClientId && await _db.Set<ProjectWorkspace>().AnyAsync(x => x.ProjectId == p.Id)
+            && await _db.ServiceOrders.AnyAsync(x => x.ProjectId == p.Id))
+            ModelState.AddModelError("Input.ClientId", "No puedes cambiar el cliente de un expediente con órdenes vinculadas.");
 
         if (!ModelState.IsValid)
             return Page();
-
-        var p = await _db.Projects.FirstOrDefaultAsync(x => x.Id == Input.Id);
-        if (p == null) return NotFound();
 
         var end = Input.EstimatedEndDate ?? Input.StartDate.AddDays(7);
 
@@ -123,7 +131,6 @@ public class EditModel : PageModel
         p.Title = (Input.Title ?? "").Trim();
         p.StartDate = startUtc;
         p.EstimatedEndDate = endUtc;
-        p.Status = Input.Status;
         p.Objective = (Input.Objective ?? "").Trim();
         p.Scope = (Input.Scope ?? "").Trim();
         p.ActivityDescription = (Input.Description ?? "").Trim();
@@ -131,21 +138,10 @@ public class EditModel : PageModel
         p.AdditionalComments = (Input.Comments ?? "").Trim();
         p.UpdatedAt = DateTime.UtcNow;
 
-        if (p.Status == ProjectStatus.Closed && p.ClosedAt == null)
-        {
-            p.ClosedAt = DateTime.UtcNow;
-            p.ClosedByUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        }
-        else if (p.Status == ProjectStatus.Open)
-        {
-            p.ClosedAt = null;
-            p.ClosedByUserId = null;
-        }
-
         await _db.SaveChangesAsync();
         await AssignContractsAsync(p.Id, Input.ClientId, Input.ContractIds);
 
-        return RedirectToPage("/Projects/Details", new { id = p.Id });
+        return RedirectToPage("/Projects/Workspace", new { id = p.Id });
     }
 
     public async Task<IActionResult> OnGetContractsAsync(Guid clientId) =>

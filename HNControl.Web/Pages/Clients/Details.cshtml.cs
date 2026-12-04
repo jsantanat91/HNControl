@@ -402,6 +402,13 @@ public class DetailsModel : PageModel
             return RedirectToPage(new { id });
         }
 
+        if (await _db.SolutionProposals.AnyAsync(x => x.ClientServiceContractId == contractId))
+        {
+            TempData["ClientDetailsInfo"] = "Este contrato forma parte de una propuesta firmada y se conserva en su expediente.";
+            TempData["ClientDetailsInfoType"] = "warning";
+            return RedirectToPage(new { id });
+        }
+
         try
         {
             await using var transaction = await _db.Database.BeginTransactionAsync();

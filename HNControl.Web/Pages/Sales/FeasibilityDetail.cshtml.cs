@@ -16,13 +16,19 @@ public class FeasibilityDetailModel(
     IActionAccessService actions,
     UserManager<ApplicationUser> users,
     LevantamientoSurveyService surveys,
-    ServiceOrderCreationNotifications notifications,
     IClientPortalAccessService portalAccess,
-    LevantamientoDecisionMailer mailer,
-    IConfiguration config) : PageModel
+    LevantamientoDecisionMailer mailer) : PageModel
 {
     public List<LevantamientoReview.CheckResult> ReviewResults { get; set; } = [];
+    public List<LevantamientoDecisionHistory> DecisionHistory { get; set; } = [];
     public bool IsDecided => Survey.DecidedAt != null && Survey.Status is LevantamientoSurveyStatus.Feasible or LevantamientoSurveyStatus.NotFeasible or LevantamientoSurveyStatus.Quoted;
+    public bool CanReview { get; set; }
+    public bool CanOpenProposal { get; set; }
+    public Guid? CurrentProposalId { get; set; }
+    public bool CanReopen => CanReview && Order == null && CurrentProposalId == null
+        && Survey.Status is LevantamientoSurveyStatus.Feasible or LevantamientoSurveyStatus.NotFeasible or LevantamientoSurveyStatus.Quoted;
+    public bool CanDecide => CanReview && Order == null && CurrentProposalId == null
+        && Survey.Status is LevantamientoSurveyStatus.New or LevantamientoSurveyStatus.InReview;
 
     // Dictamen de viabilidad (2.6.3)
     [BindProperty] public Dictionary<string, string?> Checks { get; set; } = new();
@@ -36,7 +42,6 @@ public class FeasibilityDetailModel(
     public static LevantamientoSurveyStatus[] AllowedStatuses(LevantamientoSurveyStatus current) => current switch
     {
         LevantamientoSurveyStatus.New or LevantamientoSurveyStatus.InReview => [LevantamientoSurveyStatus.New, LevantamientoSurveyStatus.InReview],
-        LevantamientoSurveyStatus.Feasible or LevantamientoSurveyStatus.Quoted => [LevantamientoSurveyStatus.Feasible, LevantamientoSurveyStatus.Quoted],
         _ => [current]
     };
     public LevantamientoSurvey Survey { get; set; } = default!;
@@ -64,6 +69,11 @@ public class FeasibilityDetailModel(
         Survey = survey;
         LinkedClient = survey.Client;
         Order = survey.ServiceOrder;
+        CanReview = await CanReviewAsync();
+        CanOpenProposal = await SolutionProposalWorkflow.CanViewAsync(User, actions);
+        CurrentProposalId = await db.SolutionProposals.Where(x => x.SurveyId == id && x.VoidedAt == null)
+            .Select(x => (Guid?)x.Id).SingleOrDefaultAsync();
+        DecisionHistory = LevantamientoSurveyService.DecisionHistory(survey);
         NewStatus = survey.Status;
         Notes = survey.InternalNotes;
         Sections = LevantamientoSurveyService.ParseSections(survey.SectionsJson);
@@ -111,7 +121,7 @@ public class FeasibilityDetailModel(
 
     public async Task<IActionResult> OnPostStatusAsync(Guid id)
     {
-        if (!await FeasibilityModel.CanViewAsync(User, actions)) return Forbid();
+        if (!await CanReviewAsync()) return Forbid();
         var survey = await db.LevantamientoSurveys.FirstOrDefaultAsync(x => x.Id == id);
         if (survey == null) return NotFound();
         if (!Enum.IsDefined(NewStatus)) { Error = "Estado no válido."; return RedirectToPage(new { id }); }
@@ -120,14 +130,15 @@ public class FeasibilityDetailModel(
         survey.InternalNotes = LevantamientoSurveyService.Clip(Notes, 4000);
         survey.UpdatedAt = DateTime.UtcNow;
         survey.UpdatedByUserId = users.GetUserId(User);
-        await db.SaveChangesAsync();
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateConcurrencyException) { Error = "La factibilidad cambió en otra sesión. Revisa su estado."; return RedirectToPage(new { id }); }
         Message = "Factibilidad actualizada.";
         return RedirectToPage(new { id });
     }
 
     public async Task<IActionResult> OnPostDecisionAsync(Guid id)
     {
-        if (!await FeasibilityModel.CanViewAsync(User, actions)) return Forbid();
+        if (!await CanReviewAsync()) return Forbid();
         if (Decision is not ("viable" or "no_viable")) { Error = "Elige si el proyecto es viable o no viable."; return RedirectToPage(new { id }); }
         var viable = Decision == "viable";
         var error = await surveys.DecideAsync(id, viable, Checks, ClientComments, users.GetUserId(User));
@@ -141,7 +152,7 @@ public class FeasibilityDetailModel(
             (ClientComments, SendEmail, EmailTo, DecisionError) = (comments, sendEmail, emailTo, error);
             return page;
         }
-        var result = viable ? "Proyecto dictaminado como viable. Ya puedes crear la orden de servicio." : "Proyecto dictaminado como no viable. El flujo se detiene: no se puede crear la orden.";
+        var result = viable ? "Factibilidad viable. El siguiente paso es ligar una propuesta de solución." : "Factibilidad no viable. Se conserva el dictamen y podrás reabrirlo si cambian las condiciones.";
         if (!SendEmail) { Message = result + " No se envió correo al cliente."; return RedirectToPage(new { id }); }
         var mailError = await mailer.SendAsync(id, EmailTo);
         if (mailError != null) { Message = result; Error = mailError + " Puedes reenviarlo desde el dictamen."; }
@@ -151,7 +162,7 @@ public class FeasibilityDetailModel(
 
     public async Task<IActionResult> OnPostSendDecisionAsync(Guid id)
     {
-        if (!await FeasibilityModel.CanViewAsync(User, actions)) return Forbid();
+        if (!await CanReviewAsync()) return Forbid();
         var mailError = await mailer.SendAsync(id, EmailTo);
         if (mailError != null) Error = mailError; else Message = "Se envió el dictamen al cliente.";
         return RedirectToPage(new { id });
@@ -174,32 +185,28 @@ public class FeasibilityDetailModel(
         var (client, error) = await surveys.CreateClientAsync(id, userId);
         if (client == null) { Error = error; return RedirectToPage(new { id }); }
         await portalAccess.EnsureForClientAsync(client.Id, userId, forceResetPassword: false);
-        Message = $"Cliente {client.ClientCode} listo y ligado. Completa sus datos fiscales en la ficha del cliente antes de facturar. Ya puedes crear la orden de servicio.";
+        Message = $"Cliente {client.ClientCode} ligado. Completa los datos fiscales en su ficha antes de emitir el contrato.";
         return RedirectToPage(new { id });
     }
 
     public async Task<IActionResult> OnPostLinkAsync(Guid id)
     {
-        if (!await FeasibilityModel.CanViewAsync(User, actions)) return Forbid();
+        if (!await CanReviewAsync()) return Forbid();
         var error = await surveys.LinkClientAsync(id, LinkClientId, users.GetUserId(User));
-        if (error != null) Error = error; else Message = "Cliente ligado. Ya puedes crear la orden de servicio.";
+        if (error != null) Error = error; else Message = "Cliente ligado a la factibilidad.";
         return RedirectToPage(new { id });
     }
 
-    public async Task<IActionResult> OnPostCreateOrderAsync(Guid id)
+    public async Task<IActionResult> OnPostReopenAsync(Guid id, string? reason)
     {
-        if (!await FeasibilityModel.CanViewAsync(User, actions)) return Forbid();
-        // Double submit: go to the order already created instead of creating another one.
-        var existingOrderId = await db.LevantamientoSurveys.Where(x => x.Id == id).Select(x => x.ServiceOrderId).FirstOrDefaultAsync();
-        if (existingOrderId != null) return RedirectToPage("/Admin/ServiceOrders/Details", new { id = existingOrderId.Value });
-        var baseUrl =(config["PublicLinks:BaseUrl"] ?? $"{Request.Scheme}://{Request.Host}").TrimEnd('/');
-        var (order, error) = await surveys.CreateOrderAsync(id, users.GetUserId(User), $"{baseUrl}/Ventas/Factibilidad/{id}");
-        if (order == null) { Error = error; return RedirectToPage(new { id }); }
-        notifications.QueueCreated(order, scheduledDateConfirmed: false);
-        await db.SaveChangesAsync();
-        TempData[ServiceOrderCreationNotifications.NoticeKey] = (await notifications.NotifyCreatedAsync(order.Id)).UserMessage;
-        return RedirectToPage("/Admin/ServiceOrders/Details", new { id = order.Id });
+        if (!await CanReviewAsync()) return Forbid();
+        var error = await surveys.ReopenAsync(id, reason, users.GetUserId(User), HttpContext.RequestAborted);
+        if (error != null) Error = error; else Message = "Evaluación abierta para un nuevo dictamen. El anterior queda en el historial.";
+        return RedirectToPage(new { id });
     }
+
+    private async Task<bool> CanReviewAsync() =>
+        AppRoles.IsGlobalAdmin(User) || await actions.HasActionAsync(User, AppActions.SalesFeasibilityManage);
 
     private async Task<bool> CanCreateClientAsync() =>
         AppRoles.IsGlobalAdmin(User) || await actions.HasActionAsync(User, AppActions.ClientsEdit);

@@ -5,6 +5,30 @@ using HNControl.Web.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
 
+if (args.FirstOrDefault() == "--project-documents")
+{
+    var checks = 0;
+    await NextcloudProjectDocumentsTests.RunAsync((ok, label) => { if (!ok) throw new Exception("FAIL: " + label); checks++; Console.WriteLine("PASS: " + label); });
+    Console.WriteLine($"All {checks} project document checks passed.");
+    return;
+}
+
+if (args.FirstOrDefault() == "--proposal-signing")
+{
+    var checks = 0;
+    await SolutionProposalSigningTests.RunAsync((ok, label) => { if (!ok) throw new Exception("FAIL: " + label); checks++; Console.WriteLine("PASS: " + label); });
+    Console.WriteLine($"All {checks} proposal signing checks passed.");
+    return;
+}
+
+if (args.FirstOrDefault() == "--project-workspace")
+{
+    var checks = 0;
+    await ProjectWorkspaceTests.RunAsync((ok, label) => { if (!ok) throw new Exception("FAIL: " + label); checks++; Console.WriteLine("PASS: " + label); });
+    Console.WriteLine($"All {checks} project workspace checks passed.");
+    return;
+}
+
 if (args.FirstOrDefault() == "--collection")
 {
     var checks = 0;
@@ -151,6 +175,9 @@ await LevantamientoIntegrationTests.RunAsync(Check);
 SignatureLayoutTests.Run(service, Check);
 EventContractTests.Run(service, Check);
 await RelatedFormDataTests.RunAsync(Check);
+await ProjectWorkspaceTests.RunAsync(Check);
+await NextcloudProjectDocumentsTests.RunAsync(Check);
+await SolutionProposalSigningTests.RunAsync(Check);
 await ServiceOrderEditBindingTests.RunAsync(Check);
 await ServiceOrderReportTests.RunAsync(root, Check);
 await ServiceOrderReportEmailTests.RunAsync(Check);

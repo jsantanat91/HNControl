@@ -1,0 +1,367 @@
+@page "{id:guid?}"
+@using HNControl.Web.Models
+@model HNControl.Web.Pages.Projects.WorkspaceModel
+@{
+    var project = Model.Project;
+    var work = Model.Workspace;
+    var live = Model.GoLive;
+    var done = Model.Milestones.Count(x => x.Done);
+    var signedOrder = Model.Orders.SingleOrDefault(x => x.Id == live.OrderId)?.Signed == true;
+    var ready = live.CanComplete(signedOrder);
+    var owner = project.AssignedEmployee?.FullName ?? "Responsable sin perfil visible";
+    var progress = Model.Milestones.Count == 0 ? 0 : done * 100 / Model.Milestones.Count;
+    ViewData["Title"] = project.Title;
+}
+@if (Model.PrintCharter)
+{
+    Layout = null;
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Acta de proyecto · @project.Title</title>
+        <link rel="stylesheet" href="~/css/project-workspace.css" asp-append-version="true" />
+    </head>
+    <body class="pw-charter-sheet">
+        <a class="pw-print-hide" asp-page="./Workspace" asp-route-id="@project.Id">Volver al expediente</a>
+        <p class="pw-print-hide">Para guardar como PDF, usa Imprimir en tu navegador.</p>
+        <header><p>HN CONTROL</p><h1>Acta de proyecto</h1><h2>@project.Title</h2></header>
+        <dl class="pw-charter-meta">
+            <div><dt>Cliente</dt><dd>@project.Client?.Name</dd></div>
+            <div><dt>Responsable</dt><dd>@owner</dd></div>
+            <div><dt>Vigencia prevista</dt><dd>@project.StartDate.ToString("dd/MM/yyyy") – @project.EstimatedEndDate.ToString("dd/MM/yyyy")</dd></div>
+            <div><dt>Revisión del expediente</dt><dd>@work.Revision</dd></div>
+        </dl>
+        <section><h3>Objetivo</h3><p>@project.Objective</p></section>
+        <section><h3>Alcance</h3><p>@project.Scope</p></section>
+        <section><h3>Acta</h3><p>@work.Charter</p></section>
+        <section><h3>Criterios de aceptación</h3><p>@work.SuccessCriteria</p></section>
+        @if (Model.Stakeholders.Count > 0)
+        {
+            <section><h3>Interesados</h3><ul>
+                @foreach (var person in Model.Stakeholders) { <li>@person.Name · @person.Role</li> }
+            </ul></section>
+        }
+        @if (Model.Milestones.Count > 0)
+        {
+            <section><h3>Hitos</h3><ul>
+                @foreach (var milestone in Model.Milestones) { <li>@milestone.Title · @milestone.Start.ToString("dd/MM/yyyy") – @milestone.End.ToString("dd/MM/yyyy")</li> }
+            </ul></section>
+        }
+    </body>
+    </html>
+    return;
+}
+
+<link rel="stylesheet" href="~/css/project-workspace.css" asp-append-version="true" />
+<div class="project-workspace">
+    <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+        <a class="btn btn-sm btn-outline-secondary" asp-page="./Index"><i class="bi bi-arrow-left" aria-hidden="true"></i> Proyectos</a>
+        @if (Model.CanOpenLegacy) { <a class="btn btn-sm btn-outline-secondary" asp-page="./Details" asp-route-id="@project.Id">Vista anterior</a> }
+    </div>
+    <header class="pw-hero">
+        <span class="pw-status">@(work.GoLiveAt.HasValue ? "Go Live" : project.Status == ProjectStatus.Closed ? "Cerrado" : "Activo")</span>
+        <h1>@project.Title</h1>
+        <p>@project.Client?.Name · @owner</p>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-light" asp-page="./Workspace" asp-page-handler="Charter" asp-route-id="@project.Id">Acta para imprimir</a>
+            <a class="btn btn-outline-light" href="#go-live">Ver Go Live</a>
+            @if (Model.IsAdmin && Model.CanEdit)
+            {
+                <a class="btn btn-outline-light" asp-page="./Edit" asp-route-id="@project.Id">Editar datos generales</a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.Notice)) { <div class="alert alert-success mt-3" role="status">@Model.Notice</div> }
+    @if (!string.IsNullOrEmpty(Model.Error)) { <div class="alert alert-danger mt-3" role="alert">@Model.Error</div> }
+
+    <div class="pw-summary">
+        <div><span>Inicio</span><strong>@project.StartDate.ToString("dd MMM yyyy")</strong></div>
+        <div><span>Entrega prevista</span><strong>@project.EstimatedEndDate.ToString("dd MMM yyyy")</strong></div>
+        <div><span>Hitos terminados</span><strong>@done de @Model.Milestones.Count</strong></div>
+        <div><span>Órdenes vinculadas</span><strong>@Model.Orders.Count</strong></div>
+    </div>
+    <nav class="pw-nav" aria-label="Secciones del proyecto">
+        <a href="#acta">Acta</a><a href="#interesados">Interesados</a><a href="#cronograma">Cronograma</a>
+        <a href="#integraciones">Documentos</a><a href="#ordenes">Órdenes</a><a href="#go-live">Go Live</a><a href="#historial">Historial</a>
+    </nav>
+
+    <section class="card pw-card" id="acta" aria-labelledby="pw-acta-title">
+        <div class="pw-card-head">
+            <span class="pw-icon" aria-hidden="true"><i class="bi bi-file-earmark-text"></i></span>
+            <div><h2 id="pw-acta-title">Acta y definición</h2><p>Objetivo, trabajo acordado y criterios para recibirlo.</p></div>
+        </div>
+        @if (Model.CanEdit)
+        {
+            <form method="post" asp-page-handler="Charter" asp-route-id="@project.Id">
+                <input type="hidden" name="revision" value="@work.Revision" />
+                <div class="row g-3">
+                    <div class="col-md-6"><label class="form-label" for="objective">Objetivo</label><textarea class="form-control" id="objective" name="input.Objective" rows="3" maxlength="400">@project.Objective</textarea></div>
+                    <div class="col-md-6"><label class="form-label" for="scope">Alcance</label><textarea class="form-control" id="scope" name="input.Scope" rows="3" maxlength="800">@project.Scope</textarea></div>
+                    <div class="col-12"><label class="form-label" for="charter">Acta</label><textarea class="form-control" id="charter" name="input.Charter" rows="5" maxlength="6400" placeholder="Antecedentes, entregables, riesgos y acuerdos de inicio">@work.Charter</textarea></div>
+                    <div class="col-12"><label class="form-label" for="success">Criterios de aceptación</label><textarea class="form-control" id="success" name="input.SuccessCriteria" rows="3" maxlength="2000">@work.SuccessCriteria</textarea></div>
+                </div>
+                <button class="btn btn-primary mt-3">Guardar acta y definición</button>
+            </form>
+        }
+        else
+        {
+            <dl class="pw-reading">
+                <dt>Objetivo</dt><dd>@project.Objective</dd><dt>Alcance</dt><dd>@project.Scope</dd>
+                <dt>Acta</dt><dd>@work.Charter</dd><dt>Criterios de aceptación</dt><dd>@work.SuccessCriteria</dd>
+            </dl>
+        }
+    </section>
+
+    <section class="card pw-card" id="interesados" aria-labelledby="pw-interesados-title">
+        <div class="pw-card-head">
+            <span class="pw-icon" aria-hidden="true"><i class="bi bi-people"></i></span>
+            <div><h2 id="pw-interesados-title">Interesados</h2><p>Patrocinio, responsable técnico, contacto del cliente y aprobadores.</p></div>
+        </div>
+        @if (Model.Stakeholders.Count == 0) { <p class="text-muted">Todavía no hay interesados en el expediente.</p> }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead><tr><th scope="col">Nombre</th><th scope="col">Participación</th><th scope="col">Correo</th>@if (Model.CanEdit) { <th scope="col">Acción</th> }</tr></thead>
+                    <tbody>
+                        @foreach (var person in Model.Stakeholders)
+                        {
+                            <tr><td class="fw-semibold">@person.Name</td><td>@person.Role</td><td>@person.Email</td>
+                                @if (Model.CanEdit)
+                                {
+                                    <td><form method="post" asp-page-handler="RemoveStakeholder" asp-route-id="@project.Id">
+                                        <input type="hidden" name="revision" value="@work.Revision" />
+                                        <input type="hidden" name="stakeholderId" value="@person.Id" />
+                                        <button class="btn btn-sm btn-outline-danger" aria-label="Retirar a @person.Name">Retirar</button>
+                                    </form></td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (Model.CanEdit)
+        {
+            <form method="post" asp-page-handler="Stakeholder" asp-route-id="@project.Id" class="row g-2 align-items-end">
+                <input type="hidden" name="revision" value="@work.Revision" />
+                <div class="col-sm"><label class="form-label" for="person-name">Nombre</label><input class="form-control" id="person-name" name="input.Name" required maxlength="160" /></div>
+                <div class="col-sm"><label class="form-label" for="person-role">Participación</label><input class="form-control" id="person-role" name="input.Role" required maxlength="120" /></div>
+                <div class="col-sm"><label class="form-label" for="person-email">Correo opcional</label><input class="form-control" id="person-email" name="input.Email" type="email" maxlength="256" /></div>
+                <div class="col-sm-auto"><button class="btn btn-outline-primary">Agregar interesado</button></div>
+            </form>
+        }
+    </section>
+
+    <section class="card pw-card" id="cronograma" aria-labelledby="pw-cronograma-title">
+        <div class="pw-card-head">
+            <span class="pw-icon" aria-hidden="true"><i class="bi bi-calendar3"></i></span>
+            <div><h2 id="pw-cronograma-title">Cronograma</h2><p>Hitos de entrega y tareas del proyecto.</p></div>
+            <a class="btn btn-sm btn-outline-primary ms-auto pw-card-action" asp-page="./Plan" asp-route-id="@project.Id">
+                <i class="bi bi-list-task" aria-hidden="true"></i> Abrir plan de trabajo
+            </a>
+        </div>
+        @if (Model.Milestones.Count == 0)
+        {
+            <p class="text-muted">Todavía no hay hitos registrados.</p>
+        }
+        else
+        {
+            <div class="pw-progress"><progress value="@progress" max="100" aria-label="Porcentaje de hitos terminados"></progress><span>@progress %</span></div>
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead><tr><th scope="col">Hito</th><th scope="col">Responsable</th><th scope="col">Inicio</th><th scope="col">Fin</th><th scope="col">Estado</th>@if (Model.CanEdit) { <th scope="col">Acción</th> }</tr></thead>
+                    <tbody>
+                        @foreach (var milestone in Model.Milestones)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@milestone.Title</td><td>@milestone.Owner</td>
+                                <td class="text-nowrap">@milestone.Start.ToString("dd/MM/yyyy")</td><td class="text-nowrap">@milestone.End.ToString("dd/MM/yyyy")</td>
+                                <td><span class="pw-badge @(milestone.Done ? "pw-badge-done" : "")">@(milestone.Done ? "Terminado" : "Pendiente")</span></td>
+                                @if (Model.CanEdit)
+                                {
+                                    <td><form method="post" asp-page-handler="ChangeMilestone" asp-route-id="@project.Id" class="d-flex gap-2">
+                                        <input type="hidden" name="revision" value="@work.Revision" /><input type="hidden" name="milestoneId" value="@milestone.Id" />
+                                        <button class="btn btn-outline-secondary btn-sm" type="submit" aria-label="Cambiar estado de @milestone.Title">@(milestone.Done ? "Reabrir" : "Completar")</button>
+                                        <button class="btn btn-outline-danger btn-sm" type="submit" name="remove" value="true" aria-label="Retirar @milestone.Title">Retirar</button>
+                                    </form></td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (Model.CanEdit)
+        {
+            <form method="post" asp-page-handler="Milestone" asp-route-id="@project.Id" class="row g-2 align-items-end mb-3">
+                <input type="hidden" name="revision" value="@work.Revision" />
+                <div class="col-md-6 col-xl"><label class="form-label" for="milestone-title">Hito</label><input class="form-control" id="milestone-title" name="input.Title" maxlength="160" required /></div>
+                <div class="col-md-6 col-xl"><label class="form-label" for="milestone-owner">Responsable opcional</label><input class="form-control" id="milestone-owner" name="input.Owner" maxlength="160" /></div>
+                <div class="col-sm-6 col-xl"><label class="form-label" for="milestone-start">Inicio</label><input class="form-control" id="milestone-start" name="input.Start" type="date" required /></div>
+                <div class="col-sm-6 col-xl"><label class="form-label" for="milestone-end">Fin</label><input class="form-control" id="milestone-end" name="input.End" type="date" required /></div>
+                <div class="col-xl-auto"><button class="btn btn-outline-primary">Agregar hito</button></div>
+            </form>
+        }
+    </section>
+
+    <section class="card pw-card" id="integraciones" aria-labelledby="pw-int-title">
+        <div class="pw-card-head">
+            <span class="pw-icon" aria-hidden="true"><i class="bi bi-folder2-open"></i></span>
+            <div><h2 id="pw-int-title">Expediente documental</h2><p>Consulta, organiza y carga archivos del proyecto.</p></div>
+            <a class="btn btn-sm btn-outline-primary ms-auto pw-card-action" asp-page="./Documents" asp-route-id="@project.Id">
+                <i class="bi bi-folder" aria-hidden="true"></i> Abrir documentos
+            </a>
+        </div>
+        @if (Model.DocumentsLink is { } folder && !folder.Host.EndsWith(".test", StringComparison.OrdinalIgnoreCase))
+        {
+            <a class="small" href="@folder" target="_blank" rel="noopener noreferrer">Carpeta anterior en Nextcloud <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+        }
+    </section>
+
+    <section class="card pw-card" id="ordenes" aria-labelledby="pw-order-title">
+        <div class="pw-card-head">
+            <span class="pw-icon" aria-hidden="true"><i class="bi bi-clipboard-check"></i></span>
+            <div><h2 id="pw-order-title">Contratos y órdenes de servicio</h2><p>Crea y consulta las órdenes de ejecución del proyecto.</p></div>
+        </div>
+        @if (Model.Origin is { } source)
+        {
+            <p class="mb-2">
+                Propuesta de origen
+                @if (Model.IsAdmin) { <a asp-page="/Sales/ProposalSigning" asp-route-id="@source.Id">@source.EstimateNumber</a> }
+                else { <strong>@source.EstimateNumber</strong> }
+            </p>
+        }
+        @if (Model.Contracts.Count > 0)
+        {
+            <ul class="list-group list-group-flush mb-3">
+                @foreach (var contract in Model.Contracts)
+                {
+                    <li class="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span><strong>@contract.Label</strong> <span class="text-muted">@contract.Number</span></span>
+                        <div class="d-flex flex-wrap gap-2">
+                            @if (Model.CanCreateOrder)
+                            {
+                                <a class="btn btn-sm btn-outline-primary" asp-page="/Admin/ServiceOrders/Create" asp-route-clientId="@project.ClientId" asp-route-projectId="@project.Id" asp-route-contractId="@contract.Id">Crear orden</a>
+                            }
+                            @if (Model.IsAdmin && Model.CanEdit)
+                            {
+                                <a class="btn btn-sm btn-outline-secondary" asp-page="/Clients/Welcome" asp-route-clientId="@project.ClientId" asp-route-contractId="@contract.Id">Correo de bienvenida</a>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+        else if (Model.CanCreateOrder)
+        {
+            <div class="mb-3"><a class="btn btn-outline-primary" asp-page="/Admin/ServiceOrders/Create" asp-route-clientId="@project.ClientId" asp-route-projectId="@project.Id">Crear orden del proyecto</a></div>
+        }
+        @if (Model.Orders.Count == 0) { <p class="text-muted mb-0">No hay órdenes vinculadas.</p> }
+        else
+        {
+            <ul class="list-group list-group-flush">
+                @foreach (var order in Model.Orders)
+                {
+                    <li class="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        @if (User.IsInRole(AppRoles.Admin)) { <a asp-page="/Admin/ServiceOrders/Details" asp-route-id="@order.Id">@order.Title</a> }
+                        else { <strong>@order.Title</strong> }
+                        <span class="pw-badge @(order.Signed ? "pw-badge-done" : "")">@(order.Signed ? "Firmada y finalizada" : "Firma o cierre pendiente")</span>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section class="card pw-card" id="go-live" aria-labelledby="pw-golive-title">
+        <div class="pw-card-head">
+            <span class="pw-icon" aria-hidden="true"><i class="bi bi-rocket-takeoff"></i></span>
+            <div><h2 id="pw-golive-title">Go Live</h2><p>Confirma las evidencias de entrega antes de cerrar el proyecto.</p></div>
+        </div>
+        @if (work.GoLiveAt is DateTime wentLive)
+        {
+            <p class="alert alert-success">Cerrado el @wentLive.ToString("dd/MM/yyyy HH:mm") UTC · @work.GoLiveBy</p>
+        }
+        else if (project.Status == ProjectStatus.Closed)
+        {
+            <p class="alert alert-secondary">Cerrado en la vista anterior. No hay un acta de Go Live registrada.</p>
+        }
+        else if (ready)
+        {
+            <p class="alert alert-info">Verificaciones completas. Un administrador puede confirmar el cierre.</p>
+        }
+
+        @if (Model.CanEdit)
+        {
+            <form method="post" asp-page-handler="GoLive" asp-route-id="@project.Id">
+                <input type="hidden" name="revision" value="@work.Revision" />
+                <div class="row g-3 mb-3">
+                    <div class="col-md">
+                        <label class="form-label" for="go-order">Orden de servicio firmada</label>
+                        <select class="form-select" id="go-order" name="input.OrderId">
+                            <option value="">Seleccionar orden / evidencia externa</option>
+                            @foreach (var order in Model.Orders)
+                            {
+                                <option value="@order.Id" selected="@(order.Id == live.OrderId)">@order.Title (@(order.Signed ? "firmada y finalizada" : "pendiente"))</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md">
+                        <label class="form-label" for="outside-order">Folio o referencia de orden firmada externa</label>
+                        <input class="form-control" id="outside-order" name="input.ExternalOrderEvidence" maxlength="400" value="@live.ExternalOrderEvidence" />
+                        <div class="form-text">Completa este campo solo si la orden se firmó fuera de Control.</div>
+                    </div>
+                </div>
+                <fieldset class="pw-checklist mb-3">
+                    <legend class="h6">Verificaciones</legend>
+                    <label><input class="form-check-input" type="checkbox" name="input.OrderSent" value="true" checked="@live.OrderSent" /> Orden firmada enviada al cliente</label>
+                    <label><input class="form-check-input" type="checkbox" name="input.WelcomeSent" value="true" checked="@live.WelcomeSent" /> Bienvenida enviada</label>
+                    <label><input class="form-check-input" type="checkbox" name="input.BillingReady" value="true" checked="@live.BillingReady" /> Facturación registrada</label>
+                    <label><input class="form-check-input" type="checkbox" name="input.InventoryReady" value="true" checked="@live.InventoryReady" /> Servicio asignado en el inventario</label>
+                    <label><input class="form-check-input" type="checkbox" name="input.SupportReady" value="true" checked="@live.SupportReady" /> Acceso y alta en Support verificados</label>
+                </fieldset>
+                <label class="form-label" for="go-evidence">Referencias de las verificaciones</label>
+                <textarea class="form-control" id="go-evidence" name="input.Evidence" rows="3" maxlength="2000" placeholder="Agrega folios, fechas de envío y notas que respalden cada verificación.">@live.Evidence</textarea>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button class="btn btn-outline-primary">Guardar verificaciones</button>
+                    @if (Model.IsAdmin) { <button class="btn btn-primary" type="submit" name="complete" value="true">Confirmar Go Live y cerrar</button> }
+                </div>
+            </form>
+        }
+        else
+        {
+            <ul class="pw-checklist">
+                <li>Orden firmada: @(signedOrder ? "verificada en Control" : !string.IsNullOrWhiteSpace(live.ExternalOrderEvidence) ? live.ExternalOrderEvidence : "pendiente")</li>
+                <li>Envío de orden: @(live.OrderSent ? "verificado" : "pendiente")</li>
+                <li>Bienvenida: @(live.WelcomeSent ? "verificada" : "pendiente")</li>
+                <li>Facturación: @(live.BillingReady ? "verificada" : "pendiente")</li>
+                <li>Inventario: @(live.InventoryReady ? "verificado" : "pendiente")</li>
+                <li>Support: @(live.SupportReady ? "verificado" : "pendiente")</li>
+            </ul>
+            @if (!string.IsNullOrWhiteSpace(live.Evidence)) { <p class="pw-notes mb-0">@live.Evidence</p> }
+        }
+    </section>
+
+    <section class="card pw-card" id="historial" aria-labelledby="pw-history-title">
+        <div class="pw-card-head">
+            <span class="pw-icon" aria-hidden="true"><i class="bi bi-clock-history"></i></span>
+            <div><h2 id="pw-history-title">Historial del expediente</h2><p>Últimos 30 movimientos.</p></div>
+        </div>
+        @if (Model.Events.Count == 0) { <p class="text-muted mb-0">No hay cambios registrados en este expediente.</p> }
+        else
+        {
+            <ul class="list-group list-group-flush">
+                @foreach (var entry in Model.Events)
+                {
+                    <li class="list-group-item px-0">
+                        <strong>@entry.Action</strong>
+                        <div class="small text-muted">@entry.Actor · @entry.CreatedAt.ToString("dd/MM/yyyy HH:mm") UTC</div>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+</div>

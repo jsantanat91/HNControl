@@ -1,0 +1,14 @@
+@model string
+<input type="hidden" id="sigDataUrl" name="sigDataUrl" />
+<div class="signing-pad-heading">
+    <span class="form-label">Firma autógrafa</span>
+    <button type="button" class="signing-clear" onclick="clearSig()"><i class="bi bi-eraser" aria-hidden="true"></i> Limpiar firma</button>
+</div>
+<div class="signing-pad">
+    <canvas id="sigCanvas" aria-label="Área para dibujar su firma" aria-describedby="signatureHint signatureError">Dibuja con el mouse, el dedo o un lápiz digital.</canvas>
+    <div id="signaturePlaceholder" class="signing-pad-placeholder" aria-hidden="true"><i class="bi bi-pen"></i><span>Dibuja tu firma aquí</span></div>
+    <span class="signing-pad-line" aria-hidden="true"></span>
+</div>
+<div class="signing-pad-help"><span id="signatureHint">Dibuja con el mouse, el dedo o un lápiz digital.</span><span id="signatureState" aria-live="polite">Sin firma</span></div>
+<div id="signatureError" class="text-danger small mt-2" role="alert" hidden>Dibuja tu firma antes de continuar.</div>
+<div class="signing-consent"><input class="form-check-input" type="checkbox" id="acceptTerms" name="acceptTerms" value="true" required /><label for="acceptTerms">@Model</label></div>

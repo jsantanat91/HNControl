@@ -8,7 +8,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div>
         <h1 class="h4 m-0">Proyectos</h1>
-        <div class="text-muted small">Agrupados por cliente</div>
+        <div class="text-muted small">Expedientes de proyecto, cronogramas y cierre Go Live.</div>
     </div>
 
     @if (Model.CanEdit)
@@ -84,8 +84,8 @@ else
                                             <span class="hn-chip @slaChip">@sla.text</span>
                                         </div>
                                         <div class="mt-auto pt-3">
-                                            <a class="btn btn-sm btn-outline-primary" asp-page="/Projects/Details" asp-route-id="@p.Id">Abrir</a>
-                                            @if (Model.CanEdit)
+                                            <a class="btn btn-sm btn-primary" asp-page="/Projects/Workspace" asp-route-id="@p.Id">Abrir expediente</a>
+                                            @if (Model.CanEdit && p.Status == ProjectStatus.Open)
                                             {
                                                 <a class="btn btn-sm btn-outline-secondary" asp-page="/Projects/Edit" asp-route-id="@p.Id">Editar</a>
                                             }

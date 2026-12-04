@@ -1,0 +1,117 @@
+@page "{id:guid}"
+@model HNControl.Web.Pages.Projects.DocumentsModel
+@{
+    ViewData["Title"] = "Documentos del proyecto";
+    var id = Model.Project.Id;
+    var listing = Model.Listing;
+    var canUpload = Model.Configured && Model.CanWrite && (listing?.Exists == true || (listing?.Exists == false && Model.Folder.Length == 0));
+    var canCreateFolder = canUpload && Model.FolderParts.Length < 12;
+    string Size(long? value) => value switch
+    {
+        > 1048576 => $"{value.Value / 1048576m:N1} MB",
+        > 1024 => $"{value.Value / 1024m:N0} KB",
+        not null => $"{value.Value:N0} B",
+        _ => "—"
+    };
+}
+
+<link rel="stylesheet" href="~/css/project-workspace.css" asp-append-version="true" />
+<div class="project-workspace">
+    <div class="mb-3"><a asp-page="./Workspace" asp-route-id="@id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left" aria-hidden="true"></i> Volver al expediente</a></div>
+    <header class="pw-hero mb-3">
+        <h1>Documentos del proyecto</h1>
+        <p class="mb-0">@Model.Project.Title · @Model.Project.Client?.Name</p>
+    </header>
+    @if (!string.IsNullOrWhiteSpace(Model.Notice)) { <div class="alert alert-success" role="status">@Model.Notice</div> }
+    @if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-warning" role="alert">@Model.Error</div> }
+
+    @if (!Model.Configured)
+    {
+        <section class="pw-card card">
+            <h2 class="h5">Archivos pendientes de conexión</h2>
+            <p class="text-muted mb-0">Un administrador debe habilitar la conexión de Nextcloud para consultar y guardar documentos del proyecto.</p>
+        </section>
+    }
+    else
+    {
+        <section class="pw-card card" aria-labelledby="project-files-title">
+            <div class="pw-card-head">
+                <span class="pw-icon" aria-hidden="true"><i class="bi bi-folder2-open"></i></span>
+                <div><h2 id="project-files-title">Archivos</h2>@if (!Model.CanWrite) { <p>Consulta y descarga de documentos.</p> }</div>
+            </div>
+            <nav aria-label="Ruta de documentos">
+                <ol class="breadcrumb flex-wrap" style="overflow-wrap:anywhere">
+                    @if (Model.FolderParts.Length == 0) { <li class="breadcrumb-item active" aria-current="page">Proyecto</li> }
+                    else { <li class="breadcrumb-item"><a asp-page="./Documents" asp-route-id="@id">Proyecto</a></li> }
+                    @for (var i = 0; i < Model.FolderParts.Length; i++)
+                    {
+                        if (i == Model.FolderParts.Length - 1) { <li class="breadcrumb-item active" aria-current="page">@Model.FolderParts[i]</li> }
+                        else
+                        {
+                            var trail = string.Join('/', Model.FolderParts.Take(i + 1));
+                            <li class="breadcrumb-item"><a asp-page="./Documents" asp-route-id="@id" asp-route-folder="@trail">@Model.FolderParts[i]</a></li>
+                        }
+                    }
+                </ol>
+            </nav>
+
+            @if (listing?.Entries.Count > 0)
+            {
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead><tr><th>Nombre</th><th class="d-none d-md-table-cell">Modificado</th><th class="d-none d-sm-table-cell">Tamaño</th><th class="text-end">Acción</th></tr></thead>
+                        <tbody>
+                            @foreach (var item in listing.Entries)
+                            {
+                                var next = Model.Folder.Length == 0 ? item.Name : $"{Model.Folder}/{item.Name}";
+                                <tr>
+                                    <td style="overflow-wrap:anywhere" class="fw-semibold"><i class="bi @(item.IsFolder ? "bi-folder" : "bi-file-earmark") text-primary me-2" aria-hidden="true"></i>@item.Name</td>
+                                    <td class="d-none d-md-table-cell">@(item.ModifiedAt is { } date ? AppTime.ToMx(date.UtcDateTime).ToString("dd/MM/yyyy HH:mm") : "—")</td>
+                                    <td class="d-none d-sm-table-cell text-nowrap">@Size(item.SizeBytes)</td>
+                                    <td class="text-end">
+                                        @if (item.IsFolder) { <a asp-page="./Documents" asp-route-id="@id" asp-route-folder="@next" class="btn btn-sm btn-outline-primary" aria-label="Abrir carpeta @item.Name">Abrir</a> }
+                                        else { <a asp-page-handler="Download" asp-route-id="@id" asp-route-folder="@Model.Folder" asp-route-name="@item.Name" class="btn btn-sm btn-outline-primary" aria-label="Descargar @item.Name"><i class="bi bi-download" aria-hidden="true"></i> Descargar</a> }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (listing.Truncated) { <p class="form-text mt-2 mb-0">Se muestran los primeros 500 elementos de esta carpeta.</p> }
+            }
+            else if (listing?.Exists == false && Model.Folder.Length != 0)
+            {
+                <p class="text-muted mb-0">No se encontró esta carpeta.</p>
+            }
+            else if (listing is not null)
+            {
+                <p class="text-muted mb-0">Aún no hay documentos en esta carpeta.</p>
+            }
+        </section>
+        @if (canUpload)
+        {
+            <div class="pw-provider-grid">
+                <section class="pw-card card">
+                    <h2 class="h5">Subir archivo</h2>
+                    <form method="post" asp-page-handler="Upload" asp-route-id="@id" asp-route-folder="@Model.Folder" enctype="multipart/form-data">
+                        <label class="form-label" for="project-document">Selecciona el documento</label>
+                        <input class="form-control" id="project-document" name="document" type="file" required />
+                        <p class="form-text">Hasta 25 MB por archivo.</p>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-upload" aria-hidden="true"></i> Subir archivo</button>
+                    </form>
+                </section>
+                @if (canCreateFolder)
+                {
+                    <section class="pw-card card">
+                        <h2 class="h5">Nueva carpeta</h2>
+                        <form method="post" asp-page-handler="CreateFolder" asp-route-id="@id" asp-route-folder="@Model.Folder">
+                            <label class="form-label" for="project-folder">Nombre</label>
+                            <input class="form-control" id="project-folder" name="name" maxlength="160" required />
+                            <button type="submit" class="btn btn-outline-primary mt-3"><i class="bi bi-folder-plus" aria-hidden="true"></i> Crear carpeta</button>
+                        </form>
+                    </section>
+                }
+            </div>
+        }
+    }
+</div>

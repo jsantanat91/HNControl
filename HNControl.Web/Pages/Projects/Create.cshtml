@@ -10,7 +10,14 @@
         <h1 class="h4 m-0">Nuevo proyecto</h1>
         <div class="text-muted small">Ligado a cliente, responsable, SLA y contratos del cliente.</div>
     </div>
-    <a class="btn btn-outline-secondary" asp-page="/Projects/Index">Volver</a>
+    @if (Model.ProposalId.HasValue)
+    {
+        <a class="btn btn-outline-secondary" asp-page="/Sales/ProposalSigning" asp-route-id="@Model.ProposalId">Volver a la propuesta</a>
+    }
+    else
+    {
+        <a class="btn btn-outline-secondary" asp-page="/Projects/Index">Volver</a>
+    }
             </div>
 
 @if (!string.IsNullOrWhiteSpace(Model.Info))
@@ -24,6 +31,11 @@
 
 <form method="post" class="card shadow-soft hn-workflow-form">
     <div class="card-body">
+        <input type="hidden" asp-for="ProposalId" />
+        @if (Model.ProposalId.HasValue)
+        {
+            <p class="alert alert-info">Origen: propuesta @Model.ProposalNumber y contrato firmados. El cliente y el contrato se conservan en este expediente.</p>
+        }
         <div asp-validation-summary="All" class="text-danger small mb-2"></div>
 
         <section class="hn-form-section">
@@ -41,11 +53,11 @@
             </div>
             <div class="col-12">
                 <label class="form-label" for="clientSelect">Cliente</label>
-                <select id="clientSelect" class="form-select" asp-for="Input.ClientId" asp-items="Model.ClientItems"><option value="">Selecciona un cliente</option></select>
+                <select id="clientSelect" class="form-select" asp-for="Input.ClientId" asp-items="Model.ClientItems" disabled="@Model.ProposalId.HasValue"><option value="">Selecciona un cliente</option></select>
             </div>
             <div class="col-md-6">
                 <label class="form-label" for="contractSelect">Contratos del cliente</label>
-                <select id="contractSelect" class="form-select" asp-for="Input.ContractIds" asp-items="Model.ContractItems" multiple size="4"></select>
+                <select id="contractSelect" class="form-select" asp-for="Input.ContractIds" asp-items="Model.ContractItems" multiple size="4" disabled="@Model.ProposalId.HasValue"></select>
                 <div class="hn-related-context mt-2" id="relatedDataStatus" role="status" aria-live="polite"></div>
                 <button type="button" id="relatedDataRetry" class="hn-field-action" hidden>Reintentar consulta</button>
             </div>

@@ -1,0 +1,27 @@
+using Microsoft.EntityFrameworkCore;
+using HNControl.Web.Data;
+
+namespace HNControl.Web.Services;
+
+public static class OnboardingSchema
+{
+    // Keep the manual migrations and the scripts executed at boot identical.
+    public static async Task EnsureAsync(ApplicationDbContext db)
+    {
+        await db.Database.OpenConnectionAsync();
+        try
+        {
+            var connection = db.Database.GetDbConnection();
+            foreach (var file in new[] { "20261204_solution_proposals.sql", "20261204_solution_proposals_signing.sql", "20261204_project_workspaces.sql", "20261204_zoho_books_connections.sql" })
+            {
+                using var stream = typeof(OnboardingSchema).Assembly.GetManifestResourceStream($"HNControl.Web.Sql.{file}")
+                    ?? throw new InvalidOperationException($"Falta el script {file} en la aplicación.");
+                using var reader = new StreamReader(stream);
+                await using var command = connection.CreateCommand();
+                command.CommandText = await reader.ReadToEndAsync();
+                await command.ExecuteNonQueryAsync();
+            }
+        }
+        finally { await db.Database.CloseConnectionAsync(); }
+    }
+}

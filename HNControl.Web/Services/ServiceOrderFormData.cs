@@ -40,6 +40,9 @@ public static class ServiceOrderFormData
         if (contractId.HasValue && !await db.ClientServiceContracts.AnyAsync(c => c.Id == contractId &&
             c.ClientId == clientId && (!projectId.HasValue || c.ProjectId == null || c.ProjectId == projectId)))
             return "El contrato seleccionado no pertenece al cliente/proyecto.";
+        if (contractId.HasValue && await db.SolutionProposals.AnyAsync(p => p.ClientServiceContractId == contractId
+            && (p.ProjectId == null || p.ProjectId != projectId)))
+            return "Para este contrato, genera la orden desde su expediente de proyecto.";
         return null;
     }
 }

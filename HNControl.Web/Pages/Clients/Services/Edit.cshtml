@@ -289,9 +289,13 @@
             </div>
             <div class="col-md-6">
                 <label class="form-label" asp-for="Input.ProjectId">Proyecto ligado (opcional)</label>
-                <select class="form-select" asp-for="Input.ProjectId" asp-items="Model.ProjectItems">
+                <select class="form-select" asp-for="Input.ProjectId" asp-items="Model.ProjectItems" disabled="@Model.LinkedProposalId.HasValue">
                     <option value="">-- Sin proyecto --</option>
                 </select>
+                @if (Model.LinkedProposalId.HasValue)
+                {
+                    <a class="form-text" asp-page="/Sales/ProposalSigning" asp-route-id="@Model.LinkedProposalId">Consultar firmas y proyecto en la propuesta de origen</a>
+                }
             </div>
             <div class="col-md-6">
                 <label class="form-label" asp-for="Input.SalesOpportunityId">Venta relacionada (opcional)</label>
@@ -312,8 +316,15 @@
             </summary>
             <div class="row g-3 hn-form-section-fields">
             <div class="col-12">
-                <label class="form-label" asp-for="Input.SignedContract">Reemplazar contrato firmado (PDF)</label>
-                <input class="form-control" type="file" asp-for="Input.SignedContract" accept="application/pdf,.pdf" />
+                @if (!Model.LinkedProposalId.HasValue)
+                {
+                    <label class="form-label" asp-for="Input.SignedContract">Reemplazar contrato firmado (PDF)</label>
+                    <input class="form-control" type="file" asp-for="Input.SignedContract" accept="application/pdf,.pdf" />
+                }
+                else
+                {
+                    <a asp-page="/Clients/Documents" asp-route-clientId="@Model.ClientId">Abrir documentos y firmas del contrato</a>
+                }
                 @if (Model.HasContractFile)
                 {
                     <div class="form-text">

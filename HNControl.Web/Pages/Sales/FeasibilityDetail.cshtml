@@ -54,7 +54,7 @@
                 }
                 else
                 {
-                    <div class="alert alert-warning small py-2">Este levantamiento no está ligado a un cliente. Puedes crearlo o ligarlo aunque el proyecto no sea viable; la orden de servicio lo necesita.</div>
+                    <div class="alert alert-warning small py-2">Liga el levantamiento a un cliente para avanzar a la propuesta cuando el dictamen sea viable.</div>
                     @if (Model.CanCreateClient)
                     {
                         <form method="post" asp-page-handler="CreateClient" asp-route-id="@s.Id" class="mb-3"
@@ -67,6 +67,8 @@
                     {
                         <div class="small text-muted mb-3">Tu perfil no tiene permiso para crear clientes; pide a un administrador que lo cree.</div>
                     }
+                    @if (Model.CanReview)
+                    {
                     <form method="post" asp-page-handler="Link" asp-route-id="@s.Id">
                         <label class="form-label small mb-1">…o ligar a un cliente existente</label>
                         <div class="input-group input-group-sm">
@@ -77,6 +79,7 @@
                             <button class="btn btn-outline-primary" type="submit">Ligar</button>
                         </div>
                     </form>
+                    }
                 }
             </div>
         </div>
@@ -128,24 +131,34 @@
                             <span class="text-warning-emphasis"><i class="bi bi-envelope-exclamation"></i> Aún no se envía el correo al cliente.</span>
                         }
                     </div>
+                    @if (Model.CanReview)
+                    {
                     <form method="post" asp-page-handler="SendDecision" asp-route-id="@s.Id" class="mb-2">
                         <div class="input-group input-group-sm">
                             <input class="form-control" type="email" name="EmailTo" value="@Model.EmailTo" required />
                             <button class="btn btn-outline-primary" type="submit"><i class="bi bi-send"></i> @(s.DecisionEmailSentAt != null ? "Reenviar" : "Enviar")</button>
                         </div>
                     </form>
+                    }
                     <div class="d-flex gap-2 flex-wrap">
                         <a class="btn btn-sm btn-outline-secondary" asp-page-handler="DecisionPreview" asp-route-id="@s.Id" target="_blank"><i class="bi bi-eye"></i> Ver correo</a>
-                        @if (Model.Order == null && !showForm)
-                        {
-                            <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#dictamen-form"><i class="bi bi-pencil"></i> Cambiar dictamen</button>
-                        }
                     </div>
                 }
-                @if (Model.Order == null)
+                @if (Model.CanReopen)
+                {
+                    <details class="mt-3 pt-3 border-top">
+                        <summary class="small fw-semibold">Reabrir evaluación</summary>
+                        <form method="post" asp-page-handler="Reopen" asp-route-id="@s.Id" class="mt-3">
+                            <label class="form-label small" for="reopen-reason">¿Qué condiciones cambiaron?</label>
+                            <textarea id="reopen-reason" name="reason" class="form-control mb-2" required minlength="5" maxlength="600" rows="2"></textarea>
+                            <button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-arrow-counterclockwise"></i> Reabrir</button>
+                        </form>
+                    </details>
+                }
+                @if (Model.CanDecide)
                 {
                     <form method="post" asp-page-handler="Decision" asp-route-id="@s.Id" id="dictamen-form" class="collapse @(showForm ? "show" : "") @(Model.IsDecided ? "mt-3 pt-3 border-top" : "")"
-                          onsubmit="var v=this.querySelector('[name=Decision]:checked');return !!v && confirm(v.value==='viable' ? '¿Dictaminar el proyecto como VIABLE?' : '¿Dictaminar el proyecto como NO VIABLE? El flujo se detiene y no se podrá crear la orden.');">
+                          onsubmit="var v=this.querySelector('[name=Decision]:checked');return !!v && confirm(v.value==='viable' ? '¿Dictaminar la factibilidad como VIABLE?' : '¿Archivar la factibilidad como NO VIABLE? Podrá reabrirse después.');">
                         @if (Model.DecisionError != null) { <div class="alert alert-danger small py-2">@Model.DecisionError</div> }
                         <div class="small text-muted mb-2">Revisa cada punto antes de comprometer el proyecto.</div>
                         @foreach (var c in LevantamientoReview.Checks)
@@ -184,39 +197,48 @@
                         <button class="btn btn-primary w-100" type="submit"><i class="bi bi-clipboard2-check"></i> Emitir dictamen</button>
                     </form>
                 }
+                @if (Model.DecisionHistory.Count > 0)
+                {
+                    <details class="mt-3 border-top pt-3">
+                        <summary class="fw-semibold small">Historial de dictámenes (@Model.DecisionHistory.Count)</summary>
+                        @foreach (var entry in Model.DecisionHistory.AsEnumerable().Reverse())
+                        {
+                            <div class="small border rounded bg-light p-2 mt-2">
+                                <div class="fw-semibold">@FeasibilityModel.StatusLabel(entry.Status) · @(entry.DecidedAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Sin fecha registrada")</div>
+                                @if (!string.IsNullOrWhiteSpace(entry.Comments)) { <div class="mt-1">@entry.Comments</div> }
+                                <div class="text-muted mt-1">Reabierta @entry.ReopenedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @entry.Reason</div>
+                            </div>
+                        }
+                    </details>
+                }
             </div>
         </div>
 
-        @* ---------- Paso 3: orden ---------- *@
+        @* ---------- Paso 3: propuesta ---------- *@
         <div class="card shadow-soft border-0 mb-3">
-            <div class="card-header fw-semibold"><span class="badge text-bg-dark me-1">3</span> Orden de servicio</div>
+            <div class="card-header fw-semibold"><span class="badge text-bg-dark me-1">3</span> Propuesta de solución</div>
             <div class="card-body">
                 @if (Model.Order != null)
                 {
-                    <div class="small mb-2"><i class="bi bi-clipboard-check text-success"></i> @Model.Order.Title</div>
-                    <a class="btn btn-sm btn-outline-success" href="/Admin/ServiceOrders/Details/@Model.Order.Id">Abrir orden</a>
+                    <div class="small mb-2"><i class="bi bi-clipboard-check text-success"></i> Orden histórica · @Model.Order.Title</div>
+                    <a class="btn btn-sm btn-outline-success" asp-page="/Admin/ServiceOrders/Details" asp-route-id="@Model.Order.Id">Ver orden histórica</a>
                 }
                 else if (notViable)
                 {
-                    <button class="btn btn-secondary w-100" type="button" disabled><i class="bi bi-slash-circle"></i> Proyecto no viable</button>
-                    <div class="form-text">El flujo se detiene. Si cambian las condiciones, cambia el dictamen a viable.</div>
+                    <p class="small text-muted mb-0">La evaluación queda archivada. Reábrela para volver a revisar las condiciones.</p>
                 }
-                else if (!viableNow)
+                else if (Model.CurrentProposalId is { } proposalId && Model.CanOpenProposal)
                 {
-                    <button class="btn btn-secondary w-100" type="button" disabled><i class="bi bi-lock"></i> Crear orden de levantamiento</button>
-                    <div class="form-text">Disponible cuando el dictamen sea viable@(Model.LinkedClient == null ? " y el levantamiento tenga cliente" : "").</div>
+                    <a class="btn btn-primary w-100" asp-page="/Sales/ProposalDetail" asp-route-id="@proposalId"><i class="bi bi-file-earmark-text"></i> Ver propuesta</a>
                 }
-                else if (Model.LinkedClient == null)
+                else if (viableNow && Model.LinkedClient is { IsActive: true } && Model.CanOpenProposal)
                 {
-                    <button class="btn btn-secondary w-100" type="button" disabled><i class="bi bi-lock"></i> Crear orden de levantamiento</button>
-                    <div class="form-text">Disponible cuando el levantamiento tenga cliente.</div>
+                    <a class="btn btn-primary w-100" asp-page="/Sales/ProposalDetail" asp-route-surveyId="@s.Id"><i class="bi bi-arrow-right"></i> Ir a propuesta</a>
+                    <p class="form-text mb-0">Vincula la estimación preparada en Zoho Books para seguir su estado y las firmas.</p>
                 }
                 else
                 {
-                    <form method="post" asp-page-handler="CreateOrder" asp-route-id="@s.Id" onsubmit="return confirm('¿Crear la orden de levantamiento técnico para @Model.LinkedClient.Name.Replace("'", "")?');">
-                        <button class="btn btn-success w-100" type="submit"><i class="bi bi-clipboard-plus"></i> Crear orden de levantamiento</button>
-                        <div class="form-text">Orden tipo Levantamiento técnico con el resumen y la liga a esta factibilidad. Se notifica como cualquier orden nueva.</div>
-                    </form>
+                    <p class="small text-muted mb-0">La propuesta requiere dictamen viable y cliente activo. La administra el equipo comercial.</p>
                 }
             </div>
         </div>
@@ -225,6 +247,8 @@
         <div class="card shadow-soft border-0">
             <div class="card-header fw-semibold">Seguimiento</div>
             <div class="card-body">
+                @if (Model.CanReview)
+                {
                 <form method="post" asp-page-handler="Status" asp-route-id="@s.Id">
                     <label class="form-label small mb-1">Estado</label>
                     <select class="form-select form-select-sm mb-2" name="NewStatus">
@@ -238,6 +262,11 @@
                     <button class="btn btn-sm btn-primary" type="submit">Guardar</button>
                     @if (s.UpdatedByUserId != null) { <span class="small text-muted ms-2">Actualizado @s.UpdatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span> }
                 </form>
+                }
+                else
+                {
+                    <p class="small mb-0">@(string.IsNullOrWhiteSpace(s.InternalNotes) ? "Sin notas internas." : s.InternalNotes)</p>
+                }
             </div>
         </div>
     </div>

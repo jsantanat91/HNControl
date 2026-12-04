@@ -1,5 +1,12 @@
 # HN Control — notas de versión
 
+## Web 2.6.10 · 4 de diciembre de 2026
+
+- Dictamen viable abre Propuestas de solución. El no viable se archiva y puede reabrirse con motivo e historial. Las órdenes se generan desde el proyecto.
+- Propuestas consulta estimaciones de Zoho Books, conserva su PDF y registra las firmas del cliente y de HN. El contrato usa el proceso de firma existente. Con el contrato firmado se habilita el alta del proyecto.
+- Proyectos abre el expediente con acta, objetivos, interesados, hitos, órdenes y Go Live. Control opera el plan de trabajo de OpenProject y los documentos de Nextcloud en el mismo stack.
+- Scripts aditivos en `HNControl.Web/Sql/20261204_*.sql`. Configuración y operación en `docs/alta-cliente-2.6.10.md`.
+
 ## Web 2.6.9 · 3 de diciembre de 2026
 
 Citas de Support con fecha y hora en la orden técnica. Un ticket conserva su orden al reintentar o reagendar. Migración aditiva incluida en el SQL de integración; sin cambios móviles.
