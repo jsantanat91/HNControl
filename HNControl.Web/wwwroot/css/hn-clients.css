@@ -78,6 +78,7 @@
 .hn-client-tabs span{background:#dfeafa;color:#32578a;padding:2px 6px;border-radius:5px;font-size:10px}
 .hn-refresh.hn-panel-view:has(.hn-client-profile.is-embedded) .hn-main{padding:16px 20px 20px}
 .hn-client-profile.is-embedded .hn-client-overview{padding:12px 14px}
+.hn-client-profile.is-embedded .hn-client-back{display:none}
 .hn-refresh .hn-client-profile .card{box-shadow:0 2px 7px #16335303!important;border-color:#e2e9f2!important;border-radius:14px;transform:none!important}
 .hn-client-profile .card-header{padding:18px 22px}
 .hn-client-profile .card-body{padding:22px}

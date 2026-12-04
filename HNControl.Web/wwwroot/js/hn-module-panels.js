@@ -50,9 +50,13 @@
             if (modalElement.dataset.modulePanelKind === 'client') {
                 const profile = doc.querySelector('.hn-client-profile');
                 const main = profile?.closest('.hn-main');
-                const clientName = profile?.querySelector('h1')?.textContent.trim();
+                const heading = profile?.querySelector('h1');
+                const clientName = heading?.textContent.trim();
                 if (clientName) title.textContent = frame.title = clientName;
                 if (main) {
+                    // A POST can redirect to the ficha without preserving its query string.
+                    profile.classList.add('is-embedded');
+                    heading?.classList.add('visually-hidden');
                     // Measure the ficha itself. The iframe document is always at least as tall as its viewport.
                     const fitProfile = () => {
                         const padding = doc.defaultView.getComputedStyle(main);
