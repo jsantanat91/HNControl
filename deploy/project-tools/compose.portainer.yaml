@@ -21,6 +21,20 @@ x-openproject: &openproject
     - op_assets:/var/openproject/assets
 
 services:
+  hncontrol_web:
+    environment:
+      Projects__OpenProject__BaseUrl: "https://${HN_OPENPROJECT_HOST:?Configura HN_OPENPROJECT_HOST}"
+      Projects__OpenProject__ApiBaseUrl: "http://hn-project-tools-openproject:8080"
+      Projects__Nextcloud__BaseUrl: "https://${HN_NEXTCLOUD_HOST:?Configura HN_NEXTCLOUD_HOST}"
+      Projects__Nextcloud__ApiBaseUrl: "http://hn-project-tools-nextcloud:80"
+      Projects__Nextcloud__UserName: "hn_control_files"
+    networks:
+      infra_net:
+      project_api:
+    volumes:
+      - nc_control_token:/run/hn-nextcloud:ro
+      - op_api:/run/hn-openproject:ro
+
   op-db:
     image: openproject/postgres:18
     restart: unless-stopped
@@ -51,6 +65,92 @@ services:
       op-cache: { condition: service_started }
     networks: [op_data]
 
+  op-bootstrap:
+    <<: *openproject
+    user: "0:0"
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command:
+      - "/bin/bash"
+      - "-ec"
+      - |
+        umask 077
+        bundle exec rails runner - <<'HN_OPENPROJECT_BOOTSTRAP'
+        # Run inside the matching OpenProject image after the official seeder succeeds.
+        require "securerandom"
+        require "fileutils"
+        require "tempfile"
+
+        directory = "/run/hn-openproject"
+        token_path = File.join(directory, "Projects__OpenProject__ApiKey")
+        login = "hn-control-automation"
+        mail = "hn-control-automation@example.invalid"
+        role_name = "HN Control - Crear proyectos"
+        token_name = "HN Control - Automatización"
+
+        abort "OpenProject: habilita los tokens API para conectar HN Control." unless Setting.api_tokens_enabled?
+        abort "OpenProject: configura un rol de proyecto para los creadores." unless ProjectRole.in_new_project
+
+        File.chmod(0o700, directory)
+        working_directory = File.join(directory, ".bootstrap")
+        FileUtils.mkdir_p(working_directory, mode: 0o700)
+        File.open(File.join(working_directory, "lock"), File::RDWR | File::CREAT, 0o600) do |lock|
+          lock.flock(File::LOCK_EX)
+          existing = File.binread(token_path, 128).strip if File.exist?(token_path)
+          value = ApplicationRecord.transaction do
+            user = User.find_by(login:) || User.create!(login:, mail:, firstname: "HN Control",
+              lastname: "Automatización", status: :active, admin: false, password: SecureRandom.hex(32) + "Aa1!")
+            unless user.active? && !user.admin? && user.mail == mail && user.groups.empty?
+              abort "OpenProject: la cuenta reservada no cumple las restricciones del servicio."
+            end
+
+            role = GlobalRole.find_by(name: role_name) || GlobalRole.create!(name: role_name, permissions: [:add_project])
+            abort "OpenProject: el rol reservado debe tener solo alta de proyectos." unless role.permissions == [:add_project]
+
+            membership = Member.find_or_initialize_by(user_id: user.id, project_id: nil, entity_id: nil, entity_type: nil)
+            if membership.new_record?
+              membership.member_roles.build(role:)
+              membership.save!
+            end
+            unless membership.reload.roles.pluck(:id) == [role.id] && user.reload.allowed_globally?(:add_project)
+              abort "OpenProject: la cuenta debe tener un único rol global con permiso de crear proyectos."
+            end
+
+            token = Token::API.find_by_plaintext_value(existing) if existing&.match?(/\Aopapi-[0-9a-f]{64}\z/)
+            if token&.user_id == user.id && token.token_name == token_name
+              existing
+            else
+              token = user.api_tokens.create!(token_name:)
+              user.api_tokens.where.not(id: token.id).find_each do |previous|
+                previous.destroy! if previous.token_name == token_name
+              end
+              token.plain_value
+            end
+          end
+          abort "OpenProject: no se pudo autenticar la cuenta de servicio." unless User.find_by_api_key(value)&.login == login
+
+          if existing == value
+            File.chmod(0o600, token_path)
+          else
+            Tempfile.create("op-api-", working_directory) do |file|
+              file.chmod(0o600)
+              file.write(value + "\n")
+              file.flush
+              file.fsync
+              File.rename(file.path, token_path)
+            end
+          end
+        end
+
+        puts "OpenProject: cuenta de servicio de HN Control lista."
+        HN_OPENPROJECT_BOOTSTRAP
+    depends_on:
+      op-seed: { condition: service_completed_successfully }
+    networks: [op_data]
+    volumes:
+      - op_api:/run/hn-openproject
+
   openproject-web:
     <<: *openproject
     command: ["./docker/prod/web"]
@@ -61,7 +161,7 @@ services:
       op-cache: { condition: service_started }
     networks:
       op_data:
-      infra_net:
+      project_api:
         aliases: [hn-project-tools-openproject]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/health_checks/default"]
@@ -132,7 +232,7 @@ services:
       nc-cache: { condition: service_started }
     networks:
       cloud_data:
-      infra_net:
+      project_api:
         aliases: [hn-project-tools-nextcloud]
     volumes:
       - nc_html:/var/www/html
@@ -142,6 +242,67 @@ services:
       timeout: 5s
       retries: 20
       start_period: 60s
+
+  nc-provision:
+    image: nextcloud:35.0.3-apache
+    restart: "no"
+    entrypoint: ["/bin/sh", "-ec"]
+    environment:
+      HN_NEXTCLOUD_CANONICAL_HOST: "${HN_NEXTCLOUD_HOST:?Configura HN_NEXTCLOUD_HOST}"
+    command:
+      - |
+        umask 077
+        cd /var/www/html
+        install -d -m 0700 /run/hn-nextcloud
+        token_file=/run/hn-nextcloud/Projects__Nextcloud__AppPassword
+        account_file=/var/www/html/data/.hncontrol-files-login
+        occ() { su -p -s /bin/sh www-data -c "php occ --no-interaction --no-ansi $$*"; }
+        occ background:cron >/dev/null
+        if [ ! -s "$$token_file" ]; then
+          if ! occ user:info hn_control_files >/dev/null 2>&1; then
+            php -r 'echo bin2hex(random_bytes(32));' > "$$account_file"
+            export OC_PASS="$$(cat "$$account_file")"
+            occ user:add --password-from-env --display-name=HN-Control-Documentos hn_control_files >/dev/null
+          fi
+          if [ ! -s "$$account_file" ]; then
+            echo "La cuenta de expedientes ya existe. Restaura el volumen de su token o provisiona uno nuevo." >&2
+            exit 1
+          fi
+          export NC_PASS="$$(cat "$$account_file")"
+          result="$$(occ user:auth-tokens:add --password-from-env --name=HN-Control hn_control_files 2>/dev/null)" || {
+            echo "Nextcloud no pudo generar el token de expedientes." >&2
+            exit 1
+          }
+          token="$$(printf '%s\n' "$$result" | awk '/^app password:$$/{ getline; print }')"
+          [ "$${#token}" -eq 72 ]
+          printf '%s' "$$token" > "$$token_file.tmp"
+          mv "$$token_file.tmp" "$$token_file"
+          unset NC_PASS OC_PASS result token
+          rm -f "$$account_file"
+        fi
+        php -r '
+          $$url = "http://nextcloud-web/remote.php/dav/files/hn_control_files/";
+          $$token = trim(file_get_contents("/run/hn-nextcloud/Projects__Nextcloud__AppPassword"));
+          $$request = curl_init($$url);
+          curl_setopt_array($$request, [
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 20,
+            CURLOPT_USERPWD => "hn_control_files:" . $$token,
+            CURLOPT_CUSTOMREQUEST => "PROPFIND",
+            CURLOPT_HTTPHEADER => ["Host: " . getenv("HN_NEXTCLOUD_CANONICAL_HOST"), "Depth: 0", "X-Forwarded-Proto: https"],
+            CURLOPT_RETURNTRANSFER => true,
+          ]);
+          curl_exec($$request);
+          $$status = curl_getinfo($$request, CURLINFO_RESPONSE_CODE);
+          echo "Comprobación WebDAV de expedientes: HTTP " . $$status . PHP_EOL;
+          exit($$status === 207 ? 0 : 1);
+        '
+    depends_on:
+      nextcloud-web: { condition: service_healthy }
+    networks: [cloud_data]
+    volumes:
+      - nc_html:/var/www/html
+      - nc_control_token:/run/hn-nextcloud
 
   nextcloud-cron:
     image: nextcloud:35.0.3-apache
@@ -155,11 +316,14 @@ services:
 
 networks:
   infra_net: { external: true, name: infra_net }
+  project_api: { internal: true }
   op_data: { internal: true }
   cloud_data: { internal: true }
 
 volumes:
   op_db:
   op_assets:
+  op_api:
   nc_db:
   nc_html:
+  nc_control_token:
