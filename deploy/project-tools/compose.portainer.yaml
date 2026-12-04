@@ -1,0 +1,165 @@
+x-openproject: &openproject
+  image: openproject/openproject:18.0.1-slim
+  restart: unless-stopped
+  environment:
+    OPENPROJECT_APP__TITLE: "HN Control · Planeación"
+    OPENPROJECT_HOST__NAME: "${HN_OPENPROJECT_HOST:?Configura HN_OPENPROJECT_HOST}"
+    OPENPROJECT_ADDITIONAL__HOST__NAMES: "hn-project-tools-openproject"
+    OPENPROJECT_HTTPS: "true"
+    OPENPROJECT_DEFAULT__LANGUAGE: "es"
+    OPENPROJECT_SELF__REGISTRATION: "0"
+    OPENPROJECT_SECURITY__BADGE__DISPLAYED: "false"
+    OPENPROJECT_RAILS__CACHE__STORE: memcache
+    OPENPROJECT_CACHE__MEMCACHE__SERVER: "op-cache:11211"
+    OPENPROJECT_SEED__ADMIN__USER__MAIL: "${HN_OP_ADMIN_EMAIL:-admin@example.test}"
+    OPENPROJECT_SEED__ADMIN__USER__PASSWORD: "${HN_OP_ADMIN_PASSWORD:?Configura HN_OP_ADMIN_PASSWORD}"
+    OPENPROJECT_SEED__ADMIN__USER__PASSWORD__RESET: "true"
+    OPENPROJECT_SSRF__PROTECTION__IP__ALLOWLIST: "${HN_PROJECT_PROXY_IPS:-}"
+    SECRET_KEY_BASE: "${HN_OP_SECRET_KEY_BASE:?Configura HN_OP_SECRET_KEY_BASE}"
+    DATABASE_URL: "postgresql://openproject:${HN_OP_DATABASE_PASSWORD:?Configura HN_OP_DATABASE_PASSWORD}@op-db:5432/openproject?pool=20&encoding=unicode&reconnect=true"
+  volumes:
+    - op_assets:/var/openproject/assets
+
+services:
+  op-db:
+    image: openproject/postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: openproject
+      POSTGRES_USER: openproject
+      POSTGRES_PASSWORD: "${HN_OP_DATABASE_PASSWORD:?Configura HN_OP_DATABASE_PASSWORD}"
+    volumes:
+      - op_db:/var/lib/postgresql
+    networks: [op_data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openproject -d openproject"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+
+  op-cache:
+    image: memcached:1.6.40-alpine
+    restart: unless-stopped
+    networks: [op_data]
+
+  op-seed:
+    <<: *openproject
+    command: ["./docker/prod/seeder"]
+    restart: "no"
+    depends_on:
+      op-db: { condition: service_healthy }
+      op-cache: { condition: service_started }
+    networks: [op_data]
+
+  openproject-web:
+    <<: *openproject
+    command: ["./docker/prod/web"]
+    expose: ["8080"]
+    depends_on:
+      op-seed: { condition: service_completed_successfully }
+      op-db: { condition: service_healthy }
+      op-cache: { condition: service_started }
+    networks:
+      op_data:
+      infra_net:
+        aliases: [hn-project-tools-openproject]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health_checks/default"]
+      interval: 30s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+
+  openproject-worker:
+    <<: *openproject
+    command: ["./docker/prod/worker"]
+    depends_on:
+      op-seed: { condition: service_completed_successfully }
+      op-db: { condition: service_healthy }
+      op-cache: { condition: service_started }
+    networks: [op_data]
+
+  openproject-cron:
+    <<: *openproject
+    command: ["./docker/prod/cron"]
+    depends_on:
+      op-seed: { condition: service_completed_successfully }
+      op-db: { condition: service_healthy }
+    networks: [op_data]
+
+  nc-db:
+    image: postgres:17.10-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: "${HN_NC_DATABASE_PASSWORD:?Configura HN_NC_DATABASE_PASSWORD}"
+    volumes:
+      - nc_db:/var/lib/postgresql/data
+    networks: [cloud_data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nextcloud -d nextcloud"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+
+  nc-cache:
+    image: redis:8.2.3-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    restart: unless-stopped
+    networks: [cloud_data]
+
+  nextcloud-web:
+    image: nextcloud:35.0.3-apache
+    restart: unless-stopped
+    expose: ["80"]
+    environment:
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: "${HN_NC_DATABASE_PASSWORD:?Configura HN_NC_DATABASE_PASSWORD}"
+      POSTGRES_HOST: nc-db
+      REDIS_HOST: nc-cache
+      NEXTCLOUD_ADMIN_USER: "${HN_NC_ADMIN_USER:-hn_admin}"
+      NEXTCLOUD_ADMIN_PASSWORD: "${HN_NC_ADMIN_PASSWORD:?Configura HN_NC_ADMIN_PASSWORD}"
+      NEXTCLOUD_TRUSTED_DOMAINS: "${HN_NEXTCLOUD_HOST:?Configura HN_NEXTCLOUD_HOST}"
+      APACHE_DISABLE_REWRITE_IP: "1"
+      TRUSTED_PROXIES: "${HN_PROJECT_PROXY_IPS:-}"
+      OVERWRITEHOST: "${HN_NEXTCLOUD_HOST:?Configura HN_NEXTCLOUD_HOST}"
+      OVERWRITEPROTOCOL: "https"
+      OVERWRITECLIURL: "https://${HN_NEXTCLOUD_HOST:?Configura HN_NEXTCLOUD_HOST}"
+    depends_on:
+      nc-db: { condition: service_healthy }
+      nc-cache: { condition: service_started }
+    networks:
+      cloud_data:
+      infra_net:
+        aliases: [hn-project-tools-nextcloud]
+    volumes:
+      - nc_html:/var/www/html
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(is_file('/var/www/html/config/config.php') && (require '/var/www/html/config/config.php') !== false && ($$CONFIG['installed'] ?? false) ? 0 : 1);"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  nextcloud-cron:
+    image: nextcloud:35.0.3-apache
+    restart: unless-stopped
+    entrypoint: ["/cron.sh"]
+    depends_on:
+      nextcloud-web: { condition: service_healthy }
+    networks: [cloud_data]
+    volumes:
+      - nc_html:/var/www/html
+
+networks:
+  infra_net: { external: true, name: infra_net }
+  op_data: { internal: true }
+  cloud_data: { internal: true }
+
+volumes:
+  op_db:
+  op_assets:
+  nc_db:
+  nc_html:
