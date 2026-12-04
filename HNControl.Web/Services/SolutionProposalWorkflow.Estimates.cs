@@ -13,17 +13,15 @@ public sealed partial class SolutionProposalWorkflow
             .SingleOrDefaultAsync(x => x.Id == surveyId, ct);
         if (survey == null || !CanStart(survey))
             throw new InvalidOperationException("Selecciona una factibilidad viable con cliente activo.");
-        if (string.IsNullOrWhiteSpace(search))
-        {
-            var email = ClientCommunicationTemplates.Recipient(survey.Client!);
-            if (ClientCommunicationTemplates.IsEmail(email))
-            {
-                var matches = await zoho.ListCustomersAsync(email, ct);
-                if (matches.Count > 0) return matches;
-            }
-            search = survey.Client!.Name;
-        }
-        return await zoho.ListCustomersAsync(search, ct);
+        var client = survey.Client!;
+        var previous = string.IsNullOrWhiteSpace(search)
+            ? await db.SolutionProposals.AsNoTracking().Where(x => x.ClientId == client.Id && x.ZohoCustomerId != null && x.ZohoCustomerId != "")
+                .OrderByDescending(x => x.CreatedAt).Take(10)
+                .Select(x => new ZohoCustomerReference(x.ZohoOrganizationId, x.ZohoDataCenter, x.ZohoCustomerId!))
+                .ToListAsync(ct)
+            : [];
+        return await zoho.FindCustomersByRfcAsync(client.Rfc, search, ClientCommunicationTemplates.Recipient(client),
+            client.Name, previous, ct);
     }
 
     public async Task<ClientContactRoute?> GetZohoRecipientsAsync(Guid id, CancellationToken ct)
@@ -48,7 +46,7 @@ public sealed partial class SolutionProposalWorkflow
         string? recipients;
         try
         {
-            customer = await zoho.GetCustomerAsync(draft.CustomerId.Trim(), null, null, ct);
+            customer = await zoho.GetVerifiedCustomerAsync(draft.CustomerId.Trim(), survey.Client.Rfc, null, null, ct);
             draft.Contacts.Configured = true;
             recipients = await ClientContactRouting.CaptureAsync(db, survey.Client.Id, draft.Contacts);
             RequireMatchingRecipients(customer, ClientContactRouting.Resolve(recipients, survey.Client));
@@ -121,7 +119,8 @@ public sealed partial class SolutionProposalWorkflow
         ClientContactRoute route;
         try
         {
-            customer = await zoho.GetCustomerAsync(proposal.ZohoCustomerId, proposal.ZohoOrganizationId, proposal.ZohoDataCenter, ct);
+            customer = await zoho.GetVerifiedCustomerAsync(proposal.ZohoCustomerId, client.Rfc,
+                proposal.ZohoOrganizationId, proposal.ZohoDataCenter, ct);
             route = ClientContactRouting.Resolve(proposal.ZohoRecipientsJson, client);
             var selection = ClientContactRouting.Selection(proposal.ZohoRecipientsJson);
             var latest = ClientContactRouting.Resolve(await ClientContactRouting.CaptureAsync(db, client.Id, selection), client);

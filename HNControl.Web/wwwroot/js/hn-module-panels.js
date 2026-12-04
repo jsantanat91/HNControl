@@ -8,6 +8,12 @@
     const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
     let changed = false;
     let trigger = null;
+    let profileResizeObserver = null;
+    const resetProfileSize = () => {
+        profileResizeObserver?.disconnect();
+        profileResizeObserver = null;
+        modalElement.style.removeProperty('--hn-client-panel-height');
+    };
     const panelUrl = value => {
         const url = new URL(value, window.location.href);
         if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol)) return null;
@@ -21,6 +27,9 @@
         if (!url) return;
         event.preventDefault();
         trigger = link;
+        modalElement.dataset.modulePanelKind = link.dataset.modulePanelKind || '';
+        if (modalElement.dataset.modulePanelKind === 'client')
+            modalElement.style.setProperty('--hn-client-panel-height', '400px');
         title.textContent = link.dataset.modulePanel || link.textContent.trim();
         frame.title = title.textContent;
         open.href = link.href;
@@ -29,6 +38,7 @@
         modal.show();
     });
     frame.addEventListener('load', () => {
+        resetProfileSize();
         if (frame.getAttribute('src') === 'about:blank') return;
         try {
             const doc = frame.contentDocument;
@@ -37,6 +47,32 @@
             const current = new URL(frame.contentWindow.location.href);
             current.searchParams.delete('panel');
             open.href = current.href;
+            if (modalElement.dataset.modulePanelKind === 'client') {
+                const profile = doc.querySelector('.hn-client-profile');
+                const main = profile?.closest('.hn-main');
+                const clientName = profile?.querySelector('h1')?.textContent.trim();
+                if (clientName) title.textContent = frame.title = clientName;
+                if (main) {
+                    // Measure the ficha itself. The iframe document is always at least as tall as its viewport.
+                    const fitProfile = () => {
+                        const padding = doc.defaultView.getComputedStyle(main);
+                        const height = Math.ceil(profile.getBoundingClientRect().height
+                            + parseFloat(padding.paddingTop) + parseFloat(padding.paddingBottom));
+                        modalElement.style.setProperty('--hn-client-panel-height', height + 'px');
+                    };
+                    fitProfile();
+                    if (window.ResizeObserver) {
+                        profileResizeObserver = new ResizeObserver(fitProfile);
+                        profileResizeObserver.observe(profile);
+                    }
+                }
+                doc.addEventListener('keydown', event => {
+                    if (event.key !== 'Escape' || event.defaultPrevented
+                        || doc.querySelector('.modal.show, .dropdown-menu.show, .offcanvas.show')) return;
+                    event.preventDefault();
+                    modal.hide();
+                });
+            }
             // Keep the existing links, POST forms, anti-forgery tokens and redirects working inside the panel.
             doc.addEventListener('click', event => {
                 const anchor = event.target instanceof frame.contentWindow.Element ? event.target.closest('a[href]') : null;
@@ -60,6 +96,8 @@
         } catch { /* A cross-origin page cannot participate in the local close guard. */ }
     });
     modalElement.addEventListener('hidden.bs.modal', () => {
+        resetProfileSize();
+        delete modalElement.dataset.modulePanelKind;
         frame.src = 'about:blank';
         if (changed) window.location.reload();
         else trigger?.focus();

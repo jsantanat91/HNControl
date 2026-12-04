@@ -35,10 +35,7 @@ public sealed class ProposalCreateModel(ApplicationDbContext db, IActionAccessSe
         if (Survey is { } survey)
         {
             Draft.Lines.Add(new() { Name = LevantamientoSurveyService.Clip(survey.Services, 160) });
-            var email = ClientCommunicationTemplates.Recipient(survey.Client!);
-            var exact = ZohoCustomers.Where(x => string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
-            if (ClientCommunicationTemplates.IsEmail(email) && exact.Length == 1)
-                Draft.CustomerId = exact[0].Id;
+            if (ZohoCustomers.Count == 1) Draft.CustomerId = ZohoCustomers[0].Id;
         }
         return Page();
     }

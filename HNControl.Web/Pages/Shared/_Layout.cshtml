@@ -416,7 +416,7 @@
                             var main = document.currentScript.parentElement;
                             if (document.body.hasAttribute('data-hn-head-off') || main.querySelector('.hn-feature-banner, .hn-head-card')) return;
                             var h1 = main.querySelector('h1');
-                            if (!h1 || h1.closest('.card, .modal, form, .hn-person-hero, .hn-mon-hero, .hn-context-tabs, .hn-sales-actions')) return;
+                            if (!h1 || h1.closest('[data-hn-own-heading], .card, .modal, form, .hn-person-hero, .hn-mon-hero, .hn-context-tabs, .hn-sales-actions')) return;
                             // Bloque de encabezado: el contenedor flex más cercano (h1 + botones) a máximo 3 niveles.
                             var head = null, el = h1.parentElement;
                             for (var i = 0; i < 3 && el && el !== main; i++, el = el.parentElement) {

@@ -4,7 +4,6 @@
 @{
     ViewData["Title"] = "Nueva estimación";
     var selected = Model.Survey;
-    var selectedCustomer = Model.ZohoCustomers.FirstOrDefault(x => x.Id == Model.Draft.CustomerId);
 }
 
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
@@ -64,7 +63,8 @@ else
             <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
                 <div>
                     <h2 class="h5 mb-1">Cliente y servicio</h2>
-                    <p class="mb-0">@selected.Services</p>
+                    <p class="mb-1">@selected.Services</p>
+                    <p class="text-muted small mb-0">RFC de HN Control · @(selected.Client?.Rfc ?? "Pendiente de capturar")</p>
                 </div>
                 <div class="d-flex gap-2 flex-wrap">
                     <a asp-page="./FeasibilityDetail" asp-route-id="@selected.Id" class="btn btn-sm btn-outline-secondary">Ver factibilidad</a>
@@ -79,9 +79,9 @@ else
                 <form method="get" class="row g-2 align-items-end mt-3">
                     <input type="hidden" name="surveyId" value="@selected.Id" />
                     <div class="col">
-                        <label class="form-label small" for="zoho-customer-search">Buscar el cliente en Zoho Books</label>
+                        <label class="form-label small" for="zoho-customer-search">Buscar una cuenta existente de Zoho Books</label>
                         <input type="search" id="zoho-customer-search" class="form-control" name="customerSearch" maxlength="100"
-                               value="@Model.CustomerSearch" placeholder="Nombre o correo" />
+                               value="@Model.CustomerSearch" placeholder="Nombre en Zoho, correo o ID de cliente" />
                     </div>
                     <div class="col-auto"><button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button></div>
                 </form>
@@ -89,7 +89,7 @@ else
         </div>
     </section>
 
-    @if (Model.ZohoConfigured && (Model.ZohoCustomers.Count > 0 || !string.IsNullOrEmpty(Model.Draft.CustomerId)))
+    @if (Model.ZohoConfigured && Model.ZohoCustomers.Count > 0)
     {
         <form method="post" data-estimate-form>
             <input type="hidden" name="SurveyId" value="@selected.Id" />
@@ -99,15 +99,18 @@ else
                     <h2 class="h5 mb-3">Datos de la estimación</h2>
                     <div class="row g-3">
                         <div class="col-md-8">
-                            <label asp-for="Draft.CustomerId" class="form-label">Cuenta del cliente en Zoho</label>
+                            <label asp-for="Draft.CustomerId" class="form-label">Cuenta de Zoho con RFC verificado</label>
                             <select asp-for="Draft.CustomerId" class="form-select" data-estimate-customer required>
                                 <option value="">Seleccionar cliente</option>
-                                @if (selectedCustomer is null && !string.IsNullOrEmpty(Model.Draft.CustomerId)) { <option value="@Model.Draft.CustomerId">Cuenta previamente seleccionada · @Model.Draft.CustomerId</option> }
                                 @foreach (var customer in Model.ZohoCustomers)
                                 {
-                                    <option value="@customer.Id" data-currency="@customer.CurrencyCode">@customer.Name · @customer.Email · @customer.CurrencyCode</option>
+                                    <option value="@customer.Id" data-currency="@customer.CurrencyCode">@customer.Name · ID @customer.Id · @customer.CurrencyCode</option>
                                 }
                             </select>
+                            @if (Model.ZohoCustomers.Count > 1)
+                            {
+                                <p class="form-text mb-0">Varias cuentas comparten el RFC. Selecciona el ID de la cuenta que usan para este cliente.</p>
+                            }
                         </div>
                         <div class="col-md-4">
                             <label asp-for="Draft.ExpiryDate" class="form-label">Vigencia hasta <span class="text-muted small">opcional</span></label>
@@ -168,7 +171,7 @@ else
     }
     else if (Model.ZohoConfigured)
     {
-        <div class="alert alert-info">No hay clientes para esa búsqueda. Busca por razón social o correo registrados en Zoho Books.</div>
+        <div class="alert alert-info">La búsqueda requiere una cuenta activa con el mismo RFC. Si el cliente usa otro nombre en Zoho, busca ese nombre o pega su ID de cliente.</div>
     }
 }
 @section Scripts {

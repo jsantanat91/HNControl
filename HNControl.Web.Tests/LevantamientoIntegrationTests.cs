@@ -207,12 +207,20 @@ internal static class LevantamientoIntegrationTests
             && cuerpoSi.Contains("Proyecto viable") && !cuerpoSi.Contains("Adjuntamos"),
             "Dictamen: reapertura conserva decisión y envío anteriores, y admite un dictamen nuevo");
 
+        zohoFixture.CustomerRfc = "ABC010101XY1";
+        var (wrongProposalId, wrongLinkError) = await proposals.LinkAsync(nuevoId, estimateId, "u1", default);
+        check(wrongProposalId == null && wrongLinkError != null && zohoFixture.ContactReads == 1
+            && !await db.SolutionProposals.AnyAsync(x => x.SurveyId == nuevoId),
+            "Propuestas: una estimación existente con RFC de otro cliente de Zoho no se vincula");
+        zohoFixture.CustomerRfc = "nue010101ab2";
         var (proposalId, linkError) = await proposals.LinkAsync(nuevoId, estimateId, "u1", default);
-        check(proposalId.HasValue && linkError==null && !await db.ServiceOrders.AnyAsync() && zohoFixture.Requests==3,
-            "Propuestas: la factibilidad viable consulta OAuth, estimación y PDF, sin crear una orden");
+        check(proposalId.HasValue && linkError==null && !await db.ServiceOrders.AnyAsync() && zohoFixture.ContactReads == 2
+            && zohoFixture.TokenRequests == 1,
+            "Propuestas: la factibilidad viable confirma el RFC, recupera estimación y PDF y conserva el token OAuth");
         var proposal = await db.SolutionProposals.SingleAsync(x => x.Id == proposalId);
+        var requestsAfterLink = zohoFixture.Requests;
         check(proposal.EstimateNumber == "EST-100" && proposal.ClientId == alta.Id && proposal.PdfSha256?.Length == 64
-            && (await proposals.LinkAsync(nuevoId, estimateId, "u1", default)).Id == proposalId && zohoFixture.Requests == 3,
+            && (await proposals.LinkAsync(nuevoId, estimateId, "u1", default)).Id == proposalId && zohoFixture.Requests == requestsAfterLink,
             "Propuestas: registra cliente, PDF y hash e impide duplicar al volver a vincular");
         var originalPdf = proposal.PdfBytes!.ToArray();
         proposal.SigningIssuedAt = DateTime.UtcNow;
@@ -220,7 +228,7 @@ internal static class LevantamientoIntegrationTests
         zohoFixture.Status = "accepted";
         zohoFixture.Pdf = "%PDF-1.7 revision 2";
         check(await proposals.SyncAsync(proposal.Id, default) == null && proposal.ZohoStatus == "accepted"
-            && proposal.PdfBytes!.SequenceEqual(originalPdf) && zohoFixture.Requests == 5,
+            && proposal.PdfBytes!.SequenceEqual(originalPdf) && zohoFixture.TokenRequests == 1,
             "Propuestas: sincroniza estado con token reutilizado y conserva el PDF que se envió a firma");
         check(await surveys.ReopenAsync(nuevoId, "Otro cambio", "u2") is { } blocked && blocked.Contains("vigente")
             && await surveys.LinkClientAsync(nuevoId, client.Id, "u1")!=null
@@ -241,9 +249,13 @@ internal static class LevantamientoIntegrationTests
 
     private sealed class FakeZohoBooks : HttpMessageHandler, IHttpClientFactory
     {
+        private const string CustomerId = "90072000000009902";
         public int Requests { get; private set; }
+        public int ContactReads { get; private set; }
+        public int TokenRequests { get; private set; }
         public string Status { get; set; } = "sent";
         public string Pdf { get; set; } = "%PDF-1.7 revision 1";
+        public string CustomerRfc { get; set; } = "NUE010101AB2";
 
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 
@@ -252,11 +264,28 @@ internal static class LevantamientoIntegrationTests
             Requests++;
             var uri = request.RequestUri!;
             var isPdf = uri.Query.Contains("accept=pdf", StringComparison.Ordinal);
-            var body = request.Method == HttpMethod.Post
-                ? """{"access_token":"token-falso","expires_in":3600,"api_domain":"https://www.zohoapis.com"}"""
-                : isPdf ? Pdf : JsonSerializer.Serialize(new
+            string body;
+            if (uri.Host == "accounts.zoho.com" && request.Method == HttpMethod.Post)
+            {
+                TokenRequests++;
+                body = """{"access_token":"token-falso","expires_in":3600,"api_domain":"https://www.zohoapis.com"}""";
+            }
+            else if (request.Method != HttpMethod.Get)
+                throw new InvalidOperationException("El vínculo de una propuesta consultada no debe escribir en Zoho.");
+            else if (uri.AbsolutePath == $"/books/v3/contacts/{CustomerId}")
+            {
+                ContactReads++;
+                body = JsonSerializer.Serialize(new
                 {
-                    code = 0, estimate = new { estimate_id = uri.Segments.Last(), estimate_number = "EST-100", status = Status, customer_name = "Nueva Empresa SA" }
+                    code = 0, contact = new { contact_id = CustomerId, tax_reg_no = CustomerRfc, status = "active",
+                        contact_type = "customer", contact_name = "Nombre comercial Zoho", currency_code = "MXN" }
+                });
+            }
+            else
+                body = isPdf ? Pdf : JsonSerializer.Serialize(new
+                {
+                    code = 0, estimate = new { estimate_id = uri.Segments.Last(), estimate_number = "EST-100", status = Status,
+                        customer_name = "Nombre comercial Zoho", customer_id = CustomerId }
                 });
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {

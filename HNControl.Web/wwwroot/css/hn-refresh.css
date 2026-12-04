@@ -302,6 +302,16 @@ body.hn-auth-refresh { background: #fff; }
 .hn-module-panel .modal-dialog { max-width: 1420px; width: calc(100% - 40px); }
 .hn-module-panel .modal-body { height: min(78vh, 950px); }
 .hn-module-panel iframe { display: block; width: 100%; height: 100%; border: 0; background: #f6f7fa; }
+.hn-module-panel[data-module-panel-kind="client"] .modal-dialog { max-width: 1040px; }
+.hn-module-panel[data-module-panel-kind="client"] .modal-content { max-height: calc(100dvh - 3.5rem); }
+.hn-module-panel[data-module-panel-kind="client"] .modal-header { align-items: center; gap: 12px; padding: 12px 16px; }
+.hn-module-panel[data-module-panel-kind="client"] .hn-module-panel-heading { min-width: 0; }
+.hn-module-panel[data-module-panel-kind="client"] .hn-module-panel-heading .hn-eyebrow { display: none; }
+.hn-module-panel[data-module-panel-kind="client"] .modal-title { font-size: clamp(1rem, 3vw, 1.2rem) !important; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+.hn-module-panel[data-module-panel-kind="client"] .hn-module-panel-actions { flex-shrink: 0; }
+.hn-module-panel[data-module-panel-kind="client"] .hn-module-panel-actions a { display: inline-flex; align-items: center; min-height: 40px; }
+.hn-module-panel[data-module-panel-kind="client"] .btn-close { width: 40px; height: 40px; margin: 0; }
+.hn-module-panel[data-module-panel-kind="client"] .modal-body { height: min(var(--hn-client-panel-height, 78vh), 950px); min-height: 0; flex: 0 1 auto; overflow: hidden; }
 .hn-panel-view .hn-sidebar, .hn-panel-view .hn-topbar, .hn-panel-view .hn-footer { display: none !important; }
 .hn-refresh.hn-panel-view .hn-main { padding: 24px; max-width: none; }
 @media (max-width: 767.98px) {
@@ -309,6 +319,10 @@ body.hn-auth-refresh { background: #fff; }
     .hn-employee-actions > .btn, .hn-employee-actions > .btn-group { flex: 1 1 auto; }
     .hn-module-panel .modal-dialog { width: 100%; margin: 0; }
     .hn-module-panel .modal-body { height: auto; flex: 1; }
+    .hn-module-panel[data-module-panel-kind="client"] .modal-content { height: 100dvh; max-height: none; border: 0 !important; border-radius: 0 !important; }
+    .hn-module-panel[data-module-panel-kind="client"] .modal-header { padding: 9px 12px; }
+    .hn-module-panel[data-module-panel-kind="client"] .hn-module-panel-actions { gap: 6px !important; }
+    .hn-module-panel[data-module-panel-kind="client"] .modal-body { height: 0; flex: 1 1 0; }
     .hn-refresh.hn-panel-view .hn-main { padding: 18px 14px; }
     .hn-panel-view .card-header.d-flex, .hn-panel-view .card-header > .d-flex { flex-wrap: wrap; gap: 10px; }
 }

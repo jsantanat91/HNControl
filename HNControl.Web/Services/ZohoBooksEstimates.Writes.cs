@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace HNControl.Web.Services;
 
@@ -30,7 +31,9 @@ public sealed class ZohoEstimateLine
 public sealed record ZohoEstimateCustomer(string Id, string Name, string Email, string CurrencyCode);
 
 internal sealed record ZohoCustomerAccount(ZohoBooksCredentials Connection, ZohoEstimateCustomer Customer, string CurrencyId,
-    IReadOnlySet<string> Emails);
+    IReadOnlySet<string> Emails, string Rfc, bool IsActive);
+
+internal sealed record ZohoCustomerReference(string OrganizationId, string DataCenter, string CustomerId);
 
 internal sealed record ZohoEstimateReceipt(string Id, string Number, string Status, string CustomerName, string CustomerId,
     string Reference);
@@ -46,9 +49,14 @@ public sealed partial class ZohoBooksEstimates
 
     public async Task<IReadOnlyList<ZohoEstimateCustomer>> ListCustomersAsync(string? search, CancellationToken ct)
     {
+        var settings = await RequireConnectionAsync(ct);
+        return await ListCustomersAsync(settings, search, ct);
+    }
+
+    private async Task<IReadOnlyList<ZohoEstimateCustomer>> ListCustomersAsync(ZohoBooksCredentials settings, string? search, CancellationToken ct)
+    {
         var term = LevantamientoSurveyService.Clip(search, 100);
         var filter = term.Length == 0 ? "" : $"&{(term.Contains('@') ? "email_contains" : "search_text")}={Uri.EscapeDataString(term)}";
-        var settings = await RequireConnectionAsync(ct);
         var result = await ReadZohoJsonAsync(settings,
             $"contacts?contact_type=customer&filter_by=Status.Active&per_page=30{filter}", ct);
         if (!result.TryGetProperty("contacts", out var rows) || rows.ValueKind != JsonValueKind.Array)
@@ -58,18 +66,88 @@ public sealed partial class ZohoBooksEstimates
             .DistinctBy(x => x.Id).Take(30).ToList();
     }
 
-    internal async Task<ZohoCustomerAccount> GetCustomerAsync(string id, string? organizationId, string? dataCenter,
-        CancellationToken ct)
+    internal static string RequireUniqueRfc(string? value)
+    {
+        var normalized = LevantamientoSurveyService.NormalizeId(value);
+        if (normalized is "XAXX010101000" or "XEXX010101000"
+            || !Regex.IsMatch(normalized, @"\A[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}\z", RegexOptions.CultureInvariant))
+            throw new InvalidOperationException("Captura en la ficha del cliente un RFC propio válido para verificar su cuenta en Zoho Books.");
+        return normalized;
+    }
+
+    internal async Task<IReadOnlyList<ZohoEstimateCustomer>> FindCustomersByRfcAsync(string? clientRfc, string? search,
+        string? email, string name, IReadOnlyList<ZohoCustomerReference> previous, CancellationToken ct)
+    {
+        var rfc = RequireUniqueRfc(clientRfc);
+        var settings = await RequireConnectionAsync(ct);
+        var term = LevantamientoSurveyService.Clip(search, 100);
+        if (ZohoBooksCredentials.IsNumericId(term))
+        {
+            var account = await ReadCustomerAccountAsync(settings, term, ct);
+            EnsureMatchingRfc(account, rfc);
+            return [account.Customer];
+        }
+
+        // Zoho's list searches name, notes or primary email. Verify the RFC on the contact detail.
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        string[] searchTerms = [term];
+        if (term.Length == 0)
+        {
+            ids.UnionWith(previous.Where(x => x.OrganizationId == settings.OrganizationId && x.DataCenter == settings.DataCenter
+                && ZohoBooksCredentials.IsNumericId(x.CustomerId)).Select(x => x.CustomerId));
+            searchTerms = [rfc, email ?? "", name];
+        }
+        foreach (var query in searchTerms.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var candidates = await ListCustomersAsync(settings, query, ct);
+            ids.UnionWith(candidates.Select(x => x.Id));
+        }
+        if (ids.Count > 20)
+            throw new InvalidOperationException("La búsqueda devolvió muchos clientes. Refina el nombre o correo en Zoho, o verifica su ID numérico.");
+
+        var matches = new List<ZohoEstimateCustomer>();
+        foreach (var batch in ids.Chunk(4))
+        {
+            var accounts = await Task.WhenAll(batch.Select(id => ReadCandidateAsync(settings, id, ct)));
+            foreach (var account in accounts)
+                if (account is { IsActive: true } && rfc == account.Rfc) matches.Add(account.Customer);
+        }
+        return matches;
+    }
+
+    internal async Task<ZohoCustomerAccount> GetVerifiedCustomerAsync(string id, string? clientRfc, string? organizationId,
+        string? dataCenter, CancellationToken ct)
+    {
+        var rfc = RequireUniqueRfc(clientRfc);
+        var settings = await RequireConnectionAsync(ct, organizationId, dataCenter);
+        var account = await ReadCustomerAccountAsync(settings, id, ct);
+        EnsureMatchingRfc(account, rfc);
+        return account;
+    }
+
+    private static void EnsureMatchingRfc(ZohoCustomerAccount account, string rfc)
+    {
+        if (!account.IsActive)
+            throw new InvalidOperationException("El contacto debe estar activo en Zoho Books para usar su cuenta.");
+        if (account.Rfc != rfc)
+            throw new InvalidOperationException("El RFC del cliente en Zoho Books debe coincidir con el RFC registrado en HN Control.");
+    }
+
+    private async Task<ZohoCustomerAccount?> ReadCandidateAsync(ZohoBooksCredentials settings, string id, CancellationToken ct)
+    {
+        try { return await ReadCustomerAccountAsync(settings, id, ct); }
+        catch (ZohoRecordNotFoundException) { return null; }
+    }
+
+    private async Task<ZohoCustomerAccount> ReadCustomerAccountAsync(ZohoBooksCredentials settings, string id, CancellationToken ct)
     {
         if (!ZohoBooksCredentials.IsNumericId(id))
             throw new InvalidOperationException("Selecciona un cliente de Zoho Books.");
-        var settings = await RequireConnectionAsync(ct, organizationId, dataCenter);
         var root = await ReadZohoJsonAsync(settings, $"contacts/{id}", ct);
         if (!root.TryGetProperty("contact", out var contact)
             || !string.Equals(ReadValue(contact, "contact_id"), id, StringComparison.Ordinal)
-            || !string.Equals(ReadValue(contact, "contact_type"), "customer", StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(ReadValue(contact, "status"), "active", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("El contacto seleccionado debe ser un cliente activo en Zoho Books.");
+            || !string.Equals(ReadValue(contact, "contact_type"), "customer", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("El contacto seleccionado debe pertenecer al catálogo de clientes de Zoho Books.");
 
         var customer = ReadCustomer(contact);
         var emails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -82,7 +160,9 @@ public sealed partial class ZohoBooksEstimates
                 if (ClientCommunicationTemplates.IsEmail(address)) emails.Add(address);
             }
         }
-        return new(settings, customer, ReadValue(contact, "currency_id"), emails);
+        return new(settings, customer, ReadValue(contact, "currency_id"), emails,
+            LevantamientoSurveyService.NormalizeId(ReadValue(contact, "tax_reg_no")),
+            string.Equals(ReadValue(contact, "status"), "active", StringComparison.OrdinalIgnoreCase));
     }
 
     internal async Task<ZohoEstimateReceipt> CreateDraftAsync(ZohoCustomerAccount account, ZohoEstimateDraft draft,

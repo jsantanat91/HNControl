@@ -33,26 +33,55 @@
 .hn-refresh .hn-client-menu .btn{width:100%;border:0!important;background:transparent!important;box-shadow:none!important;text-align:left;display:block!important;font-weight:500;padding:10px}
 .hn-refresh .hn-client-menu .btn:hover{background:#f1f6fe!important;color:#285a9d}
 .hn-refresh .hn-client-menu .btn-outline-danger{color:#b54b59}
-.hn-client-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:22px}
-.hn-client-back{display:flex;align-items:center;gap:9px;color:#7890af;font-size:12px;text-decoration:none}
-.hn-client-toolbar .btn{font-size:11px;padding:10px 13px;border-radius:8px}
-.hn-client-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:28px;border-radius:16px;background:linear-gradient(110deg,#16283f,#1c426d);color:white}
-.hn-client-hero-identity{display:flex;align-items:center;gap:20px;min-width:0}
-.hn-client-hero-avatar{height:74px;width:74px;display:grid;place-items:center;flex-shrink:0;font-size:28px;border:1px solid #ffffff30;background:#ffffff09;color:#a9ccfa;border-radius:18px}
-.hn-client-hero .hn-eyebrow{color:#9fbee6}
-.hn-client-hero h1{font-size:25px;letter-spacing:-.6px;font-weight:650;line-height:1.3;margin:9px 0;color:white;overflow-wrap:anywhere}
-.hn-client-hero p{font-size:12px;color:#b2c7e1;margin:0}
-.hn-client-hero-contact{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:16px;color:#9fb9d9;font-size:11px}
-.hn-client-hero-contact span{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
-.hn-client-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:24px 0;border-bottom:1px solid #dde5f0}
-.hn-refresh .hn-clients .hn-client-tabs button{display:flex;align-items:center;gap:8px;white-space:nowrap;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;padding:14px 15px!important;color:#7a90ac;background:transparent!important;box-shadow:none!important;font-size:12px}
-.hn-refresh .hn-clients .hn-client-tabs button.active{color:#2b65bc;border-bottom-color:#2563eb!important}
+.hn-client-back{display:inline-flex;align-items:center;gap:8px;margin-bottom:12px;color:#385b88;font-size:13px;text-decoration:none}
+.hn-client-profile{min-width:0;display:flow-root}
+.hn-client-overview{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    padding:clamp(16px,2.5vw,24px);
+    border:1px solid #dce5f2;
+    border-radius:14px;
+    background:#fff;
+}
+.hn-client-summary{min-width:0;flex:1 1 240px}
+.hn-client-summary h1{margin:0 0 10px;color:#142b48;font-size:clamp(1.3rem,2.5vw,1.75rem);font-weight:750;line-height:1.25;overflow-wrap:anywhere}
+.hn-client-meta,.hn-client-summary-contact{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;color:#506682;font-size:13px}
+.hn-client-meta strong{color:#263f60}
+.hn-client-summary-contact{margin-top:10px}
+.hn-client-summary-contact span{display:flex;align-items:center;gap:7px;min-width:0;overflow-wrap:anywhere}
+.hn-client-summary-contact i{color:#5277a9;flex-shrink:0}
+.hn-client-actions{display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
+.hn-client-actions .btn{min-height:40px}
+.hn-client-actions .dropdown-menu{font-size:13px}
+.hn-client-actions .dropdown-item{padding:9px 14px;color:#263f60}
+.hn-client-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:16px 0;border-bottom:1px solid #dde5f0}
+.hn-refresh .hn-clients .hn-client-tabs button{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    white-space:normal;
+    min-height:42px;
+    border:0!important;
+    border-bottom:2px solid transparent!important;
+    border-radius:7px 7px 0 0!important;
+    padding:8px 12px!important;
+    color:#4b627f;
+    background:transparent!important;
+    box-shadow:none!important;
+    font-size:13px;
+}
+.hn-refresh .hn-clients .hn-client-tabs button.active{color:#1e55aa;border-bottom-color:#2563eb!important;background:#edf4ff!important}
 .hn-refresh .hn-clients .hn-client-tabs button:hover{background:#edf4fe!important}
-.hn-client-tabs span{background:#e8effa;color:#7794bd;padding:2px 6px;border-radius:5px;font-size:9px}
+.hn-client-tabs span{background:#dfeafa;color:#32578a;padding:2px 6px;border-radius:5px;font-size:10px}
+.hn-refresh.hn-panel-view:has(.hn-client-profile.is-embedded) .hn-main{padding:16px 20px 20px}
+.hn-client-profile.is-embedded .hn-client-overview{padding:12px 14px}
 .hn-refresh .hn-client-profile .card{box-shadow:0 2px 7px #16335303!important;border-color:#e2e9f2!important;border-radius:14px;transform:none!important}
 .hn-client-profile .card-header{padding:18px 22px}
 .hn-client-profile .card-body{padding:22px}
-.hn-client-contract-name{font-size:16px;font-weight:650;color:#2b4769;line-height:1.4;margin:16px 0 12px}
+.hn-client-contract-name{font-size:16px;font-weight:650;color:#2b4769;line-height:1.4;margin:16px 0 12px;overflow-wrap:anywhere}
 .hn-client-profile .contract-card .badge{font-weight:500;font-size:10px;padding:5px 8px;border-radius:6px}
 .hn-client-profile .contract-card .card-footer{padding:14px 20px!important;border-top:1px solid #edf2f8!important}
 .hn-client-profile .contract-card .card-footer .btn{font-size:11px;border-radius:8px;padding:7px 11px}
@@ -72,6 +101,7 @@
 .hn-client-contact-form{border-top:1px solid #e8edf5;padding-top:20px;margin-top:12px}
 .hn-client-profile .tab-pane{min-width:0}
 .hn-client-profile .tab-pane .small{overflow-wrap:anywhere}
+.hn-client-contact-details{min-width:0;overflow-wrap:anywhere}
 .hn-client-profile .input-group{flex-wrap:nowrap;min-width:0}
 .hn-client-profile .input-group .btn{font-size:11px}
 .hn-client-form-heading{background:linear-gradient(110deg,#142a45,#234d7d);padding:25px;border-radius:15px;color:white;margin-bottom:24px}
@@ -88,20 +118,24 @@
 
 @media(max-width:767px){.hn-client-heading{align-items:start;flex-direction:column;gap:15px}
 .hn-client-card>.card-body{padding:18px}
-.hn-client-toolbar>div{width:100%}
-.hn-client-toolbar .btn{flex:1 1 auto}
-.hn-client-hero{padding:20px;flex-wrap:wrap}
-.hn-client-hero-identity{align-items:start;gap:13px}
-.hn-client-hero-avatar{width:50px;height:50px;font-size:21px;border-radius:13px}
-.hn-client-hero h1{font-size:21px}
-.hn-client-hero-contact{flex-direction:column}
-.hn-client-hero .hn-eyebrow{font-size:9px}
+.hn-client-overview{gap:12px}
+.hn-client-summary{flex-basis:100%}
+.hn-refresh.hn-panel-view:has(.hn-client-profile.is-embedded) .hn-main{padding:12px}
+.hn-client-actions{width:100%}
+.hn-client-actions>.btn{flex:1 1 auto}
 .hn-client-data-grid{grid-template-columns:1fr}
 .hn-client-data{gap:19px 13px}
 .hn-client-profile .card-body,.hn-client-panel{padding:17px}
-.hn-refresh .hn-clients .hn-client-tabs button{font-size:11px;padding:12px!important}
+.hn-refresh .hn-clients .hn-client-tabs button{font-size:12px;padding:8px 10px!important}
+.hn-client-profile .card-header{padding:14px 16px}
+.hn-client-profile .contract-card .card-footer{justify-content:flex-start!important;padding:12px 14px!important}
+.hn-client-profile .contract-card .card-footer .btn{min-height:38px}
 .hn-client-form-heading{padding:20px}
 .hn-client-form .hn-form-section{padding:20px}
 .hn-client-profile .input-group .btn{padding:8px}
 .hn-client-form-heading>div:last-child{flex-wrap:wrap}
+}
+
+@media(max-width:380px){
+    .hn-client-profile .hn-contract-facts,.hn-client-profile .hn-client-data{grid-template-columns:1fr}
 }

@@ -37,13 +37,20 @@ public sealed partial class SolutionProposalWorkflow(ApplicationDbContext db, Zo
             return (null, "La estimación ya está ligada a otra propuesta vigente.");
 
         ZohoEstimateSnapshot snapshot;
-        try { snapshot = await zoho.GetAsync(estimateId, ct); }
+        try
+        {
+            ZohoBooksEstimates.RequireUniqueRfc(survey.Client!.Rfc);
+            snapshot = await zoho.GetAsync(estimateId, ct);
+            await zoho.GetVerifiedCustomerAsync(snapshot.CustomerId, survey.Client.Rfc, snapshot.OrganizationId,
+                snapshot.DataCenter, ct);
+        }
         catch (InvalidOperationException ex) { return (null, ex.Message); }
         var proposal = new SolutionProposal
         {
             SurveyId = surveyId,
             ClientId = survey.ClientId!.Value,
             ZohoEstimateId = estimateId,
+            ZohoCustomerId = snapshot.CustomerId,
             ZohoOrganizationId = snapshot.OrganizationId,
             ZohoDataCenter = snapshot.DataCenter,
             CreatedByUserId = actor

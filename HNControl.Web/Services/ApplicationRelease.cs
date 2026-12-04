@@ -3,9 +3,15 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.11";
+    public const string Version = "2.6.12";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.12", new DateOnly(2026, 12, 4), "RFC en estimaciones y ficha adaptable de cliente", new[]
+        {
+            new ReleaseChange("Zoho Books", "Verifica el RFC del cliente en ambos sistemas antes de crear, vincular o enviar estimaciones. Reutiliza una cuenta existente."),
+            new ReleaseChange("Clientes", "Ficha compacta en el modal y navegación adaptable para móviles."),
+            new ReleaseChange("Proyectos", "Encabezado azul con contraste legible.")
+        }),
         new ReleaseNote("2.6.11", new DateOnly(2026, 12, 4), "Estimaciones, proyectos y facturación integrada", new[]
         {
             new ReleaseChange("Propuestas", "Crea desde la factibilidad, revisa el PDF y envía la estimación con Zoho Books. Configuración incluye una pestaña Zoho Books."),

@@ -1,5 +1,10 @@
 # HN Control — notas de versión
 
+## Web 2.6.12 · 4 de diciembre de 2026
+
+- Antes de crear, vincular o enviar estimaciones, comprueba el RFC de la cuenta en Zoho Books contra la ficha del cliente. Si hay varias cuentas verificadas en una búsqueda, confirma el ID que usa la empresa.
+- Ficha de cliente adaptable en el modal. Encabezado de Proyectos homologado con los demás módulos.
+
 ## Web 2.6.11 · 4 de diciembre de 2026
 
 - Factibilidad viable abre el formulario para crear la estimación en Zoho Books. Control registra el PDF y confirma el envío comercial desde el expediente.

@@ -104,11 +104,14 @@ public sealed partial class ZohoBooksEstimates(IHttpClientFactory clients, IConf
             throw response.StatusCode switch
             {
                 HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new InvalidOperationException("Verifica el permiso de lectura y el acceso a la organización en Zoho Books."),
-                HttpStatusCode.NotFound => new InvalidOperationException("Zoho Books no encontró el registro en la organización configurada."),
+                HttpStatusCode.NotFound => new ZohoRecordNotFoundException(),
                 HttpStatusCode.TooManyRequests => new InvalidOperationException("Zoho Books alcanzó su límite de consultas. Intenta sincronizar más tarde."),
                 _ => new InvalidOperationException($"Zoho Books rechazó la consulta (HTTP {(int)response.StatusCode}).")
             };
     }
+
+    private sealed class ZohoRecordNotFoundException() : InvalidOperationException(
+        "Zoho Books no encontró el registro en la organización configurada.");
 
     private static async Task<HttpResponseMessage> SendGetAsync(HttpClient client, Uri endpoint, string accept, string token, CancellationToken ct)
     {
