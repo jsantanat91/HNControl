@@ -13,17 +13,6 @@
     var path = Context?.Request?.Path.Value ?? "";
     string Active(string startsWith)
         => path.StartsWith(startsWith, StringComparison.OrdinalIgnoreCase) ? "active" : "";
-    string ActiveExact(string exact)
-        => string.Equals(path, exact, StringComparison.OrdinalIgnoreCase) ? "active" : "";
-    var isProspectsBridge = path.StartsWith("/Clients/Index", StringComparison.OrdinalIgnoreCase)
-        && string.Equals(Context?.Request?.Query["View"].ToString(), "leads", StringComparison.OrdinalIgnoreCase);
-    var isSalesPath = path.StartsWith("/Ventas", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith("/Sales", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith("/Admin/Quotes", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith("/Sales/My", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith("/Ventas/MisCotizaciones", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith("/Ventas/Cotizaciones", StringComparison.OrdinalIgnoreCase)
-        || isProspectsBridge;
     var isSystemPath = path.StartsWith("/Admin/System", StringComparison.OrdinalIgnoreCase)
         || path.StartsWith("/Admin/Security", StringComparison.OrdinalIgnoreCase);
     var isSystemConfigPath = path.StartsWith("/Admin/System/Configuration", StringComparison.OrdinalIgnoreCase);
@@ -43,24 +32,9 @@
     }
     bool Has(string key) => Features.IsEnabled(key) && (AppRoles.IsGlobalAdmin(User) || allowedModules.Contains(key));
     bool CanAction(string key) => Features.IsActionEnabled(key) && (AppRoles.IsGlobalAdmin(User) || allowedActions.Contains(key));
-    var canSalesViewOwn = CanAction(HNControl.Web.Models.AppActions.SalesViewOwn);
-    var canSalesViewAll = CanAction(HNControl.Web.Models.AppActions.SalesViewAll);
-    var canSalesManage = CanAction(HNControl.Web.Models.AppActions.SalesManage);
-    var canSalesWorkflow = canSalesViewOwn || canSalesViewAll || canSalesManage;
-    var canSalesGestion = canSalesViewAll || canSalesManage;
-    var canSalesDashboard = CanAction(HNControl.Web.Models.AppActions.SalesDashboardView);
-    var canSalesProspects = CanAction(HNControl.Web.Models.AppActions.SalesProspectsView);
-    var canSalesQuotes = CanAction(HNControl.Web.Models.AppActions.SalesQuotesView) || CanAction(HNControl.Web.Models.AppActions.SalesQuotesManage);
-    var canSalesCalls = CanAction(HNControl.Web.Models.AppActions.SalesCallsView);
-    var canSalesFeasibility = CanAction(HNControl.Web.Models.AppActions.SalesFeasibilityView);
-    var canSolutionProposals = canSalesFeasibility && Has(AppModules.Sales) && (canSalesQuotes || CanAction(AppActions.ClientsEdit));
-    var canSalesTemplates = CanAction(HNControl.Web.Models.AppActions.TemplatesManage);
-    var canSalesCatalog = CanAction(HNControl.Web.Models.AppActions.SalesCatalogView) || CanAction(HNControl.Web.Models.AppActions.SalesCatalogManage);
-    var canClientsOwn = CanAction(HNControl.Web.Models.AppActions.ClientsViewOwn);
-    var canClientsAll = CanAction(HNControl.Web.Models.AppActions.ClientsView);
-    var canClientsMenu = canClientsOwn || canClientsAll;
-    var canMyQuotes = User.IsInRole(HNControl.Web.Models.AppRoles.Seller) && Has(HNControl.Web.Models.AppModules.Sales) && canSalesViewOwn;
-    var hasEmployeeSalesLinks = canSalesProspects || canMyQuotes || canSalesWorkflow || canSalesGestion || canSalesDashboard || canSalesCalls || canSalesFeasibility || canSalesTemplates || canSalesCatalog;
+    var canSalesFeasibility = Has(AppModules.Sales) && CanAction(AppActions.SalesFeasibilityView);
+    var canSolutionProposals = canSalesFeasibility && (CanAction(AppActions.SalesQuotesView) || CanAction(AppActions.ClientsEdit));
+    var canClientsMenu = CanAction(AppActions.ClientsViewOwn) || CanAction(AppActions.ClientsView);
     var currentUserId = UserManager.GetUserId(User);
     var newServiceOrdersCount = 0;
     var ticketsBadgeCount = 0;
@@ -150,6 +124,17 @@
     }
 
     var pageTitle = (ViewData["Title"] as string) ?? "HN Control";
+    var isAdmin = AppRoles.IsGlobalAdmin(User);
+    var onboardingNav = (
+        Admin: isAdmin,
+        Feasibility: canSalesFeasibility,
+        Proposals: canSolutionProposals,
+        Clients: isAdmin || (Has(AppModules.Clients) && canClientsMenu),
+        Projects: Has(AppModules.Projects) && CanAction(AppActions.ProjectsView),
+        Orders: isAdmin || Has(AppModules.ServiceOrders),
+        Billing: Has(AppModules.Billing) && CanAction(AppActions.BillingViewAll),
+        FeasibilityCount: feasibilityBadgeCount,
+        OrderCount: newServiceOrdersCount);
 }
 
 <!DOCTYPE html>
@@ -216,44 +201,7 @@
                         <span class="hn-side-icon"><i class="bi bi-diagram-2"></i></span>
                         <span class="hn-side-text">Organigrama</span>
                     </a>
-                    <a class="hn-side-link @Active("/Clients")" asp-page="/Clients/Index">
-                        <span class="hn-side-icon"><i class="bi bi-person-badge"></i></span>
-                        <span class="hn-side-text">Clientes</span>
-                    </a>
-                    <details class="hn-side-group" @(path.StartsWith("/Projects", StringComparison.OrdinalIgnoreCase) ? "open" : "")>
-                        <summary class="hn-side-link @Active("/Projects")">
-                            <span class="hn-side-icon"><i class="bi bi-kanban"></i></span>
-                            <span class="hn-side-text">Proyectos</span>
-                        </summary>
-                        <div class="hn-side-sub">
-                            <a class="hn-side-sublink @Active("/Projects/Index")" asp-page="/Projects/Index">Proyectos</a>
-                            <a class="hn-side-sublink @Active("/Projects/Investments")" asp-page="/Projects/Investments/Index">Inversiones</a>
-                            <a class="hn-side-sublink @Active("/Projects/Resellers")" asp-page="/Projects/Resellers/Index">Reseller</a>
-                        </div>
-                    </details>
-                    @if (canSalesFeasibility)
-                    {
-                        <a class="hn-side-link @Active("/Ventas/Factibilidad")" href="/Ventas/Factibilidad">
-                            <span class="hn-side-icon"><i class="bi bi-pin-map"></i></span>
-                            <span class="hn-side-text">Factibilidad</span>
-                            @if (feasibilityBadgeCount > 0)
-                            {
-                                <span class="badge rounded-pill bg-danger ms-auto" title="Levantamientos nuevos">@feasibilityBadgeCount</span>
-                            }
-                        </a>
-                    }
-                    @if (canSolutionProposals)
-                    {
-                        <a class="hn-side-link @Active("/Ventas/Propuesta")" asp-page="/Sales/Proposals"><span class="hn-side-icon"><i class="bi bi-file-earmark-check"></i></span><span class="hn-side-text">Propuestas</span></a>
-                    }
-                    <a class="hn-side-link @Active("/Admin/ServiceOrders")" asp-page="/Admin/ServiceOrders/Index">
-                        <span class="hn-side-icon"><i class="bi bi-clipboard-check"></i></span>
-                        <span class="hn-side-text">&Oacute;rdenes</span>
-                        @if (newServiceOrdersCount > 0)
-                        {
-                            <span class="badge rounded-pill bg-danger ms-auto">@newServiceOrdersCount</span>
-                        }
-                    </a>
+                    <partial name="_ClientOnboardingNavigation" model="@onboardingNav" />
                     <a class="hn-side-link @Active("/Admin/Viaticos")" asp-page="/Admin/Viaticos/Index">
                         <span class="hn-side-icon"><i class="bi bi-cash-stack"></i></span>
                         <span class="hn-side-text">Vi&aacute;ticos</span>
@@ -292,33 +240,6 @@
                     <a class="hn-side-link" href="https://support.hubnet-solutions.net/" target="_blank" rel="noopener">
                         <span class="hn-side-icon"><i class="bi bi-life-preserver"></i></span>
                         <span class="hn-side-text">Tickets</span>
-                    </a>
-                    <details class="hn-side-group" @(isSalesPath ? "open" : "")>
-                        <summary class="hn-side-link @Active("/Ventas")">
-                            <span class="hn-side-icon"><i class="bi bi-graph-up-arrow"></i></span>
-                            <span class="hn-side-text">Ventas</span>
-                        </summary>
-                        <div class="hn-side-sub">
-                            <a class="hn-side-sublink @ActiveExact("/Ventas")" href="/Ventas">Dashboard</a>
-                            <a class="hn-side-sublink @((path.StartsWith("/Ventas/Prospectos", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/Sales/Prospects", StringComparison.OrdinalIgnoreCase) || isProspectsBridge) ? "active" : "")" href="/Ventas/Prospectos">Prospecto</a>
-                            <a class="hn-side-sublink @((path.StartsWith("/Admin/Quotes/Requests", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/Ventas/Cotizaciones", StringComparison.OrdinalIgnoreCase)) ? "active" : "")" href="/Ventas/Cotizaciones">Cotizaci&oacute;n</a>
-                            <a class="hn-side-sublink @Active("/Ventas/Workflow")" href="/Ventas/Workflow">Workflow</a>
-                            <a class="hn-side-sublink @Active("/Ventas/Gestion")" href="/Ventas/Gestion">Gesti&oacute;n</a>
-                            @if (CanAction(HNControl.Web.Models.AppActions.SalesCallsView))
-                            {
-                                <a class="hn-side-sublink @Active("/Ventas/Llamadas")" href="/Ventas/Llamadas">Llamadas</a>
-                            }
-<a class="hn-side-sublink @Active("/Ventas/Plantillas")" href="/Ventas/Plantillas">Plantillas</a>
-                            @if (CanAction(HNControl.Web.Models.AppActions.SalesCatalogView)
-                                || CanAction(HNControl.Web.Models.AppActions.SalesCatalogManage))
-                            {
-                                <a class="hn-side-sublink @Active("/Admin/Quotes/Catalog")" asp-page="/Admin/Quotes/Catalog">Cat&aacute;logo</a>
-                            }
-                        </div>
-                    </details>
-                    <a class="hn-side-link @Active("/Facturacion")" href="/Facturacion">
-                        <span class="hn-side-icon"><i class="bi bi-receipt-cutoff"></i></span>
-                        <span class="hn-side-text">Facturaci&oacute;n</span>
                     </a>
                     <a hn-menu-relocated class="hn-side-link @Active("/Admin/Leaves")" asp-page="/Admin/Leaves/Index">
                         <span class="hn-side-icon"><i class="bi bi-calendar2-week"></i></span>
@@ -363,83 +284,7 @@
                             <span class="hn-side-text">Organigrama</span>
                         </a>
                     }
-                    @if (Has(AppModules.Clients) && canClientsMenu)
-                    {
-                        <a class="hn-side-link @Active("/Clients")" asp-page="/Clients/Index">
-                            <span class="hn-side-icon"><i class="bi bi-person-badge"></i></span>
-                            <span class="hn-side-text">Clientes</span>
-                        </a>
-                    }
-                    @if (Has(HNControl.Web.Models.AppModules.Sales) && hasEmployeeSalesLinks)
-                    {
-                        <details class="hn-side-group" @(isSalesPath ? "open" : "")>
-                            <summary class="hn-side-link @Active("/Ventas")">
-                                <span class="hn-side-icon"><i class="bi bi-funnel"></i></span>
-                                <span class="hn-side-text">Ventas</span>
-                            </summary>
-                            <div class="hn-side-sub">
-                                @if (canSalesDashboard)
-                                {
-                                    <a class="hn-side-sublink @ActiveExact("/Ventas")" href="/Ventas">Dashboard</a>
-                                }
-                                @if (canSalesProspects)
-                                {
-                                    <a class="hn-side-sublink @((path.StartsWith("/Ventas/Prospectos", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/Sales/Prospects", StringComparison.OrdinalIgnoreCase) || isProspectsBridge) ? "active" : "")" href="/Ventas/Prospectos">Prospecto</a>
-                                }
-                                @if (canMyQuotes)
-                                {
-                                    <a class="hn-side-sublink @((path.StartsWith("/Ventas/MisCotizaciones", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/Sales/My", StringComparison.OrdinalIgnoreCase)) ? "active" : "")" href="/Ventas/MisCotizaciones">Mis cotizaciones</a>
-                                }
-                                @if (canSalesWorkflow)
-                                {
-                                    <a class="hn-side-sublink @Active("/Ventas/Workflow")" href="/Ventas/Workflow">Workflow</a>
-                                }
-                                @if (canSalesGestion)
-                                {
-                                    <a class="hn-side-sublink @Active("/Ventas/Gestion")" href="/Ventas/Gestion">Gesti&oacute;n</a>
-                                }
-                                @if (canSalesCalls)
-                                {
-                                    <a class="hn-side-sublink @Active("/Ventas/Llamadas")" href="/Ventas/Llamadas">Llamadas</a>
-                                }
-@if (canSalesTemplates)
-                                {
-                                    <a class="hn-side-sublink @Active("/Ventas/Plantillas")" href="/Ventas/Plantillas">Plantillas</a>
-                                }
-                                @if (canSalesCatalog)
-                                {
-                                    <a class="hn-side-sublink @Active("/Admin/Quotes/Catalog")" asp-page="/Admin/Quotes/Catalog">Cat&aacute;logo</a>
-                                }
-                            </div>
-                        </details>
-                    }
-
-                    @if (canSalesFeasibility)
-                    {
-                        <a class="hn-side-link @Active("/Ventas/Factibilidad")" href="/Ventas/Factibilidad">
-                            <span class="hn-side-icon"><i class="bi bi-pin-map"></i></span>
-                            <span class="hn-side-text">Factibilidad</span>
-                            @if (feasibilityBadgeCount > 0)
-                            {
-                                <span class="badge rounded-pill bg-danger ms-auto" title="Levantamientos nuevos">@feasibilityBadgeCount</span>
-                            }
-                        </a>
-                    }
-                    @if (canSolutionProposals)
-                    {
-                        <a class="hn-side-link @Active("/Ventas/Propuesta")" asp-page="/Sales/Proposals"><span class="hn-side-icon"><i class="bi bi-file-earmark-check"></i></span><span class="hn-side-text">Propuestas</span></a>
-                    }
-                    @if (Has(AppModules.ServiceOrders))
-                    {
-                        <a class="hn-side-link @Active("/ServiceOrders")" asp-page="/ServiceOrders/Index">
-                            <span class="hn-side-icon"><i class="bi bi-clipboard-check"></i></span>
-                            <span class="hn-side-text">Mis &oacute;rdenes</span>
-                            @if (newServiceOrdersCount > 0)
-                            {
-                                <span class="badge rounded-pill bg-danger ms-auto">@newServiceOrdersCount</span>
-                            }
-                        </a>
-                    }
+                    <partial name="_ClientOnboardingNavigation" model="@onboardingNav" />
                     @if (Has(AppModules.Viaticos))
                     {
                         <a class="hn-side-link @Active("/Viaticos")" asp-page="/Viaticos/Index">
@@ -457,29 +302,6 @@
                             <span class="hn-side-icon"><i class="bi bi-diagram-3"></i></span>
                             <span class="hn-side-text">Evaluaci&oacute;n 360</span>
                         </a>
-                    }
-                    @if (Has(AppModules.Projects))
-                    {
-                        <details class="hn-side-group" @(path.StartsWith("/Projects", StringComparison.OrdinalIgnoreCase) ? "open" : "")>
-                            <summary class="hn-side-link @Active("/Projects")">
-                                <span class="hn-side-icon"><i class="bi bi-kanban"></i></span>
-                                <span class="hn-side-text">Proyectos</span>
-                            </summary>
-                            <div class="hn-side-sub">
-                                @if (CanAction(HNControl.Web.Models.AppActions.ProjectsView))
-                                {
-                                    <a class="hn-side-sublink @Active("/Projects/Index")" asp-page="/Projects/Index">Proyectos</a>
-                                }
-                                @if (CanAction(HNControl.Web.Models.AppActions.ProjectsInvestmentsView))
-                                {
-                                    <a class="hn-side-sublink @Active("/Projects/Investments")" asp-page="/Projects/Investments/Index">Inversiones</a>
-                                }
-                                @if (CanAction(HNControl.Web.Models.AppActions.ProjectsResellersView))
-                                {
-                                    <a class="hn-side-sublink @Active("/Projects/Resellers")" asp-page="/Projects/Resellers/Index">Reseller</a>
-                                }
-                            </div>
-                        </details>
                     }
                     @if (Has(AppModules.Knowledge))
                     {
@@ -586,8 +408,7 @@
 
             <main class="hn-main">
                 <div class="container-xl">
-                    @* Factibilidad (2.6.2) es un módulo aislado: sin el submenú ni las acciones de cotización de Ventas. *@
-                    @if (isSalesPath && !path.StartsWith("/Ventas/Factibilidad", StringComparison.OrdinalIgnoreCase) && !path.StartsWith("/Ventas/Propuesta", StringComparison.OrdinalIgnoreCase) && !path.StartsWith("/Sales/Proposal", StringComparison.OrdinalIgnoreCase)) { <partial name="~/Pages/Sales/_SalesSubmenu.cshtml" /> }
+
                     @RenderBody()
                     <script>
                         // Encabezado de cada módulo como card azul (2.6.2): el primer h1 de la página y sus botones.
@@ -654,24 +475,7 @@
                     <a class="hn-side-link @Active("/Admin/Dashboard")" asp-page="/Admin/Dashboard"><span class="hn-side-icon"><i class="bi bi-speedometer2"></i></span><span class="hn-side-text">Panel</span></a>
                     <a class="hn-side-link @(isAdminEmployeesPath ? "active" : "")" asp-page="/Admin/Employees/Index"><span class="hn-side-icon"><i class="bi bi-people"></i></span><span class="hn-side-text">Empleados</span></a>
                     <a class="hn-side-link @(isAdminOrgChartPath ? "active" : "")" asp-page="/Admin/Employees/OrgChart"><span class="hn-side-icon"><i class="bi bi-diagram-2"></i></span><span class="hn-side-text">Organigrama</span></a>
-                    <a class="hn-side-link @Active("/Clients")" asp-page="/Clients/Index"><span class="hn-side-icon"><i class="bi bi-person-badge"></i></span><span class="hn-side-text">Clientes</span></a>
-                    <details class="hn-side-group" @(path.StartsWith("/Projects", StringComparison.OrdinalIgnoreCase) ? "open" : "")>
-                        <summary class="hn-side-link @Active("/Projects")"><span class="hn-side-icon"><i class="bi bi-kanban"></i></span><span class="hn-side-text">Proyectos</span></summary>
-                        <div class="hn-side-sub">
-                            <a class="hn-side-sublink @Active("/Projects/Index")" asp-page="/Projects/Index">Proyectos</a>
-                            <a class="hn-side-sublink @Active("/Projects/Investments")" asp-page="/Projects/Investments/Index">Inversiones</a>
-                            <a class="hn-side-sublink @Active("/Projects/Resellers")" asp-page="/Projects/Resellers/Index">Reseller</a>
-                        </div>
-                    </details>
-                    @if (canSalesFeasibility)
-                    {
-                        <a class="hn-side-link @Active("/Ventas/Factibilidad")" href="/Ventas/Factibilidad"><span class="hn-side-icon"><i class="bi bi-pin-map"></i></span><span class="hn-side-text">Factibilidad</span>@if (feasibilityBadgeCount > 0){<span class="badge rounded-pill bg-danger ms-auto" title="Levantamientos nuevos">@feasibilityBadgeCount</span>}</a>
-                    }
-                    @if (canSolutionProposals)
-                    {
-                        <a class="hn-side-link @Active("/Ventas/Propuesta")" asp-page="/Sales/Proposals"><span class="hn-side-icon"><i class="bi bi-file-earmark-check"></i></span><span class="hn-side-text">Propuestas</span></a>
-                    }
-                    <a class="hn-side-link @Active("/Admin/ServiceOrders")" asp-page="/Admin/ServiceOrders/Index"><span class="hn-side-icon"><i class="bi bi-clipboard-check"></i></span><span class="hn-side-text">&Oacute;rdenes</span>@if (newServiceOrdersCount > 0){<span class="badge rounded-pill bg-danger ms-auto">@newServiceOrdersCount</span>}</a>
+                    <partial name="_ClientOnboardingNavigation" model="@onboardingNav" />
                     <a class="hn-side-link @Active("/Admin/Viaticos")" asp-page="/Admin/Viaticos/Index"><span class="hn-side-icon"><i class="bi bi-cash-stack"></i></span><span class="hn-side-text">Vi&aacute;ticos</span>@if (viaticosBadgeCount > 0){<span class="badge rounded-pill bg-danger ms-auto">@viaticosBadgeCount</span>}</a>
                     <a class="hn-side-link @Active("/Admin/Performance")" asp-page="/Admin/Performance/Dashboard"><span class="hn-side-icon"><i class="bi bi-graph-up-arrow"></i></span><span class="hn-side-text">KPI (80/20)</span></a>
                     <a class="hn-side-link @Active("/Admin/Eval360")" asp-page="/Admin/Eval360/Campaigns/Index"><span class="hn-side-icon"><i class="bi bi-diagram-3"></i></span><span class="hn-side-text">Evaluaci&oacute;n 360</span></a>
@@ -686,27 +490,6 @@
                         </div>
                     </details>
                     <a class="hn-side-link" href="https://support.hubnet-solutions.net/" target="_blank" rel="noopener"><span class="hn-side-icon"><i class="bi bi-life-preserver"></i></span><span class="hn-side-text">Tickets</span></a>
-                    <details class="hn-side-group" @(isSalesPath ? "open" : "")>
-                        <summary class="hn-side-link @Active("/Ventas")"><span class="hn-side-icon"><i class="bi bi-graph-up-arrow"></i></span><span class="hn-side-text">Ventas</span></summary>
-                        <div class="hn-side-sub">
-                            <a class="hn-side-sublink @ActiveExact("/Ventas")" href="/Ventas">Dashboard</a>
-                            <a class="hn-side-sublink @((path.StartsWith("/Ventas/Prospectos", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/Sales/Prospects", StringComparison.OrdinalIgnoreCase) || isProspectsBridge) ? "active" : "")" href="/Ventas/Prospectos">Prospecto</a>
-                            <a class="hn-side-sublink @Active("/Admin/Quotes/Requests")" asp-page="/Admin/Quotes/Requests">Cotizaci&oacute;n</a>
-                            <a class="hn-side-sublink @Active("/Ventas/Workflow")" href="/Ventas/Workflow">Workflow</a>
-                            <a class="hn-side-sublink @Active("/Ventas/Gestion")" href="/Ventas/Gestion">Gesti&oacute;n</a>
-                            @if (CanAction(HNControl.Web.Models.AppActions.SalesCallsView))
-                            {
-                                <a class="hn-side-sublink @Active("/Ventas/Llamadas")" href="/Ventas/Llamadas">Llamadas</a>
-                            }
-<a class="hn-side-sublink @Active("/Ventas/Plantillas")" href="/Ventas/Plantillas">Plantillas</a>
-                            @if (CanAction(HNControl.Web.Models.AppActions.SalesCatalogView)
-                                || CanAction(HNControl.Web.Models.AppActions.SalesCatalogManage))
-                            {
-                                <a class="hn-side-sublink @Active("/Admin/Quotes/Catalog")" asp-page="/Admin/Quotes/Catalog">Cat&aacute;logo</a>
-                            }
-                        </div>
-                    </details>
-                    <a class="hn-side-link @Active("/Facturacion")" href="/Facturacion"><span class="hn-side-icon"><i class="bi bi-receipt-cutoff"></i></span><span class="hn-side-text">Facturaci&oacute;n</span></a>
                     <a hn-menu-relocated class="hn-side-link @Active("/Admin/Leaves")" asp-page="/Admin/Leaves/Index"><span class="hn-side-icon"><i class="bi bi-calendar2-week"></i></span><span class="hn-side-text">Vacaciones</span>@if (leavesBadgeCount > 0){<span class="badge rounded-pill bg-danger ms-auto">@leavesBadgeCount</span>}</a>
                     <a class="hn-side-link @Active("/Admin/Exams")" asp-page="/Admin/Exams/Index"><span class="hn-side-icon"><i class="bi bi-ui-checks"></i></span><span class="hn-side-text">Ex&aacute;menes</span>@if (examsBadgeCount > 0){<span class="badge rounded-pill bg-danger ms-auto">@examsBadgeCount</span>}</a>
                     <details class="hn-side-group" @(isSystemPath ? "open" : "")>
@@ -724,80 +507,11 @@
                     <a class="hn-side-link @Active("/Employees/MyProfile")" asp-page="/Employees/MyProfile"><span class="hn-side-icon"><i class="bi bi-person-lines-fill"></i></span><span class="hn-side-text">Mi ficha</span></a>
                     @if (CanAction(HNControl.Web.Models.AppActions.EmployeesOrgChartView))
                     { <a class="hn-side-link @Active("/Employees/OrgChart")" asp-page="/Employees/OrgChart"><span class="hn-side-icon"><i class="bi bi-diagram-2"></i></span><span class="hn-side-text">Organigrama</span></a> }
-                    @if (Has(AppModules.Clients) && canClientsMenu)
-                    { <a class="hn-side-link @Active("/Clients")" asp-page="/Clients/Index"><span class="hn-side-icon"><i class="bi bi-person-badge"></i></span><span class="hn-side-text">Clientes</span></a> }
-                    @if (Has(HNControl.Web.Models.AppModules.Sales) && hasEmployeeSalesLinks)
-                    {
-                        <details class="hn-side-group" @(isSalesPath ? "open" : "")>
-                            <summary class="hn-side-link @Active("/Ventas")"><span class="hn-side-icon"><i class="bi bi-funnel"></i></span><span class="hn-side-text">Ventas</span></summary>
-                            <div class="hn-side-sub">
-                                @if (canSalesDashboard)
-                                {
-                                    <a class="hn-side-sublink @ActiveExact("/Ventas")" href="/Ventas">Dashboard</a>
-                                }
-                                @if (canSalesProspects)
-                                {
-                                    <a class="hn-side-sublink @((path.StartsWith("/Ventas/Prospectos", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/Sales/Prospects", StringComparison.OrdinalIgnoreCase) || isProspectsBridge) ? "active" : "")" href="/Ventas/Prospectos">Prospecto</a>
-                                }
-                                @if (canMyQuotes)
-                                {
-                                    <a class="hn-side-sublink @((path.StartsWith("/Ventas/MisCotizaciones", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/Sales/My", StringComparison.OrdinalIgnoreCase)) ? "active" : "")" href="/Ventas/MisCotizaciones">Mis cotizaciones</a>
-                                }
-                                @if (canSalesWorkflow)
-                                {
-                                    <a class="hn-side-sublink @Active("/Ventas/Workflow")" href="/Ventas/Workflow">Workflow</a>
-                                }
-                                @if (canSalesGestion)
-                                {
-                                    <a class="hn-side-sublink @Active("/Ventas/Gestion")" href="/Ventas/Gestion">Gesti&oacute;n</a>
-                                }
-                                @if (canSalesCalls)
-                                {
-                                    <a class="hn-side-sublink @Active("/Ventas/Llamadas")" href="/Ventas/Llamadas">Llamadas</a>
-                                }
-@if (canSalesTemplates)
-                                {
-                                    <a class="hn-side-sublink @Active("/Ventas/Plantillas")" href="/Ventas/Plantillas">Plantillas</a>
-                                }
-                                @if (canSalesCatalog)
-                                {
-                                    <a class="hn-side-sublink @Active("/Admin/Quotes/Catalog")" asp-page="/Admin/Quotes/Catalog">Cat&aacute;logo</a>
-                                }
-                            </div>
-                        </details>
-                    }
-                    @if (canSalesFeasibility)
-                    { <a class="hn-side-link @Active("/Ventas/Factibilidad")" href="/Ventas/Factibilidad"><span class="hn-side-icon"><i class="bi bi-pin-map"></i></span><span class="hn-side-text">Factibilidad</span>@if (feasibilityBadgeCount > 0){<span class="badge rounded-pill bg-danger ms-auto" title="Levantamientos nuevos">@feasibilityBadgeCount</span>}</a> }
-                    @if (Has(AppModules.ServiceOrders))
-                    { <a class="hn-side-link @Active("/ServiceOrders")" asp-page="/ServiceOrders/Index"><span class="hn-side-icon"><i class="bi bi-clipboard-check"></i></span><span class="hn-side-text">Mis &oacute;rdenes</span>@if (newServiceOrdersCount > 0){<span class="badge rounded-pill bg-danger ms-auto">@newServiceOrdersCount</span>}</a> }
+                    <partial name="_ClientOnboardingNavigation" model="@onboardingNav" />
                     @if (Has(AppModules.Viaticos))
                     { <a class="hn-side-link @Active("/Viaticos")" asp-page="/Viaticos/Index"><span class="hn-side-icon"><i class="bi bi-cash-stack"></i></span><span class="hn-side-text">Mis vi&aacute;ticos</span>@if (viaticosBadgeCount > 0){<span class="badge rounded-pill bg-danger ms-auto">@viaticosBadgeCount</span>}</a> }
                     @if (Has(AppModules.Eval360))
                     { <a class="hn-side-link @Active("/Eval360")" asp-page="/Eval360/Index"><span class="hn-side-icon"><i class="bi bi-diagram-3"></i></span><span class="hn-side-text">Evaluaci&oacute;n 360</span></a> }
-                    @if (Has(AppModules.Projects))
-                    {
-                        <details class="hn-side-group" @(path.StartsWith("/Projects", StringComparison.OrdinalIgnoreCase) ? "open" : "")>
-                            <summary class="hn-side-link @Active("/Projects")"><span class="hn-side-icon"><i class="bi bi-kanban"></i></span><span class="hn-side-text">Proyectos</span></summary>
-                            <div class="hn-side-sub">
-                                @if (CanAction(HNControl.Web.Models.AppActions.ProjectsView))
-                                {
-                                    <a class="hn-side-sublink @Active("/Projects/Index")" asp-page="/Projects/Index">Proyectos</a>
-                                }
-                                @if (CanAction(HNControl.Web.Models.AppActions.ProjectsInvestmentsView))
-                                {
-                                    <a class="hn-side-sublink @Active("/Projects/Investments")" asp-page="/Projects/Investments/Index">Inversiones</a>
-                                }
-                                @if (CanAction(HNControl.Web.Models.AppActions.ProjectsResellersView))
-                                {
-                                    <a class="hn-side-sublink @Active("/Projects/Resellers")" asp-page="/Projects/Resellers/Index">Reseller</a>
-                                }
-                            </div>
-                        </details>
-                    }
-                    @if (canSolutionProposals)
-                    {
-                        <a class="hn-side-link @Active("/Ventas/Propuesta")" asp-page="/Sales/Proposals"><span class="hn-side-icon"><i class="bi bi-file-earmark-check"></i></span><span class="hn-side-text">Propuestas</span></a>
-                    }
                     @if (Has(AppModules.Knowledge))
                     { <a class="hn-side-link @Active("/Knowledge")" asp-page="/Knowledge/Index"><span class="hn-side-icon"><i class="bi bi-journal-text"></i></span><span class="hn-side-text">Documentos</span></a> }
                     @if (Has(AppModules.Inventory))
@@ -839,47 +553,10 @@ else
     </main>
 }
 
-<div class="modal fade" id="quoteModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-xl" style="max-width: 94vw;">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Nueva cotizaci&oacute;n</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-            </div>
-            <div class="modal-body p-0" style="height: 84vh;">
-                <iframe id="quoteModalFrame" src="about:blank" style="width:100%;height:100%;border:0;" loading="lazy"></iframe>
-            </div>
-        </div>
-    </div>
-</div>
-
     <partial name="_ModulePanel" />
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/hn-module-panels.js" asp-append-version="true"></script>
     <script src="~/js/hn-ui.js" asp-append-version="true"></script>
-    <script>
-        (() => {
-            const modalEl = document.getElementById('quoteModal');
-            const frame = document.getElementById('quoteModalFrame');
-            if (!modalEl || !frame || typeof bootstrap === 'undefined') return;
-
-            const modal = new bootstrap.Modal(modalEl);
-
-            document.addEventListener('click', (ev) => {
-                const trigger = ev.target instanceof Element ? ev.target.closest('[data-quote-modal-open="true"]') : null;
-                if (!trigger) return;
-                ev.preventDefault();
-                const href = trigger.getAttribute('href') || '/cotizar';
-                frame.setAttribute('src', href);
-                modal.show();
-            });
-
-            modalEl.addEventListener('hidden.bs.modal', () => {
-                frame.setAttribute('src', 'about:blank');
-            });
-        })();
-    </script>
-
     @RenderSection("Scripts", required: false)
     <script src="~/js/hn-forms.js" asp-append-version="true"></script>
 </body>

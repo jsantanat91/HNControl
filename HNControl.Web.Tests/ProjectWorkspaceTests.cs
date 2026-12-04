@@ -60,13 +60,13 @@ internal static class ProjectWorkspaceTests
         db.Projects.Add(project);
         await db.SaveChangesAsync();
 
-        WorkspaceModel NewPage(string role, string user = "manager")
+        WorkspaceModel NewPage(string role, string user = "manager", IHttpClientFactory? docsFactory = null)
         {
             var identity = new ClaimsIdentity(
                 [new Claim(ClaimTypes.Role, role), new Claim(ClaimTypes.NameIdentifier, user), new Claim(ClaimTypes.Name, user)],
                 "test");
             var http = new DefaultHttpContext { User = new ClaimsPrincipal(identity) };
-            return new WorkspaceModel(db, new Actions(), connections)
+            return new WorkspaceModel(db, new Actions(), connections, new NextcloudProjectDocuments(docsFactory ?? new ScheduleFactory(handler), fixtures))
             {
                 PageContext = new PageContext { HttpContext = http },
                 TempData = new TempDataDictionary(http, new ClientCommunicationTests.MemoryTempData())
@@ -141,6 +141,37 @@ internal static class ProjectWorkspaceTests
         var outsiderPlan = new PlanModel(db, new Actions(), connections) { PageContext = outsider.PageContext };
         check(await outsiderPlan.OnGetAsync(project.Id, null, null, null, false, null, CancellationToken.None) is ForbidResult,
             "Project Plan does not expose linked OpenProject data to an unrelated user");
+
+        var archive = new Project
+        {
+            Client = customer, AssignedUserId = project.AssignedUserId, Title = "Entrega anterior",
+            Status = ProjectStatus.Closed, StartDate = project.StartDate
+        };
+        db.Projects.Add(archive);
+        workspace.OpenProjectId = 42;
+        await db.SaveChangesAsync();
+        var hub = new IndexModel(db, new Actions()) { PageContext = admin.PageContext, PageNumber = int.MaxValue, Search = "acceso", ClientId = customer.Id };
+        await hub.OnGetAsync(CancellationToken.None);
+        check(hub.Rows.Single().Id == project.Id && hub.Rows.Single().HasPlan && hub.Totals.Linked == 1
+            && hub.PageNumber == 1, "Project hub opens integrated projects and applies client, search and paging filters");
+        var history = new IndexModel(db, new Actions()) { PageContext = admin.PageContext, Scope = "historial" };
+        await history.OnGetAsync(CancellationToken.None);
+        check(history.Rows.Single().Id == archive.Id, "Project hub separates history without removing the legacy project");
+        var isolated = new IndexModel(db, new Actions()) { PageContext = outsider.PageContext, Scope = "historial" };
+        await isolated.OnGetAsync(CancellationToken.None);
+        check(isolated.Rows.Count == 0 && isolated.Clients.Count == 0, "Project hub does not show history or client names to unrelated users");
+
+        fixtures["Projects:Nextcloud:BaseUrl"] = "https://files.example.test";
+        fixtures["Projects:Nextcloud:UserName"] = "integration";
+        fixtures["Projects:Nextcloud:AppPassword"] = "fixture-password";
+        var files = new PreviewFilesFixture();
+        var preview = NewPage(AppRoles.Employee, "owner", new ScheduleFactory(files));
+        check(await preview.OnGetAsync(project.Id, CancellationToken.None) is PageResult
+            && preview.PlanPreview?.Items.Single().Subject == "Integrar enlace"
+            && preview.DocumentPreview?.Entries.Single().Name == "Entrega.pdf",
+            "Project workspace reads the real plan and its private document list into the overview");
+        check(await NewPage(AppRoles.Employee, docsFactory: new ScheduleFactory(files)).OnGetAsync(project.Id, CancellationToken.None) is ForbidResult
+            && files.Reads == 1, "Project workspace checks access before reading the remote plan or document list");
     }
 
     private static async Task RunPlanAsync(IConfiguration configuration, Action<bool, string> check)
@@ -300,6 +331,32 @@ internal static class ProjectWorkspaceTests
                         { "subject": "Integrar enlace", "startDate": "2026-12-04", "dueDate": "2026-12-05",
                           "_links": { "status": { "title": "New" }, "assignee": { "title": "Técnico" } } }
                     ] } }
+                    """)
+            });
+        }
+    }
+
+    private sealed class PreviewFilesFixture : HttpMessageHandler
+    {
+        public int Reads { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Reads++;
+            var path = request.RequestUri!.AbsolutePath;
+            if (request.Method.Method != "PROPFIND" || !path.StartsWith("/remote.php/dav/files/integration/HNControl/Projects/"))
+                throw new InvalidOperationException("Expected a read from the project folder.");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.MultiStatus)
+            {
+                Content = new StringContent($$"""
+                    <d:multistatus xmlns:d="DAV:">
+                     <d:response><d:href>{{path}}</d:href>
+                      <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+                     </d:response>
+                     <d:response><d:href>{{path}}Entrega.pdf</d:href>
+                      <d:propstat><d:prop><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+                     </d:response>
+                    </d:multistatus>
                     """)
             });
         }

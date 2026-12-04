@@ -44,8 +44,8 @@ public class DashboardModel : PageModel
         int ExamsToGrade,
         int PendingInventoryOrders,
         int LowStockItems,
-        int QuotesAcceptedMonth,
-        decimal QuotesRevenueMonth
+        int NewFeasibilities,
+        int ProposalsToSend
     );
 
     public record TopVm(string UserId, string Name, decimal Variable);
@@ -61,7 +61,7 @@ public class DashboardModel : PageModel
         bool IsPaid,
         DateTime? PaidAt);
 
-    public KpiVm Kpi { get; set; } = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0m);
+    public KpiVm Kpi { get; set; } = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     public List<TopVm> Top { get; set; } = new();
     public List<PayrollSummaryVm> PayrollRows { get; set; } = new();
 
@@ -72,8 +72,6 @@ public class DashboardModel : PageModel
     public string InvLabelsJson { get; set; } = "[]";
     public string InvInValuesJson { get; set; } = "[]";
     public string InvOutValuesJson { get; set; } = "[]";
-    public string QuoteSalesLabelsJson { get; set; } = "[]";
-    public string QuoteSalesValuesJson { get; set; } = "[]";
     public string TopVarLabelsJson { get; set; } = "[]";
     public string TopVarValuesJson { get; set; } = "[]";
 
@@ -137,23 +135,10 @@ public class DashboardModel : PageModel
             .Where(i => i.IsActive && i.ReorderLevel > 0 && i.QuantityOnHand <= i.ReorderLevel)
             .CountAsync();
 
-        var now = DateTime.UtcNow;
-        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var monthEnd = monthStart.AddMonths(1);
-
-        var quotesAcceptedMonth = await _db.QuoteRequests
-            .Where(q => q.Status == QuoteRequestStatus.Accepted
-                        && q.AcceptedAt.HasValue
-                        && q.AcceptedAt.Value >= monthStart
-                        && q.AcceptedAt.Value < monthEnd)
-            .CountAsync();
-
-        var quotesRevenueMonth = await _db.QuoteRequests
-            .Where(q => q.Status == QuoteRequestStatus.Accepted
-                        && q.AcceptedAt.HasValue
-                        && q.AcceptedAt.Value >= monthStart
-                        && q.AcceptedAt.Value < monthEnd)
-            .SumAsync(q => q.EstimatedTotal ?? 0m);
+        var newFeasibilities = await _db.LevantamientoSurveys.AsNoTracking()
+            .CountAsync(x => x.Status == LevantamientoSurveyStatus.New);
+        var proposalsToSend = await _db.SolutionProposals.AsNoTracking()
+            .CountAsync(x => x.VoidedAt == null && x.ZohoStatus == "draft" && x.ZohoEmailAttemptedAt == null);
 
         Kpi = new KpiVm(
             employees,
@@ -164,8 +149,8 @@ public class DashboardModel : PageModel
             examsToGrade,
             pendingInvOrders,
             lowStockItems,
-            quotesAcceptedMonth,
-            quotesRevenueMonth);
+            newFeasibilities,
+            proposalsToSend);
 
         await LoadPayrollSummaryAsync(selectedStart, selectedEnd);
 
@@ -227,25 +212,6 @@ public class DashboardModel : PageModel
         InvLabelsJson = JsonSerializer.Serialize(labels);
         InvInValuesJson = JsonSerializer.Serialize(invIn);
         InvOutValuesJson = JsonSerializer.Serialize(invOut);
-
-        var salesLabels = new List<string>();
-        var salesValues = new List<decimal>();
-        for (var i = 5; i >= 0; i--)
-        {
-            var mStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(-i);
-            var mEnd = mStart.AddMonths(1);
-            var sum = await _db.QuoteRequests
-                .Where(q => q.Status == QuoteRequestStatus.Accepted
-                            && q.AcceptedAt.HasValue
-                            && q.AcceptedAt.Value >= mStart
-                            && q.AcceptedAt.Value < mEnd)
-                .SumAsync(q => q.EstimatedTotal ?? 0m);
-            salesLabels.Add(mStart.ToLocalTime().ToString("MMM yy"));
-            salesValues.Add(sum);
-        }
-
-        QuoteSalesLabelsJson = JsonSerializer.Serialize(salesLabels);
-        QuoteSalesValuesJson = JsonSerializer.Serialize(salesValues);
 
     }
 

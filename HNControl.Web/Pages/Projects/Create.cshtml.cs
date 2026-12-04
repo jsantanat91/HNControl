@@ -1,237 +1,236 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using System.Security.Cryptography;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using System.Data.Common;
 
 namespace HNControl.Web.Pages.Projects;
 
 [Authorize(Roles = AppRoles.Admin + "," + AppRoles.SuperAdmin)]
-public class CreateModel : PageModel
+public class CreateModel(ApplicationDbContext db, ProjectWorkspaceProvisioner provisioner,
+    IDataProtectionProvider protection, ILogger<CreateModel> logger) : PageModel
 {
-    private readonly ApplicationDbContext _db;
+    private readonly IDataProtector _draftProtector = protection.CreateProtector("HNControl.Projects.Create.v1");
 
-    public CreateModel(ApplicationDbContext db) => _db = db;
-
-    public SelectList ClientItems { get; set; } = default!;
-    public SelectList EmployeeItems { get; set; } = default!;
-    public MultiSelectList ContractItems { get; set; } = default!;
+    public SelectList ClientItems { get; private set; } = default!;
+    public SelectList EmployeeItems { get; private set; } = default!;
+    public MultiSelectList ContractItems { get; private set; } = default!;
 
     [BindProperty] public InputModel Input { get; set; } = new();
+    [BindProperty] public string? DraftToken { get; set; }
     [BindProperty(SupportsGet = true)] public Guid? ProposalId { get; set; }
     public string? ProposalNumber { get; private set; }
-
-    public string? Info { get; set; }
-    public string? Error { get; set; }
+    public string? Error { get; private set; }
 
     public class InputModel
     {
-        [Required(ErrorMessage = "Cliente es requerido.")]
-        public Guid ClientId { get; set; }
-
-        [Required(ErrorMessage = "Responsable es requerido.")]
-        public string ResponsibleUserId { get; set; } = "";
-
+        [Required(ErrorMessage = "Cliente es requerido.")] public Guid ClientId { get; set; }
+        [Required(ErrorMessage = "Responsable es requerido.")] public string ResponsibleUserId { get; set; } = "";
         [Required(ErrorMessage = "El nombre del proyecto es requerido.")]
-        [MaxLength(200)]
-        public string Title { get; set; } = "";
+        [MaxLength(200)] public string Title { get; set; } = "";
 
-        [DataType(DataType.DateTime)]
-        public DateTime StartDate { get; set; } = DateTime.UtcNow;
-
-        [DataType(DataType.DateTime)]
-        public DateTime? EstimatedEndDate { get; set; } = DateTime.UtcNow.AddDays(7);
-
-        [MaxLength(400)]
-        public string Objective { get; set; } = "";
-
-        [MaxLength(1200)]
-        public string Scope { get; set; } = "";
-
-        public string Description { get; set; } = "";
-        public string AccessNotes { get; set; } = "";
-        public string Comments { get; set; } = "";
+        [DataType(DataType.DateTime)] public DateTime StartDate { get; set; } = DateTime.UtcNow;
+        [DataType(DataType.DateTime)] public DateTime? EstimatedEndDate { get; set; } = DateTime.UtcNow.AddDays(7);
+        [MaxLength(400)] public string Objective { get; set; } = "";
+        [MaxLength(1200)] public string Scope { get; set; } = "";
+        [MaxLength(4000)] public string Description { get; set; } = "";
+        [MaxLength(8000)] public string AccessNotes { get; set; } = "";
+        [MaxLength(2000)] public string Comments { get; set; } = "";
         public List<Guid> ContractIds { get; set; } = new();
-
-        [MaxLength(200)]
-        public string InitialActivityAssignedTo { get; set; } = "";
-        [MaxLength(1000)]
-        public string InitialActivityDescription { get; set; } = "";
-        [Range(1, 365)]
-        public int? InitialActivityDays { get; set; }
     }
 
-    public async Task<IActionResult> OnGetAsync(Guid? clientId = null)
+    public async Task<IActionResult> OnGetAsync(Guid? clientId = null, CancellationToken ct = default)
     {
-        if (clientId.HasValue)
-            Input.ClientId = clientId.Value;
+        if (clientId.HasValue) Input.ClientId = clientId.Value;
         if (ProposalId.HasValue)
         {
-            var (source, response) = await ResolveProposalAsync();
+            var (proposal, response) = await ResolveProposalAsync(ct);
             if (response != null) return response;
-            ProposalNumber = source!.EstimateNumber;
-            Input.ClientId = source.ClientId;
-            Input.ContractIds = [source.ClientServiceContractId!.Value];
-            Input.Title = source.ClientServiceContract!.Label;
+            ApplyProposal(proposal!);
+            Input.Title = proposal!.ClientServiceContract!.Label;
         }
-        await LoadListsAsync();
-        await LoadContractItemsAsync(Input.ClientId, Input.ContractIds);
+
+        DraftToken = _draftProtector.Protect(Guid.NewGuid().ToString("N"));
+        await LoadListsAsync(ct);
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
+        var projectId = ReadDraftId();
         SolutionProposal? sourceProposal = null;
         if (ProposalId.HasValue)
         {
-            var (source, response) = await ResolveProposalAsync();
+            var (proposal, response) = await ResolveProposalAsync(ct);
             if (response != null) return response;
-            sourceProposal = source!;
-            ProposalNumber = sourceProposal.EstimateNumber;
-            // El expediente de origen fija tanto el cliente como el único contrato del alta.
-            Input.ClientId = sourceProposal.ClientId;
-            Input.ContractIds = [sourceProposal.ClientServiceContractId!.Value];
-            ModelState.Remove("Input.ClientId");
-            ModelState.Remove("Input.ContractIds");
+            sourceProposal = proposal!;
+            ApplyProposal(sourceProposal);
         }
-        await LoadListsAsync();
-        await LoadContractItemsAsync(Input.ClientId, Input.ContractIds);
-        if (!await _db.Clients.AnyAsync(c => c.Id == Input.ClientId && !c.IsTemporaryLead))
-            ModelState.AddModelError("Input.ClientId", "Selecciona un cliente registrado.");
-        var selectedContracts = Input.ContractIds.Distinct().ToList();
-        if (await _db.ClientServiceContracts.CountAsync(c => c.ClientId == Input.ClientId && selectedContracts.Contains(c.Id)) != selectedContracts.Count)
-            ModelState.AddModelError("Input.ContractIds", "Selecciona únicamente contratos del cliente indicado.");
-        if (sourceProposal == null && selectedContracts.Count > 0 && await _db.SolutionProposals.AnyAsync(x =>
-            x.ClientServiceContractId != null && selectedContracts.Contains(x.ClientServiceContractId.Value)))
-            ModelState.AddModelError("Input.ContractIds", "Los contratos que vienen de una propuesta deben iniciar su proyecto desde el expediente de la propuesta.");
 
+        if (await db.Projects.AnyAsync(p => p.Id == projectId, ct))
+            return await OpenPreparedWorkspaceAsync(projectId, ct);
+
+        await LoadListsAsync(ct);
+        if (!await db.Clients.AnyAsync(c => c.Id == Input.ClientId && c.IsActive && !c.IsTemporaryLead, ct))
+            ModelState.AddModelError("Input.ClientId", "Selecciona un cliente activo.");
+        if (!await db.EmployeeProfiles.AnyAsync(e => e.UserId == Input.ResponsibleUserId, ct))
+            ModelState.AddModelError("Input.ResponsibleUserId", "Selecciona el responsable del proyecto.");
+
+        var selected = Input.ContractIds.Distinct().ToList();
+        var available = db.ClientServiceContracts.Where(c => c.ClientId == Input.ClientId
+            && c.ProjectId == null && selected.Contains(c.Id));
+        if (selected.Count > 0 && await available.CountAsync(ct) != selected.Count)
+            ModelState.AddModelError("Input.ContractIds", "Selecciona contratos disponibles del cliente.");
+        if (sourceProposal == null && selected.Count > 0 && await db.SolutionProposals.AnyAsync(x =>
+            x.ClientServiceContractId != null && selected.Contains(x.ClientServiceContractId.Value), ct))
+            ModelState.AddModelError("Input.ContractIds", "Los contratos que vienen de una propuesta deben iniciar su proyecto desde la propuesta.");
 
         if (string.IsNullOrWhiteSpace(Input.Title))
             ModelState.AddModelError("Input.Title", "El nombre del proyecto es requerido.");
-
         if (!ModelState.IsValid)
         {
-            Error = "No se pudo guardar. Revisa los campos señalados.";
+            Error = "Revisa los campos señalados.";
             return Page();
         }
 
-        var end = Input.EstimatedEndDate ?? Input.StartDate.AddDays(7);
-
-        var startUtc = TimeUtil.UtcDateTime(Input.StartDate);
-        var endUtc = TimeUtil.UtcDateTime(end);
-
-        if (endUtc < startUtc)
+        var start = TimeUtil.UtcDateTime(Input.StartDate);
+        var end = TimeUtil.UtcDateTime(Input.EstimatedEndDate ?? start.AddDays(7));
+        if (end < start)
         {
-            Error = "La fecha estimada no puede ser menor al inicio.";
+            Error = "La fecha estimada debe ser posterior o igual al inicio.";
             return Page();
         }
 
-        var p = new Project
+        var now = DateTime.UtcNow;
+        var project = new Project
         {
+            Id = projectId,
             ClientId = Input.ClientId,
             AssignedUserId = Input.ResponsibleUserId,
-            Title = (Input.Title ?? "").Trim(),
-
-            StartDate = startUtc,
-            EstimatedEndDate = endUtc,
-
-            Objective = (Input.Objective ?? "").Trim(),
-            Scope = (Input.Scope ?? "").Trim(),
-
-            ActivityDescription = (Input.Description ?? "").Trim(),
-            AdditionalComments = (Input.Comments ?? "").Trim(),
-            AccessNotes = (Input.AccessNotes ?? "").Trim(),
-
+            Title = Input.Title.Trim(),
+            StartDate = start,
+            EstimatedEndDate = end,
+            Objective = Input.Objective?.Trim() ?? "",
+            Scope = Input.Scope?.Trim() ?? "",
+            ActivityDescription = Input.Description?.Trim() ?? "",
+            AdditionalComments = Input.Comments?.Trim() ?? "",
+            AccessNotes = Input.AccessNotes?.Trim() ?? "",
             Status = ProjectStatus.Open,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            CreatedAt = now,
+            UpdatedAt = now
         };
 
         try
         {
-            _db.Projects.Add(p);
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            db.Projects.Add(project);
+            db.Add(new ProjectWorkspace { Project = project, ProjectId = projectId, UpdatedAt = now });
             if (sourceProposal != null)
             {
-                sourceProposal.Project = p;
-                sourceProposal.ClientServiceContract!.Project = p;
-                sourceProposal.ClientServiceContract.UpdatedAt = DateTime.UtcNow;
-                sourceProposal.UpdatedAt = DateTime.UtcNow;
+                sourceProposal.Project = project;
+                sourceProposal.UpdatedAt = now;
             }
-            await _db.SaveChangesAsync();
+            await db.SaveChangesAsync(ct);
+            if (selected.Count > 0)
+            {
+                var linked = await available.ExecuteUpdateAsync(update => update
+                    .SetProperty(c => c.ProjectId, (Guid?)projectId)
+                    .SetProperty(c => c.UpdatedAt, now), ct);
+                if (linked != selected.Count)
+                {
+                    Error = "Un contrato cambió mientras guardabas. Actualiza la selección y vuelve a intentar.";
+                    return Page();
+                }
+            }
+            await transaction.CommitAsync(ct);
         }
         catch (DbUpdateConcurrencyException) when (sourceProposal != null)
         {
-            TempData["Error"] = "La propuesta cambió mientras preparabas el proyecto. Consulta su estado antes de reintentar.";
+            TempData["Error"] = "La propuesta cambió mientras preparabas el proyecto. Consulta su estado.";
             return RedirectToPage("/Sales/ProposalSigning", new { id = sourceProposal.Id });
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
+        catch (DbUpdateException ex)
         {
-            Error = $"No se pudo crear el proyecto por esquema de base de datos ({pg.SqlState}): {pg.MessageText}";
+            db.ChangeTracker.Clear();
+            if (await db.Projects.AnyAsync(x => x.Id == projectId, ct))
+                return await OpenPreparedWorkspaceAsync(projectId, ct);
+            logger.LogWarning("No se pudo guardar el proyecto {ProjectId}: {ErrorType}", projectId, ex.GetType().Name);
+            Error = "No se pudo guardar el expediente. Revisa los datos y vuelve a intentar.";
             return Page();
         }
-        catch (Exception ex)
+        catch (PostgresException ex)
         {
-            Error = $"No se pudo crear el proyecto: {ex.Message}";
+            logger.LogWarning("No se pudo guardar el proyecto {ProjectId}: {SqlState}", projectId, ex.SqlState);
+            Error = "No se pudo guardar el expediente. Intenta de nuevo.";
             return Page();
         }
 
-        if (!string.IsNullOrWhiteSpace(Input.InitialActivityDescription))
-        {
-            try
-            {
-                var assignedTo = string.IsNullOrWhiteSpace(Input.InitialActivityAssignedTo)
-                    ? (await _db.EmployeeProfiles.AsNoTracking().Where(x => x.UserId == Input.ResponsibleUserId).Select(x => x.FullName).FirstOrDefaultAsync() ?? Input.ResponsibleUserId)
-                    : Input.InitialActivityAssignedTo.Trim();
+        return await OpenPreparedWorkspaceAsync(projectId, ct);
+    }
 
-                await InsertInitialActivityCompatAsync(
-                    p.Id,
-                    assignedTo,
-                    Input.ResponsibleUserId,
-                    Input.InitialActivityDescription.Trim(),
-                    Math.Max(1, Input.InitialActivityDays ?? 1));
-            }
-            catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && pg.SqlState == "42703")
-            {
-                Error = "Proyecto creado, pero la actividad inicial no se guardo por columna faltante en ProjectActivities.";
-            }
-            catch
-            {
-                Error = "Proyecto creado, pero la actividad inicial no se guardo por incompatibilidad de esquema en ProjectActivities.";
-            }
-        }
-
-        if (sourceProposal != null) return RedirectToPage("/Projects/Workspace", new { id = p.Id });
+    private Guid ReadDraftId()
+    {
+        if (string.IsNullOrEmpty(DraftToken)) return RenewDraft();
 
         try
         {
-            await AssignContractsAsync(p.Id, Input.ClientId, Input.ContractIds);
+            if (Guid.TryParseExact(_draftProtector.Unprotect(DraftToken), "N", out var id) && id != Guid.Empty)
+                return id;
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
-        {
-            TempData["ProjectWarning"] = $"Proyecto creado, pero no se pudieron ligar contratos ({pg.SqlState}): {pg.MessageText}";
-        }
-        catch (Exception ex)
-        {
-            TempData["ProjectWarning"] = $"Proyecto creado, pero no se pudieron ligar contratos: {ex.Message}";
-        }
+        catch (CryptographicException) { }
 
-        // Evita depender del nombre interno de Razor Pages; al crear, volvemos al listado público del módulo.
-        return LocalRedirect("/Projects");
+        var next = RenewDraft();
+        ModelState.Remove(nameof(DraftToken));
+        ModelState.AddModelError(string.Empty, "Se renovó el formulario. Confirma los datos y vuelve a guardar.");
+        return next;
     }
 
-    private async Task<(SolutionProposal? Proposal, IActionResult? Response)> ResolveProposalAsync()
+    private Guid RenewDraft()
+    {
+        var id = Guid.NewGuid();
+        DraftToken = _draftProtector.Protect(id.ToString("N"));
+        return id;
+    }
+
+    private async Task<IActionResult> OpenPreparedWorkspaceAsync(Guid id, CancellationToken ct)
+    {
+        if (!await db.Projects.AnyAsync(p => p.Id == id && p.Status == ProjectStatus.Open, ct))
+            return RedirectToPage("/Projects/Workspace", new { id });
+
+        var actor = User.Identity?.Name ?? User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "Usuario interno";
+        var preparation = await provisioner.PrepareAsync(id, actor, ct);
+        var pending = new List<string>();
+        if (preparation.Plan != ProjectWorkspaceProvisioner.State.Ready) pending.Add("Plan de trabajo");
+        if (preparation.Documents != ProjectWorkspaceProvisioner.State.Ready) pending.Add("Documentos");
+        if (pending.Count == 0) TempData["Notice"] = "Expediente, plan y carpeta de documentos preparados.";
+        else TempData["ProjectWarning"] = $"El expediente se guardó. Quedó pendiente preparar {string.Join(" y ", pending)}. Puedes reintentarlo en el expediente.";
+        return RedirectToPage("/Projects/Workspace", new { id });
+    }
+
+    private void ApplyProposal(SolutionProposal source)
+    {
+        ProposalNumber = source.EstimateNumber;
+        Input.ClientId = source.ClientId;
+        Input.ContractIds = [source.ClientServiceContractId!.Value];
+        ModelState.Remove("Input.ClientId");
+        ModelState.Remove("Input.ContractIds");
+    }
+
+    private async Task<(SolutionProposal? Proposal, IActionResult? Response)> ResolveProposalAsync(CancellationToken ct)
     {
         if (!AppRoles.IsGlobalAdmin(User)) return (null, Forbid());
-        var proposal = await _db.SolutionProposals.Include(x => x.ClientServiceContract)
-            .SingleOrDefaultAsync(x => x.Id == ProposalId);
+        var proposal = await db.SolutionProposals.Include(x => x.ClientServiceContract)
+            .SingleOrDefaultAsync(x => x.Id == ProposalId, ct);
         if (proposal == null) return (null, NotFound());
-        if (!ProposalSigningService.CanCreateContract(proposal) || !await ProposalSigningService.HasSignedContractAsync(_db, proposal)
+        if (!ProposalSigningService.CanCreateContract(proposal) || !await ProposalSigningService.HasSignedContractAsync(db, proposal)
             || proposal.ClientServiceContract == null || proposal.ClientServiceContract.ClientId != proposal.ClientId)
             return (null, BadRequest("Completa la firma de ambas partes en la propuesta y el contrato antes de preparar el proyecto."));
         if (proposal.ProjectId.HasValue)
@@ -242,141 +241,16 @@ public class CreateModel : PageModel
     }
 
     public async Task<IActionResult> OnGetContractsAsync(Guid clientId) =>
-        new JsonResult(await ServiceOrderFormData.ContractsAsync(_db, clientId, null));
+        new JsonResult((await ServiceOrderFormData.ContractsAsync(db, clientId, null)).Where(x => x.ProjectId == null));
 
-    private async Task LoadListsAsync(Guid? selectedClientId = null)
+    private async Task LoadListsAsync(CancellationToken ct)
     {
-        var clients = await _db.Clients
-            .AsNoTracking()
-            .Where(c => c.IsActive && !c.IsTemporaryLead)
-            .OrderBy(c => c.Name)
-            .ToListAsync();
-        ClientItems = new SelectList(
-            clients,
-            "Id",
-            "Name",
-            selectedClientId ?? (Input.ClientId == Guid.Empty ? null : Input.ClientId));
-
-        var emps = await _db.EmployeeProfiles.OrderBy(e => e.FullName).ToListAsync();
-        EmployeeItems = new SelectList(
-            emps,
-            "UserId",
-            "FullName",
-            string.IsNullOrWhiteSpace(Input.ResponsibleUserId) ? null : Input.ResponsibleUserId);
-    }
-
-    private async Task LoadContractItemsAsync(Guid clientId, List<Guid>? selectedIds = null)
-    {
-        var rows = await ServiceOrderFormData.ContractsAsync(_db, clientId, null);
-        ContractItems = new MultiSelectList(rows, "Id", "Text", selectedIds ?? new List<Guid>());
-    }
-
-    private async Task AssignContractsAsync(Guid projectId, Guid clientId, List<Guid>? selectedIds)
-    {
-        selectedIds ??= new List<Guid>();
-        var selected = selectedIds.Distinct().ToHashSet();
-
-        var clientContracts = await _db.ClientServiceContracts
-            .Where(c => c.ClientId == clientId)
-            .ToListAsync();
-
-        foreach (var c in clientContracts)
-        {
-            if (selected.Contains(c.Id))
-                c.ProjectId = projectId;
-            else if (c.ProjectId == projectId)
-                c.ProjectId = null;
-        }
-
-        await _db.SaveChangesAsync();
-    }
-
-    private async Task InsertInitialActivityCompatAsync(Guid projectId, string assignedToName, string assignedToUserId, string description, int plannedHours)
-    {
-        await using var conn = _db.Database.GetDbConnection();
-        if (conn.State != System.Data.ConnectionState.Open)
-            await conn.OpenAsync();
-
-        var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        await using (var colsCmd = conn.CreateCommand())
-        {
-            colsCmd.CommandText = """
-                SELECT column_name
-                FROM information_schema.columns
-                WHERE table_schema = 'public'
-                  AND table_name IN ('ProjectActivities','projectactivities');
-                """;
-            await using var rd = await colsCmd.ExecuteReaderAsync();
-            while (await rd.ReadAsync())
-            {
-                if (!rd.IsDBNull(0))
-                    cols.Add(rd.GetString(0));
-            }
-        }
-
-        var insertCols = new List<string> { "\"Id\"", "\"ProjectId\"", "\"AssignedToName\"", "\"Description\"", "\"PlannedDays\"", "\"SortOrder\"", "\"CreatedAt\"" };
-        var insertVals = new List<string> { "@id", "@projectId", "@assignedToName", "@description", "@plannedDays", "@sortOrder", "@createdAt" };
-
-        if (cols.Contains("AssignedToUserId")) { insertCols.Add("\"AssignedToUserId\""); insertVals.Add("@assignedToUserId"); }
-        if (cols.Contains("DurationUnit")) { insertCols.Add("\"DurationUnit\""); insertVals.Add("@durationUnit"); }
-        if (cols.Contains("DurationValue")) { insertCols.Add("\"DurationValue\""); insertVals.Add("@durationValue"); }
-        if (cols.Contains("IsCompleted")) { insertCols.Add("\"IsCompleted\""); insertVals.Add("@isCompleted"); }
-        if (cols.Contains("CompletedAtUtc")) { insertCols.Add("\"CompletedAtUtc\""); insertVals.Add("@completedAtUtc"); }
-
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"""
-            INSERT INTO public."ProjectActivities" ({string.Join(", ", insertCols)})
-            VALUES ({string.Join(", ", insertVals)});
-            """;
-
-        AddParam(cmd, "id", Guid.NewGuid());
-        AddParam(cmd, "projectId", projectId);
-        AddParam(cmd, "assignedToName", assignedToName);
-        AddParam(cmd, "description", description);
-        AddParam(cmd, "plannedDays", plannedHours);
-        AddParam(cmd, "sortOrder", 1);
-        AddParam(cmd, "createdAt", DateTime.UtcNow);
-        if (cols.Contains("AssignedToUserId")) AddParam(cmd, "assignedToUserId", assignedToUserId);
-        if (cols.Contains("DurationUnit")) AddParam(cmd, "durationUnit", "hours");
-        if (cols.Contains("DurationValue")) AddParam(cmd, "durationValue", plannedHours);
-        if (cols.Contains("IsCompleted")) AddParam(cmd, "isCompleted", false);
-        if (cols.Contains("CompletedAtUtc")) AddParam(cmd, "completedAtUtc", DBNull.Value);
-
-        await cmd.ExecuteNonQueryAsync();
-    }
-
-    private static void AddParam(DbCommand cmd, string name, object? value)
-    {
-        var p = cmd.CreateParameter();
-        p.ParameterName = name;
-        p.Value = value ?? DBNull.Value;
-        cmd.Parameters.Add(p);
-    }
-
-    private async Task<bool> HasProjectActivityColumnAsync(string column)
-    {
-        await using var conn = _db.Database.GetDbConnection();
-        if (conn.State != System.Data.ConnectionState.Open)
-            await conn.OpenAsync();
-
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT EXISTS (
-                SELECT 1
-                FROM information_schema.columns
-                WHERE table_schema = 'public'
-                  AND table_name = 'ProjectActivities'
-                  AND column_name = @column
-            );
-            """;
-        var p = cmd.CreateParameter();
-        p.ParameterName = "@column";
-        p.Value = column;
-        cmd.Parameters.Add(p);
-
-        var result = await cmd.ExecuteScalarAsync();
-        return result is bool b && b;
+        var clients = await db.Clients.AsNoTracking().Where(c => c.IsActive && !c.IsTemporaryLead)
+            .OrderBy(c => c.Name).ToListAsync(ct);
+        ClientItems = new SelectList(clients, "Id", "Name", Input.ClientId);
+        var employees = await db.EmployeeProfiles.AsNoTracking().OrderBy(e => e.FullName).ToListAsync(ct);
+        EmployeeItems = new SelectList(employees, "UserId", "FullName", Input.ResponsibleUserId);
+        var contracts = await ServiceOrderFormData.ContractsAsync(db, Input.ClientId, null);
+        ContractItems = new MultiSelectList(contracts.Where(x => x.ProjectId == null), "Id", "Text", Input.ContractIds);
     }
 }
-
-

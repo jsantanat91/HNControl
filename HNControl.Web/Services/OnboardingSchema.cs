@@ -12,7 +12,8 @@ public static class OnboardingSchema
         try
         {
             var connection = db.Database.GetDbConnection();
-            foreach (var file in new[] { "20261204_solution_proposals.sql", "20261204_solution_proposals_signing.sql", "20261204_project_workspaces.sql", "20261204_zoho_books_connections.sql" })
+            foreach (var file in new[] { "20261204_solution_proposals.sql", "20261204_solution_proposals_signing.sql",
+                "20261204_project_workspaces.sql", "20261204_zoho_books_connections.sql", "20261204_zoho_estimate_delivery.sql" })
             {
                 using var stream = typeof(OnboardingSchema).Assembly.GetManifestResourceStream($"HNControl.Web.Sql.{file}")
                     ?? throw new InvalidOperationException($"Falta el script {file} en la aplicación.");

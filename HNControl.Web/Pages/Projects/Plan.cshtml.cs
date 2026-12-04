@@ -9,7 +9,6 @@ using HNControl.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using static HNControl.Web.Services.ProjectWorkspaceConnections;
 
 namespace HNControl.Web.Pages.Projects;
@@ -60,54 +59,26 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
         return Page();
     }
 
-    public async Task<IActionResult> OnPostConnectAsync(Guid id, int revision, long? openProjectId, bool create, CancellationToken ct)
+    public async Task<IActionResult> OnPostConnectAsync(Guid id, string? returnTo,
+        [FromServices] ProjectWorkspaceProvisioner provisioner, CancellationToken ct)
     {
         if (!IsAdmin) return Forbid();
         var result = await LoadAsync(id, ct);
         if (result is not null) return result;
-        if (!CanConnect || Workspace.Revision != revision)
-            return Fail(id, "Revisa el estado y la conexión del expediente antes de vincular el plan.");
-        if (!ModelState.IsValid || !create && openProjectId is not > 0)
-            return Fail(id, "Indica un identificador numérico de OpenProject.");
+        if (!CanEdit) return Forbid();
 
-        try
-        {
-            var remote = create
-                ? await connections.CreatePlanProjectAsync(id, Project.Title, Project.Objective, ct)
-                : await connections.GetPlanProjectAsync(openProjectId!.Value, ct);
-            if (await db.Set<ProjectWorkspace>().AnyAsync(x => x.ProjectId != id && x.OpenProjectId == remote.Id, ct))
-                return Fail(id, "Ese plan ya está vinculado a otro expediente de Control.");
+        var actor = User.Identity?.Name ?? User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "Usuario interno";
+        var state = await provisioner.PreparePlanAsync(id, actor, ct);
+        if (state == ProjectWorkspaceProvisioner.State.Ready)
+            Notice = "Plan privado preparado.";
+        else if (state == ProjectWorkspaceProvisioner.State.NotConfigured)
+            Error = "La conexión del plan de trabajo está pendiente de configuración.";
+        else
+            Error = "No se pudo preparar el plan. Reintenta desde el expediente.";
 
-            var project = await db.Projects.FirstOrDefaultAsync(x => x.Id == id, ct);
-            var record = await db.Set<ProjectWorkspace>().FirstOrDefaultAsync(x => x.ProjectId == id, ct);
-            if (project is not { Status: ProjectStatus.Open } || (record?.Revision ?? 0) != revision)
-                return Fail(id, "El expediente cambió al vincular el plan. Revisa la última versión.");
-            var isNew = record is null;
-            record ??= new() { ProjectId = id };
-            record.OpenProjectId = remote.Id;
-            record.Revision++;
-            record.UpdatedAt = DateTime.UtcNow;
-            project.UpdatedAt = record.UpdatedAt;
-            if (isNew) db.Set<ProjectWorkspace>().Add(record);
-            var actor = User.Identity?.Name ?? User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "Usuario interno";
-            db.Set<ProjectWorkspaceEvent>().Add(new()
-            {
-                Id = Guid.NewGuid(), ProjectId = id, CreatedAt = record.UpdatedAt, Actor = actor[..Math.Min(actor.Length, 256)],
-                Action = $"{(create ? "Plan creado y vinculado" : "Plan vinculado")} en OpenProject (#{remote.Id})"
-            });
-            await db.SaveChangesAsync(ct);
-            Notice = "Plan vinculado al expediente.";
-            return RedirectToPage(null, new { id });
-        }
-        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException
-            || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            return Fail(id, "El expediente cambió al vincular el plan. Revisa la última versión.");
-        }
-        catch (Exception ex) when (IsConnectionError(ex, ct))
-        {
-            return Fail(id, Message(ex));
-        }
+        return returnTo == "workspace"
+            ? RedirectToPage("./Workspace", null, new { id }, "plan-resumen")
+            : RedirectToPage(null, new { id });
     }
 
     public async Task<IActionResult> OnPostActivityAsync(Guid id, int revision, long? packageId, int? lockVersion,

@@ -113,18 +113,18 @@
     <div class="col-6 col-xl-3">
         <div class="card shadow-soft hn-hover hn-kpi-card card-accent-cyan">
             <div class="card-body">
-                <div class="text-muted small"><i class="bi bi-file-earmark-check" aria-hidden="true"></i>Cotizaciones aceptadas (mes)</div>
-                <div class="fs-3 fw-bold text-success">@Model.Kpi.QuotesAcceptedMonth</div>
-                <a class="btn btn-sm btn-outline-secondary mt-2" asp-page="/Admin/Quotes/Requests" asp-route-status="Accepted">Ver</a>
+                <div class="text-muted small"><i class="bi bi-file-earmark-check" aria-hidden="true"></i>Factibilidades nuevas</div>
+                <div class="fs-3 fw-bold text-success">@Model.Kpi.NewFeasibilities</div>
+                <a class="btn btn-sm btn-outline-secondary mt-2" asp-page="/Sales/Feasibility">Ver</a>
             </div>
         </div>
     </div>
     <div class="col-6 col-xl-3">
         <div class="card shadow-soft hn-hover hn-kpi-card card-accent-purple">
             <div class="card-body">
-                <div class="text-muted small"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i>Ventas cotizadas (mes)</div>
-                <div class="fs-4 fw-bold text-success">@Model.Kpi.QuotesRevenueMonth.ToString("C0")</div>
-                <a class="btn btn-sm btn-outline-secondary mt-2" asp-page="/Admin/Quotes/Requests" asp-route-status="Accepted">Detalle</a>
+                <div class="text-muted small"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i>Propuestas por enviar</div>
+                <div class="fs-4 fw-bold text-success">@Model.Kpi.ProposalsToSend</div>
+                <a class="btn btn-sm btn-outline-secondary mt-2" asp-page="/Sales/Proposals">Ver</a>
             </div>
         </div>
     </div>
@@ -253,15 +253,7 @@
 
 
 <div class="row g-3 mt-3">
-    <div class="col-lg-6">
-        <div class="card shadow-soft hn-hover">
-            <div class="card-header fw-semibold">Ventas de cotizaciones aceptadas (6 meses)</div>
-            <div class="card-body">
-                <div class="hn-panel-chart"><canvas id="quoteSalesChart" role="img" aria-label="Ventas aceptadas por mes en pesos"></canvas></div>
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-6">
+    <div class="col-12">
         <div class="card shadow-soft hn-hover">
             <div class="card-header fw-semibold">Inventario · Movimientos aprobados</div>
             <div class="card-body">
@@ -320,7 +312,6 @@
     }
     draw('ordersChart', @Html.Raw(Model.OrdersLabelsJson), [{ label: 'Órdenes completadas', data: @Html.Raw(Model.OrdersValuesJson), borderColor: '#5489d3', backgroundColor: '#eaf2ff', borderWidth: 2, pointRadius: 2, pointHoverRadius: 5, tension: 0, fill: true }], {}, 'line');
     draw('invChart', @Html.Raw(Model.InvLabelsJson), [{ label: 'Entradas', data: @Html.Raw(Model.InvInValuesJson), backgroundColor: '#75a3e4', borderRadius: 4 }, { label: 'Salidas', data: @Html.Raw(Model.InvOutValuesJson), backgroundColor: '#60b5b1', borderRadius: 4 }]);
-    draw('quoteSalesChart', @Html.Raw(Model.QuoteSalesLabelsJson), [{ label: 'Ventas aceptadas', data: @Html.Raw(Model.QuoteSalesValuesJson), backgroundColor: '#80a8df', borderRadius: 6, maxBarThickness: 42 }], { plugins: { legend: { display: false }, tooltip: { callbacks: { label: item => money.format(item.raw) } } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { callback: value => money.format(value) }, grid: { color: '#edf2f8' } } } });
     draw('topVarChart', @Html.Raw(Model.TopVarLabelsJson), [{ label: 'Variable ganada', data: @Html.Raw(Model.TopVarValuesJson), backgroundColor: '#739fdf', borderRadius: 5, maxBarThickness: 18 }], { indexAxis: 'y', scales: { x: { beginAtZero: true, max: 100, ticks: { callback: value => value + '%' }, grid: { color: '#edf2f8' } }, y: { grid: { display: false }, ticks: { callback: function(value) { const label=this.getLabelForValue(value); return label.length>22 ? label.slice(0,20)+'…' : label; } } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: item => Number(item.raw).toFixed(1)+'% del componente variable' } } } }, 'bar', false);
     draw('examAdminChart', @Html.Raw(Model.ExamStatusLabelsJson), [{ label: 'Exámenes', data: @Html.Raw(Model.ExamStatusValuesJson), backgroundColor: '#80a8df', borderRadius: 5 }]);
 })();

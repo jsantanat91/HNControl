@@ -74,7 +74,7 @@ public static class AppModules
         Tickets => "Tickets",
         Leaves => "Vacaciones e incidencias",
         Exams => "Examenes",
-        Sales => "Ventas (vendedor)",
+        Sales => "Factibilidad y propuestas",
         Billing => "Facturacion",
         Clients => "Clientes",
         Performance => "KPI / Nomina",
@@ -105,7 +105,8 @@ public static class AppModules
         if (viewEnginePath.StartsWith("/Admin/Quotes", StringComparison.OrdinalIgnoreCase)) return Sales;
         if (viewEnginePath.StartsWith("/Projects", StringComparison.OrdinalIgnoreCase)) return Projects;
         if (viewEnginePath.StartsWith("/Sales", StringComparison.OrdinalIgnoreCase)) return Sales;
-        if (viewEnginePath.StartsWith("/Facturacion", StringComparison.OrdinalIgnoreCase)) return Billing;
+        if (viewEnginePath.StartsWith("/Facturacion", StringComparison.OrdinalIgnoreCase)
+            || viewEnginePath.StartsWith("/Billing/", StringComparison.OrdinalIgnoreCase)) return Billing;
         if (viewEnginePath.StartsWith("/Knowledge", StringComparison.OrdinalIgnoreCase)) return Knowledge;
         if (viewEnginePath.StartsWith("/Carriers", StringComparison.OrdinalIgnoreCase)) return Carriers;
         if (viewEnginePath.StartsWith("/Inventory", StringComparison.OrdinalIgnoreCase)) return Inventory;

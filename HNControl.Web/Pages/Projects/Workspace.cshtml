@@ -1,5 +1,6 @@
 @page "{id:guid?}"
 @using HNControl.Web.Models
+@using HNControl.Web.Pages.Projects
 @model HNControl.Web.Pages.Projects.WorkspaceModel
 @{
     var project = Model.Project;
@@ -56,26 +57,11 @@
 
 <link rel="stylesheet" href="~/css/project-workspace.css" asp-append-version="true" />
 <div class="project-workspace">
-    <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-        <a class="btn btn-sm btn-outline-secondary" asp-page="./Index"><i class="bi bi-arrow-left" aria-hidden="true"></i> Proyectos</a>
-        @if (Model.CanOpenLegacy) { <a class="btn btn-sm btn-outline-secondary" asp-page="./Details" asp-route-id="@project.Id">Vista anterior</a> }
-    </div>
-    <header class="pw-hero">
-        <span class="pw-status">@(work.GoLiveAt.HasValue ? "Go Live" : project.Status == ProjectStatus.Closed ? "Cerrado" : "Activo")</span>
-        <h1>@project.Title</h1>
-        <p>@project.Client?.Name · @owner</p>
-        <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-light" asp-page="./Workspace" asp-page-handler="Charter" asp-route-id="@project.Id">Acta para imprimir</a>
-            <a class="btn btn-outline-light" href="#go-live">Ver Go Live</a>
-            @if (Model.IsAdmin && Model.CanEdit)
-            {
-                <a class="btn btn-outline-light" asp-page="./Edit" asp-route-id="@project.Id">Editar datos generales</a>
-            }
-        </div>
-    </header>
+    <partial name="_ProjectHeading" model='new ProjectHeading(project, "resumen", Model.IsAdmin && Model.CanEdit, work.GoLiveAt.HasValue)' />
 
     @if (!string.IsNullOrEmpty(Model.Notice)) { <div class="alert alert-success mt-3" role="status">@Model.Notice</div> }
     @if (!string.IsNullOrEmpty(Model.Error)) { <div class="alert alert-danger mt-3" role="alert">@Model.Error</div> }
+    @if (TempData["ProjectWarning"] is string warning) { <div class="alert alert-warning mt-3" role="alert">@warning</div> }
 
     <div class="pw-summary">
         <div><span>Inicio</span><strong>@project.StartDate.ToString("dd MMM yyyy")</strong></div>
@@ -84,9 +70,11 @@
         <div><span>Órdenes vinculadas</span><strong>@Model.Orders.Count</strong></div>
     </div>
     <nav class="pw-nav" aria-label="Secciones del proyecto">
-        <a href="#acta">Acta</a><a href="#interesados">Interesados</a><a href="#cronograma">Cronograma</a>
-        <a href="#integraciones">Documentos</a><a href="#ordenes">Órdenes</a><a href="#go-live">Go Live</a><a href="#historial">Historial</a>
+        <a href="#acta">Acta</a><a href="#interesados">Interesados</a><a href="#cronograma">Hitos</a>
+        <a href="#ordenes">Órdenes</a><a href="#historial">Historial</a>
     </nav>
+
+    <partial name="_ProjectResources" model="Model" />
 
     <section class="card pw-card" id="acta" aria-labelledby="pw-acta-title">
         <div class="pw-card-head">
@@ -159,10 +147,7 @@
     <section class="card pw-card" id="cronograma" aria-labelledby="pw-cronograma-title">
         <div class="pw-card-head">
             <span class="pw-icon" aria-hidden="true"><i class="bi bi-calendar3"></i></span>
-            <div><h2 id="pw-cronograma-title">Cronograma</h2><p>Hitos de entrega y tareas del proyecto.</p></div>
-            <a class="btn btn-sm btn-outline-primary ms-auto pw-card-action" asp-page="./Plan" asp-route-id="@project.Id">
-                <i class="bi bi-list-task" aria-hidden="true"></i> Abrir plan de trabajo
-            </a>
+            <div><h2 id="pw-cronograma-title">Hitos de entrega</h2><p>Fechas y responsables de las entregas acordadas.</p></div>
         </div>
         @if (Model.Milestones.Count == 0)
         {
@@ -205,20 +190,6 @@
                 <div class="col-sm-6 col-xl"><label class="form-label" for="milestone-end">Fin</label><input class="form-control" id="milestone-end" name="input.End" type="date" required /></div>
                 <div class="col-xl-auto"><button class="btn btn-outline-primary">Agregar hito</button></div>
             </form>
-        }
-    </section>
-
-    <section class="card pw-card" id="integraciones" aria-labelledby="pw-int-title">
-        <div class="pw-card-head">
-            <span class="pw-icon" aria-hidden="true"><i class="bi bi-folder2-open"></i></span>
-            <div><h2 id="pw-int-title">Expediente documental</h2><p>Consulta, organiza y carga archivos del proyecto.</p></div>
-            <a class="btn btn-sm btn-outline-primary ms-auto pw-card-action" asp-page="./Documents" asp-route-id="@project.Id">
-                <i class="bi bi-folder" aria-hidden="true"></i> Abrir documentos
-            </a>
-        </div>
-        @if (Model.DocumentsLink is { } folder && !folder.Host.EndsWith(".test", StringComparison.OrdinalIgnoreCase))
-        {
-            <a class="small" href="@folder" target="_blank" rel="noopener noreferrer">Carpeta anterior en Nextcloud <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
         }
     </section>
 
@@ -287,7 +258,7 @@
         }
         else if (project.Status == ProjectStatus.Closed)
         {
-            <p class="alert alert-secondary">Cerrado en la vista anterior. No hay un acta de Go Live registrada.</p>
+            <p class="alert alert-secondary">Este expediente se cerró antes de registrar un acta de Go Live.</p>
         }
         else if (ready)
         {

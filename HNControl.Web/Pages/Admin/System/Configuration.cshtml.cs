@@ -27,20 +27,28 @@ public class ConfigurationModel : PageModel
     private readonly ISecretProtector _protector;
     private readonly IWhatsAppSender _whatsApp;
     private readonly Services.Clients.IMercadoPagoService _mercadoPago;
+    private readonly ZohoBooksConnectionSettings? _zohoSettings;
 
-    public ConfigurationModel(ApplicationDbContext db, IFileStorage storage, ISecretProtector protector, IWhatsAppSender whatsApp, Services.Clients.IMercadoPagoService mercadoPago)
+    public ConfigurationModel(ApplicationDbContext db, IFileStorage storage, ISecretProtector protector, IWhatsAppSender whatsApp,
+        Services.Clients.IMercadoPagoService mercadoPago, ZohoBooksConnectionSettings? zohoSettings = null)
     {
         _db = db;
         _storage = storage;
         _protector = protector;
         _whatsApp = whatsApp;
         _mercadoPago = mercadoPago;
+        _zohoSettings = zohoSettings;
     }
 
     [TempData] public string? Flash { get; set; }
     [TempData] public string? FlashType { get; set; }
     [TempData] public string? FiscalValidation { get; set; }
     [TempData] public string? FiscalValidationType { get; set; }
+    [TempData(Key = "ZohoBooksMessage")] public string? ZohoMessage { get; set; }
+    [TempData(Key = "ZohoBooksError")] public string? ZohoError { get; set; }
+
+    public ZohoBooksModel.ConnectionView? ZohoConnection { get; private set; }
+    public bool ShowZoho { get; private set; }
 
     [BindProperty] public InputModel Input { get; set; } = new();
 
@@ -118,9 +126,11 @@ public class ConfigurationModel : PageModel
         public IFormFile? CsdKeyFile { get; set; }
     }
 
-    public async Task OnGetAsync()
+    public async Task OnGetAsync(string? tab = null, CancellationToken ct = default)
     {
         await LoadAsync();
+        ShowZoho = string.Equals(tab, "zoho", StringComparison.OrdinalIgnoreCase);
+        if (_zohoSettings != null) ZohoConnection = await ZohoBooksModel.ReadViewAsync(_zohoSettings, ct);
     }
 
     public async Task<IActionResult> OnPostSaveAsync()

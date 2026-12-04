@@ -3,9 +3,16 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.10";
+    public const string Version = "2.6.11";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.11", new DateOnly(2026, 12, 4), "Estimaciones, proyectos y facturación integrada", new[]
+        {
+            new ReleaseChange("Propuestas", "Crea desde la factibilidad, revisa el PDF y envía la estimación con Zoho Books. Configuración incluye una pestaña Zoho Books."),
+            new ReleaseChange("Proyectos", "Tablero por cliente y expediente con plan de trabajo y documentos integrados. El alta prepara OpenProject y Nextcloud."),
+            new ReleaseChange("Facturación", "Consulta estados, saldos y los archivos PDF y XML disponibles en Zoho Books."),
+            new ReleaseChange("Navegación", "Menú en el orden del alta de cliente. Ventas anterior, Inversiones y Reseller desactivados. La ficha del cliente enlaza sus propuestas y proyectos.")
+        }),
         new ReleaseNote("2.6.10", new DateOnly(2026, 12, 4), "Alta de cliente y expediente de proyecto", new[]
         {
             new ReleaseChange("Factibilidad", "El dictamen viable pasa a Propuestas. El no viable se puede reabrir con motivo e historial."),

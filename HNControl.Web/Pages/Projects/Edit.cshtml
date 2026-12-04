@@ -40,7 +40,11 @@
             </div>
             <div class="col-12">
                 <label class="form-label" for="clientSelect">Cliente</label>
-                <select id="clientSelect" class="form-select" asp-for="Input.ClientId" asp-items="Model.ClientItems"></select>
+                <select id="clientSelect" class="form-select" asp-for="Input.ClientId" asp-items="Model.ClientItems" disabled="@Model.ClientLocked"></select>
+                @if (Model.ClientLocked)
+                {
+                    <div class="form-text">El expediente conserva el cliente al que están vinculados sus registros.</div>
+                }
             </div>
             <div class="col-12">
                 <label class="form-label" for="contractSelect">Contratos del cliente</label>

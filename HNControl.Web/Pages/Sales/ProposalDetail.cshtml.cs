@@ -25,6 +25,9 @@ public sealed class ProposalDetailModel(ApplicationDbContext db, IActionAccessSe
     [BindProperty, MaxLength(32)] public string EstimateId { get; set; } = "";
     [TempData] public string? Message { get; set; }
     [TempData] public string? Error { get; set; }
+    [TempData] public string? ProposalCreateMessage { get; set; }
+    [TempData] public string? ProposalCreateError { get; set; }
+    public ClientContactRoute? EstimateRecipients { get; private set; }
 
     public sealed record Revision(Guid Id, string Number, DateTime Date, string? Reason);
 
@@ -40,6 +43,8 @@ public sealed class ProposalDetailModel(ApplicationDbContext db, IActionAccessSe
             if (Proposal?.Survey == null) return NotFound();
             Survey = Proposal.Survey;
             ContractSigned = await ProposalSigningService.HasSignedContractAsync(db, Proposal);
+            if (CanManage && Proposal.VoidedAt == null)
+                EstimateRecipients = await workflow.GetZohoRecipientsAsync(Proposal.Id, ct);
         }
         else
         {
@@ -80,6 +85,14 @@ public sealed class ProposalDetailModel(ApplicationDbContext db, IActionAccessSe
         if (!await SolutionProposalWorkflow.CanManageAsync(User, actions)) return Forbid();
         Error = await workflow.SyncAsync(id, ct);
         if (Error == null) Message = "Propuesta sincronizada con Zoho Books.";
+        return RedirectToPage(new { id });
+    }
+
+    public async Task<IActionResult> OnPostSendAsync(Guid id, CancellationToken ct)
+    {
+        if (!await SolutionProposalWorkflow.CanManageAsync(User, actions)) return Forbid();
+        Error = await workflow.SendAsync(id, users.GetUserId(User), ct);
+        if (Error is null) Message = "Zoho Books confirmó el envío de la estimación.";
         return RedirectToPage(new { id });
     }
 

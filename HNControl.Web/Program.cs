@@ -121,6 +121,7 @@ builder.Services.AddScoped<LevantamientoDecisionMailer>();
 builder.Services.AddScoped<SolutionProposalWorkflow>();
 builder.Services.AddScoped<ProposalSigningService>();
 builder.Services.AddScoped<ProjectWorkspaceConnections>();
+builder.Services.AddScoped<ProjectWorkspaceProvisioner>();
 builder.Services.AddScoped<NextcloudProjectDocuments>();
 builder.Services.AddHttpClient(NextcloudProjectDocuments.ClientName).RedactLoggedHeaders(["Authorization"]).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
 {
@@ -205,6 +206,22 @@ builder.Services.AddRazorPages(options =>
     // Proyectos: admin + empleado
     options.Conventions.AuthorizeFolder("/Projects", "EmployeeOnly");
     options.Conventions.AuthorizeFolder("/Sales", "EmployeeOnly");
+    options.Conventions.AuthorizeFolder("/Billing", "EmployeeOnly");
+
+    // La operación comercial sigue por Factibilidad y Propuestas.
+    var onboardingPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "/Sales/Feasibility", "/Sales/FeasibilityDetail", "/Sales/Proposals", "/Sales/ProposalCreate",
+        "/Sales/ProposalDetail", "/Sales/ProposalSigning"
+    };
+    options.Conventions.AddFolderRouteModelConvention("/Sales", page =>
+    {
+        if (!onboardingPages.Contains(page.ViewEnginePath)) page.Selectors.Clear();
+    });
+    foreach (var folder in new[] { "/Admin/Quotes", "/Projects/Sales", "/Projects/Investments", "/Projects/Resellers", "/Projects/Billing" })
+        options.Conventions.AddFolderRouteModelConvention(folder, page => page.Selectors.Clear());
+    options.Conventions.AddPageRouteModelConvention("/Public/Quote", page => page.Selectors.Clear());
+    options.Conventions.AddPageRouteModelConvention("/Public/QuoteSuccess", page => page.Selectors.Clear());
 
     // Documentos: admin + empleado
     options.Conventions.AuthorizeFolder("/Knowledge", "EmployeeOnly");
@@ -243,16 +260,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/Admin/Security", "AdminOnly");
 
     // Alias de modulos principales (sin mover implementacion actual)
-    options.Conventions.AddPageRoute("/Sales/Dashboard", "/Ventas");
-    options.Conventions.AddPageRoute("/Sales/Workflow", "/Ventas/Workflow");
-    options.Conventions.AddPageRoute("/Sales/Templates", "/Ventas/Plantillas");
-    options.Conventions.AddPageRoute("/Sales/Prospects", "/Ventas/Prospectos");
-    options.Conventions.AddPageRoute("/Sales/Calls", "/Ventas/Llamadas");
     options.Conventions.AddPageRoute("/Sales/Feasibility", "/Ventas/Factibilidad");
-    options.Conventions.AddPageRoute("/Admin/Quotes/Requests", "/Ventas/Cotizaciones");
-    options.Conventions.AddPageRoute("/Sales/My", "/Ventas/MisCotizaciones");
-    options.Conventions.AddPageRoute("/Projects/Sales/Index", "/Ventas/Gestion");
-    options.Conventions.AddPageRoute("/Projects/Billing/Index", "/Facturacion");
     options.Conventions.AddPageRoute("/Employees/OrgChart", "/Employees/Organigrama");
     options.Conventions.AddPageRoute("/Account/ChangePassword", "/Cuenta/CambiarContrasena");
 })
@@ -301,7 +309,6 @@ builder.Services.AddScoped<IClientPortalAccessService, ClientPortalAccessService
 builder.Services.AddScoped<IMercadoPagoService, MercadoPagoService>();
 builder.Services.AddScoped<IPasswordHasher<ClientPortalAccess>, PasswordHasher<ClientPortalAccess>>();
 builder.Services.AddHostedService<PayrollReceiptDispatchWorker>();
-builder.Services.AddHostedService<CommercialReminderWorker>();
 
 // QuestPDF licencia community
 QuestPDF.Settings.License = LicenseType.Community;

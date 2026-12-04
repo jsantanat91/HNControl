@@ -1,6 +1,9 @@
+using System.Net;
+using System.Text.Json;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -8,6 +11,8 @@ using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using OrderCreate = HNControl.Web.Pages.Admin.ServiceOrders.CreateModel;
 using OrderEdit = HNControl.Web.Pages.Admin.ServiceOrders.EditModel;
 using ProjectCreate = HNControl.Web.Pages.Projects.CreateModel;
@@ -83,13 +88,40 @@ internal static class RelatedFormDataTests
         check(await edit.OnPostAsync() is PageResult && edit.ModelState.ContainsKey("Input.StartDate") && edit.ContractItems.Any(x => x.Selected),
             "Editar orden conserva errores de captura y selección, sin guardar valores de fecha inválidos");
 
-        var createProject = Page(new ProjectCreate(db));
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var http = provider.GetService<IHttpClientFactory>() ?? new NoRemoteCalls();
+        var provisioner = new ProjectWorkspaceProvisioner(db, new ProjectWorkspaceConnections(http, configuration),
+            new NextcloudProjectDocuments(http, configuration), NullLogger<ProjectWorkspaceProvisioner>.Instance);
+        var createProject = Page(new ProjectCreate(db, provisioner, new EphemeralDataProtectionProvider(), NullLogger<ProjectCreate>.Instance));
+        await createProject.OnGetAsync(client.Id);
         createProject.Input.ClientId = client.Id;
         createProject.Input.Title = "Validación de contratos";
         createProject.Input.ResponsibleUserId = employee.UserId;
         createProject.Input.ContractIds = [foreignContract.Id];
-        check(await createProject.OnPostAsync() is PageResult && createProject.ModelState.ContainsKey("Input.ContractIds"),
+        check(await createProject.OnPostAsync(CancellationToken.None) is PageResult && createProject.ModelState.ContainsKey("Input.ContractIds"),
             "Crear proyecto rechaza contratos que pertenecen a otro cliente");
+        createProject.ModelState.Clear();
+        createProject.Input.ContractIds = [unlinked.Id];
+        var created = await createProject.OnPostAsync(CancellationToken.None);
+        var retry = await createProject.OnPostAsync(CancellationToken.None);
+        var saved = await db.Projects.AsNoTracking().SingleAsync(p => p.Title == createProject.Input.Title);
+        await db.Entry(unlinked).ReloadAsync();
+        check(created is RedirectToPageResult { PageName: "/Projects/Workspace" } && retry is RedirectToPageResult
+            && unlinked.ProjectId == saved.Id && await db.Set<ProjectWorkspace>().AnyAsync(w => w.ProjectId == saved.Id)
+            && createProject.TempData["ProjectWarning"] is string,
+            "El alta conserva el cliente y contrato, abre el expediente con conexiones pendientes y un reenvío evita duplicados");
+
+        configuration["Projects:OpenProject:BaseUrl"] = "https://planning.example.test";
+        configuration["Projects:OpenProject:ApiKey"] = "fixture-credential";
+        using var plan = new PlanFixture();
+        var planProvisioner = new ProjectWorkspaceProvisioner(db, new ProjectWorkspaceConnections(plan, configuration),
+            new NextcloudProjectDocuments(http, configuration), NullLogger<ProjectWorkspaceProvisioner>.Instance);
+        var partial = await planProvisioner.PrepareAsync(saved.Id, "Test", CancellationToken.None);
+        var recovered = await planProvisioner.PreparePlanAsync(saved.Id, "Test", CancellationToken.None);
+        check(partial.Plan == ProjectWorkspaceProvisioner.State.Ready && partial.Documents == ProjectWorkspaceProvisioner.State.NotConfigured
+            && recovered == ProjectWorkspaceProvisioner.State.Ready && plan.Created == 1 && plan.Identifier == $"hn-{saved.Id:N}"
+            && await db.Set<ProjectWorkspace>().AnyAsync(w => w.ProjectId == saved.Id && w.OpenProjectId == 52),
+            "El plan se recupera desde el expediente con su identificador privado y queda vinculado aunque los documentos estén pendientes");
         var editProject = Page(new ProjectEdit(db));
         await editProject.OnGetAsync(project.Id);
         check(editProject.ContractItems.Any(x => x.Selected && x.Value == contract.Id.ToString()),
@@ -98,7 +130,34 @@ internal static class RelatedFormDataTests
         editProject.Input.ContractIds = [foreignContract.Id];
         var result = await editProject.OnPostAsync();
         await db.Entry(contract).ReloadAsync(); await db.Entry(foreignContract).ReloadAsync();
-        check(result is RedirectToPageResult && contract.ProjectId == null && foreignContract.ProjectId == project.Id,
-            "Al cambiar el cliente de un proyecto se actualizan los vínculos sin dejar contratos del cliente anterior");
+        check(result is PageResult && contract.ProjectId == project.Id && foreignContract.ProjectId == foreignProject.Id,
+            "Un proyecto con una orden vinculada conserva el cliente y no mueve contratos entre expedientes");
+    }
+
+    private sealed class NoRemoteCalls : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => throw new InvalidOperationException("No hay servicios remotos en esta prueba.");
+    }
+
+    private sealed class PlanFixture : HttpMessageHandler, IHttpClientFactory
+    {
+        public int Created { get; private set; }
+        public string? Identifier { get; private set; }
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (request.Method != HttpMethod.Post) throw new InvalidOperationException("El plan ya está vinculado.");
+            if (path == "/api/v3/projects/form") return Reply("""{"_type":"Form","_embedded":{"validationErrors":{}}}""");
+            if (path != "/api/v3/projects") throw new InvalidOperationException("Ruta de planificación inesperada.");
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            if (body.RootElement.GetProperty("public").GetBoolean()) throw new InvalidOperationException("El plan debe ser privado.");
+            Identifier = body.RootElement.GetProperty("identifier").GetString();
+            Created++;
+            return Reply(JsonSerializer.Serialize(new { _type = "Project", id = 52, name = "Plan de prueba", identifier = Identifier }));
+        }
+
+        private static HttpResponseMessage Reply(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json) };
     }
 }

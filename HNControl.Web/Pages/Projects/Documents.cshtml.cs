@@ -95,6 +95,23 @@ public sealed class DocumentsModel(ApplicationDbContext db, IActionAccessService
         return RedirectToPage(new { id, folder = Folder });
     }
 
+    public async Task<IActionResult> OnPostPrepareAsync(Guid id, string? returnTo,
+        [FromServices] ProjectWorkspaceProvisioner provisioner, CancellationToken ct)
+    {
+        var blocked = await LoadProjectAsync(id, ct);
+        if (blocked != null) return blocked;
+        if (!CanWrite) return Forbid();
+
+        var state = await provisioner.PrepareDocumentsAsync(id, ct);
+        if (state == ProjectWorkspaceProvisioner.State.Ready) Notice = "Carpeta privada preparada.";
+        else if (state == ProjectWorkspaceProvisioner.State.NotConfigured) Error = "La conexión de documentos está pendiente de configuración.";
+        else Error = "No se pudo preparar la carpeta. Intenta de nuevo desde el expediente.";
+
+        return returnTo == "workspace"
+            ? RedirectToPage("./Workspace", null, new { id }, "integraciones")
+            : RedirectToPage(new { id });
+    }
+
     public async Task<IActionResult> OnPostCreateFolderAsync(Guid id, string? folder, string? name, CancellationToken ct)
     {
         var blocked = await LoadProjectAsync(id, ct);

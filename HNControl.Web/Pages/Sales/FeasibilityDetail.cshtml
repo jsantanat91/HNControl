@@ -231,10 +231,9 @@
                 {
                     <a class="btn btn-primary w-100" asp-page="/Sales/ProposalDetail" asp-route-id="@proposalId"><i class="bi bi-file-earmark-text"></i> Ver propuesta</a>
                 }
-                else if (viableNow && Model.LinkedClient is { IsActive: true } && Model.CanOpenProposal)
+                else if (viableNow && Model.LinkedClient is { IsActive: true } && Model.CanCreateProposal)
                 {
-                    <a class="btn btn-primary w-100" asp-page="/Sales/ProposalDetail" asp-route-surveyId="@s.Id"><i class="bi bi-arrow-right"></i> Ir a propuesta</a>
-                    <p class="form-text mb-0">Vincula la estimación preparada en Zoho Books para seguir su estado y las firmas.</p>
+                    <a class="btn btn-primary w-100" asp-page="/Sales/ProposalCreate" asp-route-surveyId="@s.Id"><i class="bi bi-arrow-right"></i> Crear estimación</a>
                 }
                 else
                 {

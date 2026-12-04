@@ -1,0 +1,50 @@
+@using HNControl.Web.Models
+@model HNControl.Web.Pages.Projects.ProjectHeading
+@{
+    var p = Model.Project;
+    var status = Model.WentLive ? "Go Live" : p.Status == ProjectStatus.Closed ? "Cerrado" : "En ejecución";
+    var stateClass = p.Status == ProjectStatus.Closed ? "pw-badge-done" : "ph-badge-live";
+}
+<header class="card ph-context">
+    <div class="ph-context-top">
+        <nav class="ph-crumbs" aria-label="Ruta del expediente">
+            <a asp-page="./Index"><i class="bi bi-grid" aria-hidden="true"></i> Proyectos</a>
+            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            <span>@(p.Client?.Name ?? "Cliente del proyecto")</span>
+        </nav>
+        <span class="pw-badge @stateClass">@status</span>
+    </div>
+    <div class="ph-context-title">
+        <div>
+            <h1>@p.Title</h1>
+            @if (!string.IsNullOrWhiteSpace(p.AssignedEmployee?.FullName))
+            {
+                <p><i class="bi bi-person" aria-hidden="true"></i> @p.AssignedEmployee.FullName</p>
+            }
+        </div>
+        @if (Model.Tab == "resumen")
+        {
+            <div class="ph-context-actions">
+                <a class="btn btn-sm btn-outline-secondary" asp-page="./Workspace" asp-page-handler="Charter" asp-route-id="@p.Id"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Acta imprimible</a>
+                @if (Model.CanEdit)
+                {
+                    <a class="btn btn-sm btn-outline-primary" asp-page="./Edit" asp-route-id="@p.Id"><i class="bi bi-pencil" aria-hidden="true"></i> Editar datos</a>
+                }
+            </div>
+        }
+    </div>
+    <nav class="ph-tabs ph-context-tabs" aria-label="Pestañas del expediente">
+        <a asp-page="./Workspace" asp-route-id="@p.Id" aria-current="@(Model.Tab == "resumen" ? "page" : null)">
+            <i class="bi bi-grid" aria-hidden="true"></i> Resumen
+        </a>
+        <a asp-page="./Plan" asp-route-id="@p.Id" aria-current="@(Model.Tab == "plan" ? "page" : null)">
+            <i class="bi bi-list-task" aria-hidden="true"></i> Plan de trabajo
+        </a>
+        <a asp-page="./Documents" asp-route-id="@p.Id" aria-current="@(Model.Tab == "documentos" ? "page" : null)">
+            <i class="bi bi-folder2-open" aria-hidden="true"></i> Documentos
+        </a>
+        <a asp-page="./Workspace" asp-route-id="@p.Id" asp-fragment="go-live">
+            <i class="bi bi-rocket-takeoff" aria-hidden="true"></i> Go Live
+        </a>
+    </nav>
+</header>

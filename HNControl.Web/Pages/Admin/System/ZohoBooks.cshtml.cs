@@ -13,12 +13,14 @@ public sealed class ZohoBooksModel(ZohoBooksConnectionSettings settings, ZohoBoo
 {
     [BindProperty] public ConnectionInput Input { get; set; } = new();
     [BindProperty, MaxLength(32)] public string? EstimateId { get; set; }
-    [TempData] public string? Message { get; set; }
-    [TempData] public string? Error { get; set; }
-    public bool HasClientSecret { get; private set; }
-    public bool HasRefreshToken { get; private set; }
-    public bool HasStoredConnection { get; private set; }
-    public bool IsConfigured { get; private set; }
+    [TempData(Key = "ZohoBooksMessage")] public string? Message { get; set; }
+    [TempData(Key = "ZohoBooksError")] public string? Error { get; set; }
+
+    public sealed record ConnectionView(ConnectionInput Input, bool HasClientSecret, bool HasRefreshToken,
+        bool HasStoredConnection, bool IsConfigured)
+    {
+        public string? EstimateId { get; init; }
+    }
 
     public sealed class ConnectionInput
     {
@@ -31,20 +33,20 @@ public sealed class ZohoBooksModel(ZohoBooksConnectionSettings settings, ZohoBoo
         public Guid Revision { get; set; }
     }
 
-    public async Task OnGetAsync(CancellationToken ct)
+    public IActionResult OnGet() => BackToConfiguration();
+
+    internal static async Task<ConnectionView> ReadViewAsync(ZohoBooksConnectionSettings settings, CancellationToken ct)
     {
         var current = await settings.ReadAsync(ct);
-        Input = new ConnectionInput
+        var input = new ConnectionInput
         {
             DataCenter = current.DataCenter,
             OrganizationId = current.OrganizationId,
             ClientId = current.ClientId,
             Revision = current.Revision
         };
-        HasClientSecret = current.ClientSecret.Length > 0;
-        HasRefreshToken = current.RefreshToken.Length > 0;
-        HasStoredConnection = current.Revision != Guid.Empty;
-        IsConfigured = current.IsConfigured;
+        return new(input, current.ClientSecret.Length > 0, current.RefreshToken.Length > 0,
+            current.Revision != Guid.Empty, current.IsConfigured);
     }
 
     public async Task<IActionResult> OnPostSaveAsync(CancellationToken ct)
@@ -52,30 +54,36 @@ public sealed class ZohoBooksModel(ZohoBooksConnectionSettings settings, ZohoBoo
         if (!ModelState.IsValid)
         {
             Error = "Revisa la región, el ID numérico de la organización y el Client ID. Si capturas credenciales nuevas, pega el valor completo sin espacios adicionales.";
-            return RedirectToPage();
+            return BackToConfiguration();
         }
 
         Error = await settings.SaveAsync(Input.DataCenter, Input.OrganizationId, Input.ClientId, Input.ClientSecret,
             Input.RefreshToken, Input.Revision, ct);
-        if (Error is null) Message = "Conexión guardada. Puedes verificarla con el ID de una estimación.";
-        return RedirectToPage();
+        if (Error is null) Message = "Conexión guardada. Ya puedes probarla.";
+        return BackToConfiguration();
     }
 
     public async Task<IActionResult> OnPostTestAsync(CancellationToken ct)
     {
         var estimateId = EstimateId?.Trim();
-        if (!ZohoBooksCredentials.IsNumericId(estimateId))
+        if (!string.IsNullOrEmpty(estimateId) && !ZohoBooksCredentials.IsNumericId(estimateId))
         {
             Error = "Introduce el ID numérico de una estimación de la organización configurada.";
-            return RedirectToPage();
+            return BackToConfiguration();
         }
 
         try
         {
-            await estimates.GetAsync(estimateId!, ct);
-            Message = "Conexión verificada. Se pudo leer la estimación y descargar su PDF.";
+            await estimates.ListCustomersAsync(null, ct);
+            if (!string.IsNullOrEmpty(estimateId))
+                await estimates.GetAsync(estimateId, ct);
+            Message = string.IsNullOrEmpty(estimateId)
+                ? "Conexión verificada. Zoho Books respondió a la consulta de clientes."
+                : "Conexión verificada. Zoho Books respondió a la consulta de clientes y devolvió el PDF de la estimación.";
         }
         catch (InvalidOperationException ex) { Error = ex.Message; }
-        return RedirectToPage();
+        return BackToConfiguration();
     }
+
+    private RedirectToPageResult BackToConfiguration() => RedirectToPage("./Configuration", new { tab = "zoho" });
 }

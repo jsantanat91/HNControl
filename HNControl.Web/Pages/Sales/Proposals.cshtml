@@ -6,11 +6,20 @@
 }
 
 <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
-    <div><h1 class="h4 mb-1">Propuestas de solución</h1><p class="text-muted small mb-0">Estimaciones de Zoho Books y expedientes de firma de HN Control.</p></div>
-    <a class="btn btn-outline-primary" asp-page="/Sales/Feasibility"><i class="bi bi-pin-map"></i> Factibilidades</a>
+    <div><h1 class="h4 mb-1">Propuestas de solución</h1><p class="text-muted small mb-0">Estimaciones, envío y firmas de propuestas.</p></div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-outline-primary" asp-page="/Sales/Feasibility"><i class="bi bi-pin-map" aria-hidden="true"></i> Factibilidad</a>
+        @if (Model.CanManage)
+        {
+            <a class="btn btn-primary" asp-page="./ProposalCreate" asp-route-clientId="@Model.ClientId"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva estimación</a>
+        }
+    </div>
 </div>
 
+@if (Model.ProposalCreateError is not null) { <div class="alert alert-warning" role="alert">@Model.ProposalCreateError</div> }
+
 <form class="card shadow-soft border-0 mb-3" method="get">
+    @if (Model.ClientId.HasValue) { <input type="hidden" name="clientId" value="@Model.ClientId" /> }
     <div class="card-body row g-2 align-items-end">
         <div class="col-md"><label class="form-label small" for="proposal-search">Cliente, servicio o estimación</label><input id="proposal-search" class="form-control" name="Q" value="@Model.Q" maxlength="120" /></div>
         <div class="col-md-3"><label class="form-label small" for="proposal-view">Mostrar</label><select class="form-select" id="proposal-view" name="History"><option value="false" selected="@(!Model.History)">Vigentes</option><option value="true" selected="@(Model.History)">Sustituidas</option></select></div>
@@ -27,7 +36,14 @@
             {
                 <li class="list-group-item px-3 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div><div class="fw-semibold">@row.Company</div><div class="small text-muted">@row.ExternalId · @row.Request</div></div>
-                    <a asp-page="/Sales/ProposalDetail" asp-route-surveyId="@row.Id" class="btn btn-sm btn-outline-primary">@(Model.CanManage ? "Vincular estimación" : "Ver factibilidad viable")</a>
+                    @if (Model.CanManage)
+                    {
+                        <a asp-page="./ProposalCreate" asp-route-surveyId="@row.Id" class="btn btn-sm btn-outline-primary">Crear estimación</a>
+                    }
+                    else
+                    {
+                        <a asp-page="./FeasibilityDetail" asp-route-id="@row.Id" class="btn btn-sm btn-outline-secondary">Ver factibilidad</a>
+                    }
                 </li>
             }
         </ul>
@@ -60,9 +76,9 @@
     @if (Model.LastPage > 1)
     {
         <div class="card-footer d-flex align-items-center justify-content-between gap-2">
-            @if (Model.Number > 1) { <a class="btn btn-sm btn-outline-secondary" asp-route-p="@(Model.Number - 1)" asp-route-q="@Model.Q" asp-route-history="@Model.History">Anterior</a> }
+            @if (Model.Number > 1) { <a class="btn btn-sm btn-outline-secondary" asp-route-p="@(Model.Number - 1)" asp-route-q="@Model.Q" asp-route-history="@Model.History" asp-route-clientId="@Model.ClientId">Anterior</a> }
             <span class="small text-muted">Página @Model.Number de @Model.LastPage</span>
-            @if (Model.Number < Model.LastPage) { <a class="btn btn-sm btn-outline-secondary" asp-route-p="@(Model.Number + 1)" asp-route-q="@Model.Q" asp-route-history="@Model.History">Siguiente</a> }
+            @if (Model.Number < Model.LastPage) { <a class="btn btn-sm btn-outline-secondary" asp-route-p="@(Model.Number + 1)" asp-route-q="@Model.Q" asp-route-history="@Model.History" asp-route-clientId="@Model.ClientId">Siguiente</a> }
         </div>
     }
 </section>

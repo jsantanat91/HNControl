@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Xml;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
@@ -11,10 +12,12 @@ using Npgsql;
 
 namespace HNControl.Web.Pages.Projects;
 
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class WorkspaceModel(
     ApplicationDbContext db,
     IActionAccessService actions,
-    ProjectWorkspaceConnections connections) : PageModel
+    ProjectWorkspaceConnections connections,
+    NextcloudProjectDocuments documents) : PageModel
 {
     private const int MaxListSize = 50;
     public Project Project { get; private set; } = default!;
@@ -28,10 +31,15 @@ public sealed class WorkspaceModel(
     public ProjectGoLive GoLive { get; private set; } = new();
     public bool IsAdmin => AppRoles.IsGlobalAdmin(User);
     public bool CanEdit { get; private set; }
-    public bool CanOpenLegacy => IsAdmin || Project.AssignedUserId == User.FindFirstValue(ClaimTypes.NameIdentifier);
     public bool CanCreateOrder => User.IsInRole(AppRoles.Admin) && Project.Status == ProjectStatus.Open
         && Project.Client is { IsActive: true, IsTemporaryLead: false };
-    public Uri? DocumentsLink => connections.DocumentsLink(Workspace.NextcloudFolderId);
+    public bool HasWorkspace { get; private set; }
+    public bool PlanningConfigured => connections.CanReadSchedule;
+    public bool DocumentsConfigured => documents.IsConfigured;
+    public ProjectWorkspaceConnections.ExternalSchedule? PlanPreview { get; private set; }
+    public NextcloudProjectDocuments.Listing? DocumentPreview { get; private set; }
+    public bool PlanUnavailable { get; private set; }
+    public bool DocumentsUnavailable { get; private set; }
     public bool PrintCharter { get; private set; }
     [TempData] public string? Notice { get; set; }
     [TempData] public string? Error { get; set; }
@@ -62,7 +70,41 @@ public sealed class WorkspaceModel(
         [Required] public DateOnly? End { get; set; }
     }
 
-    public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken ct) => await LoadAsync(id, ct) ?? Page();
+    public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken ct)
+    {
+        var blocked = await LoadAsync(id, ct);
+        if (blocked != null) return blocked;
+        if (HasWorkspace)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(6));
+            await Task.WhenAll(ReadPlanPreviewAsync(timeout.Token), ReadDocumentPreviewAsync(timeout.Token));
+            ct.ThrowIfCancellationRequested();
+        }
+        return Page();
+    }
+
+    private async Task ReadPlanPreviewAsync(CancellationToken ct)
+    {
+        if (!PlanningConfigured || Workspace.OpenProjectId is not long planId) return;
+        try { PlanPreview = await connections.GetScheduleAsync(planId, ct); }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or
+            JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            PlanUnavailable = true;
+        }
+    }
+
+    private async Task ReadDocumentPreviewAsync(CancellationToken ct)
+    {
+        if (!DocumentsConfigured) return;
+        try { DocumentPreview = await documents.ListAsync(Project.Id, null, ct); }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or
+            XmlException or InvalidOperationException or IOException)
+        {
+            DocumentsUnavailable = true;
+        }
+    }
 
     public async Task<IActionResult> OnGetCharterAsync(Guid id, CancellationToken ct)
     {
@@ -181,8 +223,9 @@ public sealed class WorkspaceModel(
 
         Project = project;
         CanEdit = canManage && project.Status == ProjectStatus.Open;
-        Workspace = await db.Set<ProjectWorkspace>().AsNoTracking().FirstOrDefaultAsync(x => x.ProjectId == id, ct)
-            ?? new() { ProjectId = id };
+        var workspace = await db.Set<ProjectWorkspace>().AsNoTracking().FirstOrDefaultAsync(x => x.ProjectId == id, ct);
+        HasWorkspace = workspace is not null;
+        Workspace = workspace ?? new() { ProjectId = id };
         Stakeholders = Workspace.GetStakeholders().OrderBy(x => x.Name).ToList();
         Milestones = Workspace.GetMilestones().OrderBy(x => x.Start).ThenBy(x => x.End).ToList();
         GoLive = Workspace.GetGoLive();
@@ -260,3 +303,5 @@ public sealed class WorkspaceModel(
         return RedirectToPage(null, null, new { id }, anchor);
     }
 }
+
+public sealed record ProjectHeading(Project Project, string Tab, bool CanEdit, bool WentLive = false);

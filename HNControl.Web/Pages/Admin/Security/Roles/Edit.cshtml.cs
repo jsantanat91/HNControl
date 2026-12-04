@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -203,7 +203,7 @@ namespace HNControl.Web.Pages.Admin.Security.Roles
             {
                 [AppModules.Clients] = "Comercial",
                 [AppModules.Projects] = "Comercial",
-                [AppModules.Sales] = "Comercial",
+                [AppModules.Sales] = "Factibilidad y propuestas",
                 [AppModules.Billing] = "Comercial",
                 [AppModules.Carriers] = "Operación",
                 [AppModules.Monitoring] = "Operación",
@@ -232,7 +232,7 @@ namespace HNControl.Web.Pages.Admin.Security.Roles
             string ActionGroupOf(string key)
             {
                 if (key.StartsWith("Projects.", StringComparison.OrdinalIgnoreCase)) return "Proyectos";
-                if (key.StartsWith("Sales.", StringComparison.OrdinalIgnoreCase)) return "Ventas";
+                if (key.StartsWith("Sales.", StringComparison.OrdinalIgnoreCase)) return "Factibilidad y propuestas";
                 if (key.StartsWith("Billing.", StringComparison.OrdinalIgnoreCase)) return "Facturación";
                 if (key.StartsWith("Inventory.", StringComparison.OrdinalIgnoreCase)) return "Inventario";
                 if (key.StartsWith("Tickets.", StringComparison.OrdinalIgnoreCase)) return "Tickets";
@@ -259,17 +259,9 @@ namespace HNControl.Web.Pages.Admin.Security.Roles
                 new() { Area = "Clientes", Label = "Clientes (todo)", ViewKey = AppActions.ClientsView, CreateKey = AppActions.ClientsEdit, EditKey = AppActions.ClientsEdit },
                 new() { Area = "Clientes", Label = "Ver mis clientes", ViewKey = AppActions.ClientsViewOwn },
                 new() { Area = "Proyectos", Label = "Proyectos base", ViewKey = AppActions.ProjectsView, CreateKey = AppActions.ProjectsEdit, EditKey = AppActions.ProjectsEdit },
-                new() { Area = "Proyectos", Label = "Inversiones", ViewKey = AppActions.ProjectsInvestmentsView, CreateKey = AppActions.ProjectsInvestmentsEdit, EditKey = AppActions.ProjectsInvestmentsEdit },
-                new() { Area = "Proyectos", Label = "Reseller", ViewKey = AppActions.ProjectsResellersView, CreateKey = AppActions.ProjectsResellersEdit, EditKey = AppActions.ProjectsResellersEdit },
                 new() { Area = "Proyectos", Label = "Formato de entrega", ViewKey = AppActions.ProjectsDeliveryView, CreateKey = AppActions.ProjectsDeliveryEdit, EditKey = AppActions.ProjectsDeliveryEdit },
-                new() { Area = "Ventas", Label = "Dashboard", ViewKey = AppActions.SalesViewOwn, ApproveKey = AppActions.SalesViewAll },
-                new() { Area = "Ventas", Label = "Workflow (arrastre)", ViewKey = AppActions.SalesViewOwn, EditKey = AppActions.SalesWorkflowMove, ApproveKey = AppActions.SalesWorkflowAssign },
-                new() { Area = "Ventas", Label = "Gestion comercial", ViewKey = AppActions.SalesViewOwn, CreateKey = AppActions.SalesManage, EditKey = AppActions.SalesManage, ApproveKey = AppActions.SalesWorkflowAssign },
-                new() { Area = "Ventas", Label = "Cotizacion", ViewKey = AppActions.SalesQuotesView, CreateKey = AppActions.SalesQuotesManage, EditKey = AppActions.SalesQuotesManage },
-                new() { Area = "Ventas", Label = "Llamadas (WebPhone)", ViewKey = AppActions.SalesCallsView, CreateKey = AppActions.SalesCallsUse, EditKey = AppActions.SalesCallsUse },
-                new() { Area = "Ventas", Label = "Catálogo de cotizaciones", ViewKey = AppActions.SalesCatalogView, CreateKey = AppActions.SalesCatalogManage, EditKey = AppActions.SalesCatalogManage },
-                new() { Area = "Ventas", Label = "Prospectos", ViewKey = AppActions.SalesProspectsView, CreateKey = AppActions.SalesProspectsCreate, EditKey = AppActions.SalesProspectsEdit, ApproveKey = AppActions.SalesProspectsConvert },
-                new() { Area = "Facturacion", Label = "Facturacion", ViewKey = AppActions.BillingViewOwn, CreateKey = AppActions.BillingManage, EditKey = AppActions.BillingManage, ApproveKey = AppActions.BillingSend },
+                new() { Area = "Factibilidad y propuestas", Label = "Factibilidad y acceso a propuestas", ViewKey = AppActions.SalesFeasibilityView, EditKey = AppActions.SalesFeasibilityManage },
+                new() { Area = "Facturacion", Label = "Consultar facturas de Zoho Books", ViewKey = AppActions.BillingViewAll },
                 new() { Area = "Capital Humano", Label = "Organigrama", ViewKey = AppActions.EmployeesOrgChartView, EditKey = AppActions.EmployeesOrgChartEdit, ApproveKey = AppActions.EmployeesOrgChartExport },
                 new() { Area = "Inventario", Label = "Stock y movimientos", ViewKey = AppActions.InventoryView, CreateKey = AppActions.InventoryManage, EditKey = AppActions.InventoryManage, ApproveKey = AppActions.InventoryApprove },
                 new() { Area = "Tickets", Label = "Tickets", ViewKey = AppActions.TicketsView, CreateKey = AppActions.TicketsManage, EditKey = AppActions.TicketsManage, ApproveKey = AppActions.TicketsClose },

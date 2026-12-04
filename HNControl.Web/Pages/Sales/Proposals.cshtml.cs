@@ -14,7 +14,9 @@ public sealed class ProposalsModel(ApplicationDbContext db, IActionAccessService
     private const int PageSize = 30;
     [BindProperty(SupportsGet = true)] public string? Q { get; set; }
     [BindProperty(SupportsGet = true)] public bool History { get; set; }
+    [BindProperty(SupportsGet = true)] public Guid? ClientId { get; set; }
     [BindProperty(SupportsGet = true, Name = "p")] public int Number { get; set; } = 1;
+    [TempData] public string? ProposalCreateError { get; set; }
     public int LastPage { get; set; }
     public bool CanManage { get; set; }
     public List<ProposalRow> Rows { get; set; } = [];
@@ -39,6 +41,11 @@ public sealed class ProposalsModel(ApplicationDbContext db, IActionAccessService
         var pending = db.LevantamientoSurveys.AsNoTracking().Where(x => x.DecidedAt.HasValue && x.Client != null && x.Client.IsActive && !x.Client.IsTemporaryLead
             && (x.Status == LevantamientoSurveyStatus.Feasible || x.Status == LevantamientoSurveyStatus.Quoted) && x.ServiceOrderId == null
             && !db.SolutionProposals.Any(p => p.SurveyId == x.Id && p.VoidedAt == null));
+        if (ClientId is { } clientId)
+        {
+            query = query.Where(x => x.ClientId == clientId);
+            pending = pending.Where(x => x.ClientId == clientId);
+        }
         if (term.Length > 0)
         {
             query = query.Where(x => x.Client!.Name.ToLower().Contains(term) || x.EstimateNumber.ToLower().Contains(term)
@@ -60,6 +67,7 @@ public sealed class ProposalsModel(ApplicationDbContext db, IActionAccessService
     public static string ZohoLabel(string status) => status switch
     {
         "draft" => "Borrador", "sent" => "Enviada", "accepted" => "Aceptada", "declined" => "Rechazada",
-        "expired" => "Vencida", "invoiced" => "Facturada", "void" => "Anulada", _ => status
+        "expired" => "Vencida", "invoiced" => "Facturada", "void" => "Anulada",
+        "creating" => "Pendiente de sincronizar", "rejected" => "Creación rechazada", _ => status
     };
 }

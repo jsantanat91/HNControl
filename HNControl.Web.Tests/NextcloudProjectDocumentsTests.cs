@@ -55,6 +55,11 @@ internal static class NextcloudProjectDocumentsTests
             check(downloaded != null && await downloaded.Content.ReadAsStringAsync(ct) == "original", "Nextcloud: el archivo se descarga desde la cuenta de servicio");
         using (var foreign = await documents.OpenDownloadAsync(laterId, "Planificación y acta", "Diseño 1.pdf", ct))
             check(foreign == null, "Nextcloud: otro proyecto no hereda documentos con la misma ruta relativa");
+        await documents.PrepareProjectFolderAsync(laterId, ct);
+        var writes = dav.Requests.Count(x => x.Method == "MKCOL");
+        await documents.PrepareProjectFolderAsync(laterId, ct);
+        check((await documents.ListAsync(laterId, null, ct)).Exists && writes == dav.Requests.Count(x => x.Method == "MKCOL"),
+            "Nextcloud: el alta prepara la carpeta raíz y el reintento vuelve a abrir la misma");
         var before = dav.Requests.Count;
         try { await documents.OpenDownloadAsync(ownerId, "../proyecto", "Diseño 1.pdf", ct); check(false, "Ruta inválida debe rechazarse"); }
         catch (ArgumentException) { check(dav.Requests.Count == before && !NextcloudProjectDocuments.IsSafeName("acta%2fprueba.pdf"), "Nextcloud: no envía nombres o rutas que escapen la carpeta") ; }

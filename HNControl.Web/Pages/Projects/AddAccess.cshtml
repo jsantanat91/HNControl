@@ -1,4 +1,4 @@
-﻿@page "{id:guid}"
+@page "{id:guid}"
 @model HNControl.Web.Pages.Projects.AddAccessModel
 @{
     Layout = "_Layout";
@@ -46,7 +46,7 @@
 
     <div class="card-footer d-flex gap-2">
         <button class="btn btn-primary" type="submit">Guardar</button>
-        <a class="btn btn-outline-secondary" asp-page="/Projects/Details" asp-route-id="@Model.ProjectId">Cancelar</a>
+        <a class="btn btn-outline-secondary" asp-page="/Projects/Workspace" asp-route-id="@Model.ProjectId">Cancelar</a>
     </div>
 </form>
 

@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace HNControl.Web.Services;
 
-public sealed class SolutionProposalWorkflow(ApplicationDbContext db, ZohoBooksEstimates zoho)
+public sealed partial class SolutionProposalWorkflow(ApplicationDbContext db, ZohoBooksEstimates zoho)
 {
     public static async Task<bool> CanViewAsync(ClaimsPrincipal user, IActionAccessService actions) =>
         AppRoles.IsGlobalAdmin(user) || (await actions.HasActionAsync(user, AppActions.SalesFeasibilityView)
@@ -66,9 +66,21 @@ public sealed class SolutionProposalWorkflow(ApplicationDbContext db, ZohoBooksE
         if (proposal == null || proposal.VoidedAt.HasValue) return "La propuesta ya no está disponible para sincronizar.";
         try
         {
+            if (!proposal.HasZohoEstimate)
+            {
+                if (proposal.ZohoCustomerId is not { } customerId) return "Falta el cliente Zoho de la solicitud.";
+                var receipt = await zoho.FindDraftAsync(proposal.ZohoDraftReference, customerId, proposal.ZohoOrganizationId,
+                    proposal.ZohoDataCenter, ct);
+                if (receipt == null) return "Zoho todavía no confirmó esta referencia. Revisa la estimación en Zoho Books y vuelve a sincronizar.";
+                ApplyReceipt(proposal, receipt);
+                var syncError = await SaveAsync(ct);
+                if (syncError != null) return syncError;
+            }
             var snapshot = await zoho.GetAsync(proposal.ZohoEstimateId, ct);
             if (proposal.ZohoOrganizationId != snapshot.OrganizationId || proposal.ZohoDataCenter != snapshot.DataCenter)
                 return "Conecta la organización original de Zoho Books para sincronizar esta propuesta.";
+            if (proposal.ZohoCustomerId != null && proposal.ZohoCustomerId != snapshot.CustomerId)
+                return "El cliente cambió en Zoho Books. Revisa el expediente antes de continuar.";
             ApplySnapshot(proposal, snapshot);
         }
         catch (InvalidOperationException ex) { return ex.Message; }
@@ -82,6 +94,11 @@ public sealed class SolutionProposalWorkflow(ApplicationDbContext db, ZohoBooksE
         var proposal = await db.SolutionProposals.FindAsync([id], ct);
         if (proposal == null) return "No se encontró la propuesta.";
         if (proposal.VoidedAt.HasValue) return null;
+        if (!proposal.HasZohoEstimate)
+            return "La creación en Zoho Books está pendiente de confirmación. Sincroniza su referencia antes de archivar.";
+        if (proposal.ZohoEmailAttemptedAt.HasValue && !proposal.ZohoEmailSentAt.HasValue &&
+            proposal.ZohoStatus is "creating" or "draft")
+            return "Hay un envío pendiente de confirmación en Zoho Books. Revisa y sincroniza la estimación.";
         if (proposal.ProviderSignedAt.HasValue || proposal.ClientServiceContractId.HasValue || proposal.ProjectId.HasValue)
             return "Una propuesta formalizada conserva sus firmas y su expediente.";
         proposal.VoidedAt = proposal.UpdatedAt = DateTime.UtcNow;

@@ -1,4 +1,4 @@
-﻿@page "{id:guid}"
+@page "{id:guid}"
 @model HNControl.Web.Pages.Projects.CloseModel
 @{
     Layout = "_Layout";
@@ -13,5 +13,5 @@
 <form method="post" class="d-flex gap-2">
     <input type="hidden" asp-for="ProjectId" />
     <button class="btn btn-danger" type="submit">Sí, cerrar</button>
-    <a class="btn btn-outline-secondary" asp-page="/Projects/Details" asp-route-id="@Model.ProjectId">Cancelar</a>
+    <a class="btn btn-outline-secondary" asp-page="/Projects/Workspace" asp-route-id="@Model.ProjectId">Cancelar</a>
 </form>

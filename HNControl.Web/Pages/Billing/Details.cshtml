@@ -1,0 +1,95 @@
+@page "/Facturacion/{invoiceId}"
+@model HNControl.Web.Pages.Billing.DetailsModel
+@{
+    ViewData["Title"] = "Factura de Zoho Books";
+    var detail = Model.Detail;
+    var invoice = detail?.Invoice;
+}
+
+<link rel="stylesheet" href="~/css/zoho-billing.css" asp-append-version="true" />
+<div class="zoho-billing">
+    <div><a asp-page="./Index" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left" aria-hidden="true"></i> Volver a facturas</a></div>
+    <header class="zb-hero">
+        <div>
+            <h1>@(invoice is null ? "Factura" : $"Factura {invoice.Number}")</h1>
+            @if (invoice is not null)
+            {
+                <p>@invoice.Customer</p>
+            }
+        </div>
+        @if (detail is not null && invoice is not null)
+        {
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-page-handler="Download" asp-route-invoiceId="@invoice.Id" asp-route-format="pdf" class="btn btn-light">
+                    <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> PDF de Zoho
+                </a>
+                @if (detail.FiscalUuid.HasValue)
+                {
+                    <a asp-page-handler="Download" asp-route-invoiceId="@invoice.Id" asp-route-format="xml" class="btn btn-light">
+                        <i class="bi bi-filetype-xml" aria-hidden="true"></i> XML fiscal
+                    </a>
+                }
+            </div>
+        }
+    </header>
+    @if ((Model.Error ?? Model.DownloadError) is { } error)
+    {
+        <div class="alert alert-warning" role="alert">@error</div>
+    }
+    @if (detail is not null && invoice is not null)
+    {
+        <div class="zb-metrics">
+            <div class="zb-card"><span>Total</span><strong>@IndexModel.Money(invoice.Total, invoice.Currency)</strong></div>
+            <div class="zb-card"><span>Pagos registrados</span><strong>@IndexModel.Money(detail.Payment, invoice.Currency)</strong></div>
+            <div class="zb-card"><span>Saldo pendiente</span><strong>@IndexModel.Money(invoice.Balance, invoice.Currency)</strong></div>
+        </div>
+        <section class="zb-card p-4">
+            <h2>Estado de la factura</h2>
+            <dl class="zb-facts mb-0">
+                <div><dt>Estado</dt><dd><span class="zb-pill @IndexModel.StatusClass(invoice.Status)">@IndexModel.StatusLabel(invoice.Status)</span></dd></div>
+                <div><dt>Emisión</dt><dd>@IndexModel.Date(invoice.Date)</dd></div>
+                <div><dt>Vencimiento</dt><dd>@IndexModel.Date(invoice.DueDate)</dd></div>
+                <div><dt>Último pago</dt><dd>@IndexModel.Date(detail.LastPayment)</dd></div>
+                @if (!string.IsNullOrWhiteSpace(detail.Reference))
+                {
+                    <div><dt>Referencia</dt><dd>@detail.Reference</dd></div>
+                }
+                @if (detail.Credits > 0)
+                {
+                    <div><dt>Créditos aplicados</dt><dd>@IndexModel.Money(detail.Credits, invoice.Currency)</dd></div>
+                }
+                @if (detail.FiscalUuid is { } uuid)
+                {
+                    <div class="zb-fiscal"><dt>UUID fiscal</dt><dd><code>@uuid.ToString("D").ToUpperInvariant()</code></dd></div>
+                }
+            </dl>
+        </section>
+
+        @if (detail.Lines.Count > 0)
+        {
+            <section class="zb-card" aria-labelledby="invoice-lines">
+                <header class="zb-card-heading"><h2 id="invoice-lines">Conceptos</h2></header>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0 zb-invoice-table">
+                        <thead><tr><th scope="col">Concepto</th><th scope="col" class="text-end">Cantidad</th><th scope="col" class="text-end">Precio</th><th scope="col" class="text-end">Importe</th></tr></thead>
+                        <tbody>
+                            @foreach (var line in detail.Lines)
+                            {
+                                <tr>
+                                    <td><strong>@line.Name</strong><div class="small text-secondary zb-line-description">@line.Description</div></td>
+                                    <td class="text-end">@(line.Quantity?.ToString("0.####") ?? "—")</td>
+                                    <td class="text-end text-nowrap">@IndexModel.Money(line.Rate, invoice.Currency)</td>
+                                    <td class="text-end text-nowrap">@IndexModel.Money(line.Total, invoice.Currency)</td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr><th scope="row" colspan="3" class="text-end">Subtotal</th><td class="text-end text-nowrap">@IndexModel.Money(detail.Subtotal, invoice.Currency)</td></tr>
+                            <tr><th scope="row" colspan="3" class="text-end">Impuestos</th><td class="text-end text-nowrap">@IndexModel.Money(detail.Tax, invoice.Currency)</td></tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </section>
+        }
+    }
+</div>

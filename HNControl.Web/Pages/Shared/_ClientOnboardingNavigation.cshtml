@@ -1,0 +1,56 @@
+@model (bool Admin, bool Feasibility, bool Proposals, bool Clients, bool Projects, bool Orders, bool Billing, int FeasibilityCount, int OrderCount)
+@{
+    var path = Context.Request.Path;
+    string Active(string prefix) => path.StartsWithSegments(prefix) ? "active" : "";
+    var orderPage = Model.Admin ? "/Admin/ServiceOrders/Index" : "/ServiceOrders/Index";
+}
+@if (Model.Feasibility)
+{
+    <a class="hn-side-link @Active("/Ventas/Factibilidad")" asp-page="/Sales/Feasibility">
+        <span class="hn-side-icon"><i class="bi bi-pin-map" aria-hidden="true"></i></span>
+        <span class="hn-side-text">Factibilidad</span>
+        @if (Model.FeasibilityCount > 0)
+        {
+            <span class="badge rounded-pill bg-danger ms-auto" title="Levantamientos nuevos">@Model.FeasibilityCount</span>
+        }
+    </a>
+}
+@if (Model.Proposals)
+{
+    <a class="hn-side-link @(path.StartsWithSegments("/Ventas/Propuesta") || path.StartsWithSegments("/Ventas/Propuestas") ? "active" : "")" asp-page="/Sales/Proposals">
+        <span class="hn-side-icon"><i class="bi bi-file-earmark-check" aria-hidden="true"></i></span>
+        <span class="hn-side-text">Propuestas</span>
+    </a>
+}
+@if (Model.Clients)
+{
+    <a class="hn-side-link @Active("/Clients")" asp-page="/Clients/Index">
+        <span class="hn-side-icon"><i class="bi bi-person-badge" aria-hidden="true"></i></span>
+        <span class="hn-side-text">Clientes</span>
+    </a>
+}
+@if (Model.Projects)
+{
+    <a class="hn-side-link @Active("/Projects")" asp-page="/Projects/Index">
+        <span class="hn-side-icon"><i class="bi bi-kanban" aria-hidden="true"></i></span>
+        <span class="hn-side-text">Proyectos</span>
+    </a>
+}
+@if (Model.Orders)
+{
+    <a class="hn-side-link @Active(Model.Admin ? "/Admin/ServiceOrders" : "/ServiceOrders")" asp-page="@orderPage">
+        <span class="hn-side-icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>
+        <span class="hn-side-text">@(Model.Admin ? "Órdenes" : "Mis órdenes")</span>
+        @if (Model.OrderCount > 0)
+        {
+            <span class="badge rounded-pill bg-danger ms-auto">@Model.OrderCount</span>
+        }
+    </a>
+}
+@if (Model.Billing)
+{
+    <a class="hn-side-link @Active("/Facturacion")" href="/Facturacion">
+        <span class="hn-side-icon"><i class="bi bi-receipt-cutoff" aria-hidden="true"></i></span>
+        <span class="hn-side-text">Facturación</span>
+    </a>
+}

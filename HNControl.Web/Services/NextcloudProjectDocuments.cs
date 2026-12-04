@@ -42,6 +42,13 @@ public sealed class NextcloudProjectDocuments(IHttpClientFactory clients, IConfi
         return parts;
     }
 
+    public async Task PrepareProjectFolderAsync(Guid projectId, CancellationToken ct)
+    {
+        var connection = Connection();
+        using var client = NewClient();
+        await EnsureProjectRootAsync(client, connection, projectId, ct);
+    }
+
     public async Task<Listing> ListAsync(Guid projectId, string? folder, CancellationToken ct)
     {
         var connection = Connection();

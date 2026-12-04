@@ -1,0 +1,176 @@
+@page "/Ventas/Propuestas/Nueva"
+@model HNControl.Web.Pages.Sales.ProposalCreateModel
+@using HNControl.Web.Services
+@{
+    ViewData["Title"] = "Nueva estimación";
+    var selected = Model.Survey;
+    var selectedCustomer = Model.ZohoCustomers.FirstOrDefault(x => x.Id == Model.Draft.CustomerId);
+}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+    <div>
+        <a asp-page="./Proposals" asp-route-clientId="@Model.ClientId" class="small text-decoration-none"><i class="bi bi-arrow-left" aria-hidden="true"></i> Propuestas</a>
+        <h1 class="h3 fw-bold mt-2 mb-1">Nueva estimación</h1>
+        @if (selected is not null) { <p class="text-muted mb-0">@selected.Client?.Name · @selected.ExternalId</p> }
+    </div>
+</div>
+
+@if (!Model.ZohoConfigured)
+{
+    <div class="alert alert-warning d-flex flex-wrap align-items-center gap-3" role="status">
+        <span>Conecta Zoho Books para crear estimaciones.</span>
+        @if (Model.CanConfigure)
+        {
+            <a class="btn btn-sm btn-outline-dark" asp-page="/Admin/System/Configuration" asp-route-tab="zoho">Configurar Zoho Books</a>
+        }
+    </div>
+}
+
+@if (selected is null)
+{
+    <section class="card shadow-soft">
+        <div class="card-body p-4">
+            <h2 class="h5">Factibilidad aprobada</h2>
+            @if (Model.Intakes.Count == 0)
+            {
+                <p class="text-muted">Aquí aparecerán las factibilidades viables con un cliente activo y una propuesta pendiente de crear.</p>
+                <a class="btn btn-outline-primary" asp-page="./Feasibility">Ir a Factibilidad</a>
+            }
+            else
+            {
+                <form method="get" class="row align-items-end g-3">
+                    @if (Model.ClientId.HasValue) { <input type="hidden" name="clientId" value="@Model.ClientId" /> }
+                    <div class="col">
+                        <label class="form-label" for="intake">Selecciona la factibilidad</label>
+                        <select class="form-select" id="intake" name="surveyId" required>
+                            <option value="">Seleccionar</option>
+                            @foreach (var item in Model.Intakes)
+                            {
+                                <option value="@item.Id">@item.Client · @item.Reference · @item.Services</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-auto"><button class="btn btn-primary" type="submit">Continuar</button></div>
+                </form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <div asp-validation-summary="ModelOnly" class="text-danger bg-danger-subtle rounded-3 p-2 mb-3"></div>
+    <section class="card shadow-soft mb-3">
+        <div class="card-body p-4">
+            <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
+                <div>
+                    <h2 class="h5 mb-1">Cliente y servicio</h2>
+                    <p class="mb-0">@selected.Services</p>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <a asp-page="./FeasibilityDetail" asp-route-id="@selected.Id" class="btn btn-sm btn-outline-secondary">Ver factibilidad</a>
+                    @if (Model.ZohoConfigured)
+                    {
+                        <a asp-page="./ProposalDetail" asp-route-surveyId="@selected.Id" class="btn btn-sm btn-outline-secondary">Vincular una estimación existente</a>
+                    }
+                </div>
+            </div>
+            @if (Model.ZohoConfigured)
+            {
+                <form method="get" class="row g-2 align-items-end mt-3">
+                    <input type="hidden" name="surveyId" value="@selected.Id" />
+                    <div class="col">
+                        <label class="form-label small" for="zoho-customer-search">Buscar el cliente en Zoho Books</label>
+                        <input type="search" id="zoho-customer-search" class="form-control" name="customerSearch" maxlength="100"
+                               value="@Model.CustomerSearch" placeholder="Nombre o correo" />
+                    </div>
+                    <div class="col-auto"><button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button></div>
+                </form>
+            }
+        </div>
+    </section>
+
+    @if (Model.ZohoConfigured && (Model.ZohoCustomers.Count > 0 || !string.IsNullOrEmpty(Model.Draft.CustomerId)))
+    {
+        <form method="post" data-estimate-form>
+            <input type="hidden" name="SurveyId" value="@selected.Id" />
+            <input type="hidden" asp-for="CustomerSearch" />
+            <section class="card shadow-soft mb-3">
+                <div class="card-body p-4">
+                    <h2 class="h5 mb-3">Datos de la estimación</h2>
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label asp-for="Draft.CustomerId" class="form-label">Cuenta del cliente en Zoho</label>
+                            <select asp-for="Draft.CustomerId" class="form-select" data-estimate-customer required>
+                                <option value="">Seleccionar cliente</option>
+                                @if (selectedCustomer is null && !string.IsNullOrEmpty(Model.Draft.CustomerId)) { <option value="@Model.Draft.CustomerId">Cuenta previamente seleccionada · @Model.Draft.CustomerId</option> }
+                                @foreach (var customer in Model.ZohoCustomers)
+                                {
+                                    <option value="@customer.Id" data-currency="@customer.CurrencyCode">@customer.Name · @customer.Email · @customer.CurrencyCode</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label asp-for="Draft.ExpiryDate" class="form-label">Vigencia hasta <span class="text-muted small">opcional</span></label>
+                            <input asp-for="Draft.ExpiryDate" type="date" class="form-control" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                        </div>
+                    </div>
+                    <partial name="_ClientContactSelector" model='@(new ContactSelectorModel(selected.ClientId!.Value, Model.Draft.Contacts, "Draft.Contacts"))' />
+                    <p class="form-text mb-0">Verifica que el contacto principal y las copias también estén registrados en la cuenta elegida en Zoho Books.</p>
+                </div>
+            </section>
+
+            <section class="card shadow-soft mb-3">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <h2 class="h5 mb-0">Conceptos</h2>
+                        <button class="btn btn-sm btn-outline-primary" type="button" data-estimate-add><i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar concepto</button>
+                    </div>
+                    <div data-estimate-lines class="d-grid gap-3">
+                        @for (var i = 0; i < Model.Draft.Lines.Count; i++)
+                        {
+                            <fieldset class="border rounded-3 p-3" data-estimate-line>
+                                <div class="row g-2 align-items-end">
+                                    <div class="col-lg"><label asp-for="Draft.Lines[i].Name" class="form-label">Concepto</label><input asp-for="Draft.Lines[i].Name" class="form-control" maxlength="160" required /></div>
+                                    <div class="col-5 col-lg-2"><label asp-for="Draft.Lines[i].Quantity" class="form-label">Cantidad</label><input asp-for="Draft.Lines[i].Quantity" type="number" class="form-control" min="0.0001" max="1000000" step="0.0001" data-estimate-quantity required /></div>
+                                    <div class="col-5 col-lg-2"><label asp-for="Draft.Lines[i].Rate" class="form-label">Precio unitario</label><input asp-for="Draft.Lines[i].Rate" type="number" class="form-control" min="0" max="100000000" step="0.0001" data-estimate-rate required /></div>
+                                    <div class="col-auto"><button type="button" class="btn btn-outline-secondary" data-estimate-remove aria-label="Quitar concepto"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
+                                    <div class="col-12"><label asp-for="Draft.Lines[i].Description" class="form-label">Descripción <span class="text-muted small">opcional</span></label><textarea asp-for="Draft.Lines[i].Description" class="form-control" rows="2" maxlength="2000"></textarea></div>
+                                </div>
+                                <details class="mt-2" open="@(!string.IsNullOrWhiteSpace(Model.Draft.Lines[i].ItemId) || !string.IsNullOrWhiteSpace(Model.Draft.Lines[i].TaxId))">
+                                    <summary class="small text-muted">Artículo e impuesto de Zoho</summary>
+                                    <div class="row g-2 mt-1">
+                                        <div class="col-sm"><label asp-for="Draft.Lines[i].ItemId" class="form-label">ID de artículo</label><input asp-for="Draft.Lines[i].ItemId" class="form-control" inputmode="numeric" pattern="[0-9]+" maxlength="32" /></div>
+                                        <div class="col-sm"><label asp-for="Draft.Lines[i].TaxId" class="form-label">ID de impuesto</label><input asp-for="Draft.Lines[i].TaxId" class="form-control" inputmode="numeric" pattern="[0-9]+" maxlength="32" /></div>
+                                    </div>
+                                </details>
+                            </fieldset>
+                        }
+                    </div>
+                    <div class="d-flex justify-content-between gap-2 border-top mt-3 pt-3">
+                        <span class="text-muted">Subtotal antes de impuestos</span><output class="fw-bold" data-estimate-subtotal></output>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card shadow-soft mb-3">
+                <div class="card-body p-4">
+                    <div class="row g-3">
+                        <div class="col-lg-6"><label asp-for="Draft.Notes" class="form-label">Notas al cliente</label><textarea asp-for="Draft.Notes" class="form-control" maxlength="4000" rows="3"></textarea></div>
+                        <div class="col-lg-6"><label asp-for="Draft.Terms" class="form-label">Condiciones comerciales</label><textarea asp-for="Draft.Terms" class="form-control" maxlength="4000" rows="3"></textarea></div>
+                    </div>
+                </div>
+            </section>
+            <div class="d-flex justify-content-end flex-wrap gap-2">
+                <a asp-page="./Proposals" class="btn btn-outline-secondary">Cancelar</a>
+                <button class="btn btn-primary" type="submit"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i> Crear estimación en Zoho</button>
+            </div>
+        </form>
+    }
+    else if (Model.ZohoConfigured)
+    {
+        <div class="alert alert-info">No hay clientes para esa búsqueda. Busca por razón social o correo registrados en Zoho Books.</div>
+    }
+}
+@section Scripts {
+    <script src="~/js/zoho-estimate-form.js" asp-append-version="true" defer></script>
+}

@@ -1,0 +1,78 @@
+.zoho-billing {
+    display: grid;
+    gap: 1rem;
+    margin-inline: auto;
+    max-width: 76rem;
+}
+.zoho-billing .zb-hero {
+    align-items: center;
+    background: linear-gradient(118deg, #101b30, #193d59);
+    border-radius: 1.25rem;
+    color: #fff;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    justify-content: space-between;
+    padding: clamp(1.2rem, 4vw, 2rem);
+}
+.zoho-billing h1 { font-size: clamp(1.55rem, 4vw, 2.15rem); margin: 0; }
+.zoho-billing .zb-hero p { color: #d2e0ee; margin: .45rem 0 0; }
+.zoho-billing h2 { font-size: 1.05rem; font-weight: 700; margin: 0 0 .6rem; }
+.zoho-billing .zb-card {
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 1rem;
+    box-shadow: 0 .2rem .75rem rgb(16 27 48 / 4%);
+    min-width: 0;
+}
+.zoho-billing .zb-filters {
+    align-items: end;
+    display: grid;
+    gap: .75rem;
+    grid-template-columns: minmax(12rem, 2fr) repeat(3, minmax(7.25rem, 1fr)) auto;
+    padding: 1rem;
+}
+.zoho-billing .zb-card-heading, .zoho-billing .zb-pagination {
+    align-items: center;
+    display: flex;
+    gap: .6rem;
+    justify-content: space-between;
+    padding: 1rem 1.2rem;
+}
+.zoho-billing .zb-card-heading h2 { margin: 0; }
+.zoho-billing .zb-card-heading span, .zoho-billing .zb-metrics span,
+.zoho-billing .zb-facts dt { color: var(--bs-secondary-color); font-size: .86rem; }
+.zoho-billing .zb-invoice-table :is(td, th) { padding: .75rem 1rem; }
+.zoho-billing .zb-invoice-table th { font-size: .8rem; white-space: nowrap; }
+.zoho-billing .zb-invoice-table tbody td:first-child { min-width: 11rem; }
+.zoho-billing .zb-pill {
+    background: #eaf0f8;
+    border-radius: 99rem;
+    color: #244469;
+    display: inline-block;
+    font-size: .8rem;
+    font-weight: 600;
+    padding: .28rem .6rem;
+    white-space: nowrap;
+}
+.zoho-billing .zb-pill-ok { background: #dbf3e7; color: #18533e; }
+.zoho-billing .zb-pill-wait { background: #fff0ce; color: #714510; }
+.zoho-billing .zb-pill-issue { background: #fbe7e7; color: #87272b; }
+.zoho-billing .zb-metrics, .zoho-billing .zb-facts {
+    display: grid;
+    gap: .85rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.zoho-billing .zb-metrics .zb-card { padding: 1rem 1.2rem; }
+.zoho-billing .zb-metrics span { display: block; margin-bottom: .25rem; }
+.zoho-billing .zb-metrics strong { font-size: clamp(1.2rem, 2.5vw, 1.6rem); }
+.zoho-billing .zb-facts dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.zoho-billing .zb-fiscal { grid-column: 1 / -1; }
+.zoho-billing .zb-line-description { white-space: pre-line; }
+.zoho-billing .zb-pagination { justify-content: flex-end; }
+@media (max-width: 65rem) {
+    .zoho-billing .zb-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 30rem) {
+    .zoho-billing .zb-filters { grid-template-columns: minmax(0, 1fr); }
+}

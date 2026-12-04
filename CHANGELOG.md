@@ -1,5 +1,12 @@
 # HN Control — notas de versión
 
+## Web 2.6.11 · 4 de diciembre de 2026
+
+- Factibilidad viable abre el formulario para crear la estimación en Zoho Books. Control registra el PDF y confirma el envío comercial desde el expediente.
+- Nuevo tablero de Proyectos con tareas, cronograma y documentos en el expediente de Control. El alta prepara sus recursos privados en OpenProject y Nextcloud.
+- Facturación consulta estados, saldos, PDF y XML timbrado en Zoho Books. Su conexión se administra en la pestaña Zoho Books de Configuración.
+- Menú ordenado según el flujo de alta. Se retiraron Ventas anterior, Reseller, Inversiones y los tickets de la ficha de Clientes.
+
 ## Web 2.6.10 · 4 de diciembre de 2026
 
 - Dictamen viable abre Propuestas de solución. El no viable se archiva y puede reabrirse con motivo e historial. Las órdenes se generan desde el proyecto.

@@ -1,4 +1,4 @@
-﻿@page
+@page
 @model HNControl.Web.Pages.Admin.Security.Roles.CreateModel
 @{
     Layout = "_Layout";
@@ -187,8 +187,6 @@
             const deps = {
                 'Clients.Edit': ['Clients.View'],
                 'Projects.Edit': ['Projects.View'],
-                'Projects.Investments.Edit': ['Projects.Investments.View'],
-                'Projects.Resellers.Edit': ['Projects.Resellers.View'],
                 'Projects.Delivery.Edit': ['Projects.Delivery.View'],
                 'Sales.Manage': ['Sales.ViewAll'],
                 'Sales.Workflow.Move': ['Sales.ViewOwn'],
@@ -229,16 +227,10 @@
                 const out = [];
                 if (has(a, 'Clients.View')) out.push('Clientes');
                 if (has(a, 'Projects.View')) out.push('Proyectos > Base');
-                if (has(a, 'Projects.Investments.View')) out.push('Proyectos > Inversiones');
-                if (has(a, 'Projects.Resellers.View')) out.push('Proyectos > Reseller');
                 if (has(a, 'Projects.Delivery.View')) out.push('Proyectos > Formato de entrega');
-                if (has(a, 'Sales.ViewOwn') || has(a, 'Sales.ViewAll')) out.push('Ventas > Dashboard');
-                if (has(a, 'Sales.Workflow.Move') || has(a, 'Sales.Workflow.Assign')) out.push('Ventas > Workflow');
-                if (has(a, 'Sales.Manage') || has(a, 'Sales.ViewAll')) out.push('Ventas > Gestion');
-                if (has(a, 'Sales.Quotes.View')) out.push('Ventas > Cotizaciones');
-                if (has(a, 'Sales.Catalog.View')) out.push('Ventas > Catálogo');
-                if (has(a, 'Sales.Prospects.View')) out.push('Ventas > Prospectos');
-                if (has(a, 'Billing.ViewOwn') || has(a, 'Billing.ViewAll')) out.push('Facturacion');
+                if (has(a, 'Sales.Feasibility.View') || has(a, 'Sales.Feasibility.Manage')) out.push('Factibilidad');
+                if (has(a, 'Sales.Feasibility.View') && (has(a, 'Sales.Quotes.View') || has(a, 'Clients.Edit'))) out.push('Propuestas');
+                if (has(a, 'Billing.ViewAll')) out.push('Facturacion');
                 if (has(a, 'Employees.OrgChart.View')) out.push('Empleados > Organigrama');
                 if (has(a, 'Inventory.View')) out.push('Inventario');
                 if (has(a, 'Tickets.View')) out.push('Tickets');

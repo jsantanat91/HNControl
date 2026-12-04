@@ -24,6 +24,7 @@ public class FeasibilityDetailModel(
     public bool IsDecided => Survey.DecidedAt != null && Survey.Status is LevantamientoSurveyStatus.Feasible or LevantamientoSurveyStatus.NotFeasible or LevantamientoSurveyStatus.Quoted;
     public bool CanReview { get; set; }
     public bool CanOpenProposal { get; set; }
+    public bool CanCreateProposal { get; set; }
     public Guid? CurrentProposalId { get; set; }
     public bool CanReopen => CanReview && Order == null && CurrentProposalId == null
         && Survey.Status is LevantamientoSurveyStatus.Feasible or LevantamientoSurveyStatus.NotFeasible or LevantamientoSurveyStatus.Quoted;
@@ -71,6 +72,7 @@ public class FeasibilityDetailModel(
         Order = survey.ServiceOrder;
         CanReview = await CanReviewAsync();
         CanOpenProposal = await SolutionProposalWorkflow.CanViewAsync(User, actions);
+        CanCreateProposal = await SolutionProposalWorkflow.CanManageAsync(User, actions);
         CurrentProposalId = await db.SolutionProposals.Where(x => x.SurveyId == id && x.VoidedAt == null)
             .Select(x => (Guid?)x.Id).SingleOrDefaultAsync();
         DecisionHistory = LevantamientoSurveyService.DecisionHistory(survey);

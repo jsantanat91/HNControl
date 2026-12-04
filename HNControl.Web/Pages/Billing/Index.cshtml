@@ -1,0 +1,119 @@
+@page "/Facturacion"
+@model HNControl.Web.Pages.Billing.IndexModel
+@{
+    ViewData["Title"] = "Facturación";
+    var invoices = Model.Invoices;
+}
+
+<link rel="stylesheet" href="~/css/zoho-billing.css" asp-append-version="true" />
+<div class="zoho-billing">
+    <header class="zb-hero">
+        <div>
+            <h1>Facturación</h1>
+            <p>Consulta facturas, pagos y comprobantes de Zoho Books.</p>
+        </div>
+        @if (Model.CanConfigure)
+        {
+            <a asp-page="/Admin/System/Configuration" asp-route-tab="zoho" class="btn btn-light">
+                <i class="bi bi-gear" aria-hidden="true"></i> Configurar Zoho Books
+            </a>
+        }
+    </header>
+
+    @if (!Model.Configured)
+    {
+        <section class="zb-card p-4">
+            <h2>Conexión pendiente</h2>
+            <p class="text-secondary mb-0">El administrador puede habilitar la lectura de facturas con el permiso <code>ZohoBooks.invoices.READ</code>.</p>
+        </section>
+    }
+    else
+    {
+        <form method="get" class="zb-card zb-filters" aria-label="Filtros de facturación">
+            <div>
+                <label asp-for="Search" class="form-label">Buscar factura</label>
+                <input asp-for="Search" type="search" class="form-control" maxlength="100" placeholder="Folio, cliente o referencia" />
+            </div>
+            <div>
+                <label asp-for="Status" class="form-label">Estado</label>
+                <select asp-for="Status" class="form-select">
+                    <option value="">Todos</option>
+                    @foreach (var status in IndexModel.StatusOptions)
+                    {
+                        <option value="@status">@IndexModel.StatusLabel(status)</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label asp-for="From" class="form-label">Emisión desde</label>
+                <input asp-for="From" class="form-control" type="date" />
+            </div>
+            <div>
+                <label asp-for="Until" class="form-label">Emisión hasta</label>
+                <input asp-for="Until" class="form-control" type="date" />
+            </div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button>
+                <a asp-page="./Index" class="btn btn-outline-secondary">Limpiar</a>
+            </div>
+        </form>
+        @if (Model.Error is { } error)
+        {
+            <div class="alert alert-warning" role="alert">@error</div>
+        }
+        @if (invoices is not null)
+        {
+            <section class="zb-card" aria-labelledby="invoice-list">
+                <header class="zb-card-heading">
+                    <h2 id="invoice-list">Facturas</h2>
+                    <span>Página @Model.PageNumber</span>
+                </header>
+                @if (invoices.Rows.Count == 0)
+                {
+                    <p class="text-secondary p-4 mb-0">No se encontraron facturas para estos filtros.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0 zb-invoice-table">
+                            <thead>
+                                <tr><th scope="col">Folio y cliente</th><th scope="col">Estado</th><th scope="col">Emisión</th><th scope="col">Vencimiento</th><th scope="col" class="text-end">Total</th><th scope="col" class="text-end">Saldo</th><th scope="col"><span class="visually-hidden">Detalle</span></th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in invoices.Rows)
+                                {
+                                    <tr>
+                                        <td><strong>@(string.IsNullOrWhiteSpace(row.Number) ? row.Id : row.Number)</strong><div class="text-secondary small">@row.Customer</div></td>
+                                        <td><span class="zb-pill @IndexModel.StatusClass(row.Status)">@IndexModel.StatusLabel(row.Status)</span></td>
+                                        <td class="text-nowrap">@IndexModel.Date(row.Date)</td>
+                                        <td class="text-nowrap">@IndexModel.Date(row.DueDate)</td>
+                                        <td class="text-nowrap text-end">@IndexModel.Money(row.Total, row.Currency)</td>
+                                        <td class="text-nowrap text-end fw-semibold">@IndexModel.Money(row.Balance, row.Currency)</td>
+                                        <td class="text-end"><a asp-page="./Details" asp-route-invoiceId="@row.Id" class="btn btn-sm btn-outline-primary">Ver factura</a></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                @if (Model.PageNumber > 1 || invoices.HasMore)
+                {
+                    <nav aria-label="Páginas de facturas" class="zb-pagination">
+                        @if (Model.PageNumber > 1)
+                        {
+                            <a asp-page="./Index" asp-route-pageNumber="@(Model.PageNumber - 1)" asp-route-search="@Model.Search"
+                               asp-route-status="@Model.Status" asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-until="@Model.Until?.ToString("yyyy-MM-dd")"
+                               class="btn btn-sm btn-outline-secondary">Anterior</a>
+                        }
+                        @if (invoices.HasMore && Model.PageNumber < 2000)
+                        {
+                            <a asp-page="./Index" asp-route-pageNumber="@(Model.PageNumber + 1)" asp-route-search="@Model.Search"
+                               asp-route-status="@Model.Status" asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-until="@Model.Until?.ToString("yyyy-MM-dd")"
+                               class="btn btn-sm btn-outline-secondary">Siguiente</a>
+                        }
+                    </nav>
+                }
+            </section>
+        }
+    }
+</div>

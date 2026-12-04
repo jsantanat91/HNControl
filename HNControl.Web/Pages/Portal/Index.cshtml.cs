@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
@@ -45,7 +45,6 @@ public class IndexModel : PageModel
     public List<ContactVm> Contacts { get; set; } = new();
     public List<DomiciliationVm> Domiciliations { get; set; } = new();
     public string PayerEmailHint { get; set; } = "";
-    public string PublicQuoteUrl { get; set; } = "";
 
     [BindProperty]
     public TicketInput TicketForm { get; set; } = new();
@@ -354,13 +353,6 @@ public class IndexModel : PageModel
         Client = await _db.Clients.FirstOrDefaultAsync(c => c.Id == clientId);
         if (Client == null) return;
         ClientCode = Client.ClientCode ?? "";
-        if (string.IsNullOrWhiteSpace(Client.PublicQuoteToken))
-        {
-            Client.PublicQuoteToken = Convert.ToHexString(Guid.NewGuid().ToByteArray()).ToLowerInvariant();
-            await _db.SaveChangesAsync();
-        }
-        PublicQuoteUrl = $"{Request.Scheme}://{Request.Host}/cotizar/{Client.PublicQuoteToken}";
-
         TicketForm.ContactoNombre = Client.ContactName ?? "";
         TicketForm.ContactoCorreo = Client.Email ?? "";
         TicketForm.ContactoTelefono = Client.Phone ?? "";

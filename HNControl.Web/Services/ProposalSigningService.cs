@@ -50,7 +50,8 @@ public sealed class ProposalSigningService(ApplicationDbContext db, IFileStorage
             if (source.PageCount == 0) throw new InvalidOperationException("La estimación no contiene páginas para firmar.");
             // Persist the fallback recipient too, so changes to the directory cannot replace the signer.
             selection.Configured = true;
-            proposal.NotificationContactsJson = await ClientContactRouting.CaptureAsync(db, proposal.ClientId, selection);
+            proposal.NotificationContactsJson = await ClientContactRouting.CaptureAsync(db, proposal.ClientId, selection,
+                proposal.NotificationContactsJson);
             proposal.SigningIssuedAt = DateTime.UtcNow;
         }
         if (proposal.SigningTokenExpiresAt <= DateTime.UtcNow || string.IsNullOrEmpty(proposal.SigningToken))

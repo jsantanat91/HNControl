@@ -1,4 +1,3 @@
-.pp-hero,
 .pp-tools,
 .pp-pagination {
     display: flex;
@@ -7,15 +6,11 @@
     flex-wrap: wrap;
     gap: .7rem;
 }
-.project-plan .pp-hero h1 { margin: .35rem 0; }
-.project-plan .pp-hero p { margin: 0; }
-.pp-project { color: #bcdfeb; font-size: .9rem; font-weight: 650; overflow-wrap: anywhere; }
 .pp-tools { margin: 1rem 0; }
 .pp-tools nav,
 .pp-types { display: flex; flex-wrap: wrap; gap: .45rem; }
 .pp-types { margin-bottom: 1rem; }
 .pp-setup { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1.1rem; }
-.pp-setup input { width: 12rem; }
 .pp-editor-head { flex-wrap: wrap; }
 .pp-editor-head > div { flex: 1; min-width: 12rem; overflow-wrap: anywhere; }
 .pp-field-label { display: block; margin-bottom: .4rem; color: #455a71; font-weight: 650; }

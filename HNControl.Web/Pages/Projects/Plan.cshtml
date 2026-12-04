@@ -1,5 +1,6 @@
 @page "{id:guid}"
 @using HNControl.Web.Models
+@using HNControl.Web.Pages.Projects
 @using HNControl.Web.Services
 @model HNControl.Web.Pages.Projects.PlanModel
 @{
@@ -15,23 +16,7 @@
 <link rel="stylesheet" href="~/css/project-workspace.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/project-plan.css" asp-append-version="true" />
 <div class="project-workspace project-plan">
-    <a class="btn btn-sm btn-outline-secondary mb-3" asp-page="./Workspace" asp-route-id="@project.Id">
-        <i class="bi bi-arrow-left" aria-hidden="true"></i> Expediente del proyecto
-    </a>
-    <header class="pw-hero pp-hero">
-        <div>
-            <div class="pp-project">@project.Title</div>
-            <h1>Plan de trabajo</h1>
-            <p>@project.Client?.Name</p>
-        </div>
-        @if (Model.CanEdit && schedule is not null)
-        {
-            <a class="btn btn-light" asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
-               asp-route-pageNumber="@pageNumber" asp-route-newPackage="true" asp-fragment="paquete">
-                <i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo paquete
-            </a>
-        }
-    </header>
+    <partial name="_ProjectHeading" model='new ProjectHeading(project, "plan", false, Model.Workspace.GoLiveAt.HasValue)' />
 
     @if (Model.Notice is { } notice) { <div class="alert alert-success mt-3" role="status">@notice</div> }
     @if (Model.Error is { } error) { <div class="alert alert-danger mt-3" role="alert">@error</div> }
@@ -43,24 +28,14 @@
                 <span class="pw-icon"><i class="bi bi-diagram-3" aria-hidden="true"></i></span>
                 <div>
                     <h2 id="pp-connection">Preparar plan</h2>
-                    <p>@(Model.IsConfigured ? "Crea un plan privado o vincula uno existente para gestionar los paquetes." : "El administrador debe configurar la conexión de OpenProject en Control.")</p>
+                    <p>@(Model.IsConfigured ? "Prepara el plan de este cliente en OpenProject." : "El administrador debe configurar la conexión de OpenProject en Control.")</p>
                 </div>
             </header>
             @if (Model.CanConnect)
             {
                 <div class="pp-setup">
                     <form method="post" asp-page-handler="Connect" asp-route-id="@project.Id">
-                        <input type="hidden" name="revision" value="@Model.Workspace.Revision" />
-                        <input type="hidden" name="create" value="true" />
-                        <button type="submit" class="btn btn-primary">Crear plan privado</button>
-                    </form>
-                    <form method="post" asp-page-handler="Connect" asp-route-id="@project.Id">
-                        <input type="hidden" name="revision" value="@Model.Workspace.Revision" />
-                        <label class="form-label" for="openProjectId">ID del proyecto existente</label>
-                        <div class="d-flex flex-wrap gap-2">
-                            <input class="form-control" type="number" id="openProjectId" name="openProjectId" min="1" required />
-                            <button type="submit" class="btn btn-outline-primary">Vincular proyecto</button>
-                        </div>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Preparar plan</button>
                     </form>
                 </div>
             }
@@ -83,6 +58,13 @@
             <div class="d-flex flex-wrap align-items-center gap-2">
                 @if (!Model.CanEdit) { <span class="pw-badge">Solo lectura</span> }
                 @if (schedule is not null) { <span class="pw-badge pw-badge-done">@schedule.Total @(schedule.Total == 1 ? "paquete" : "paquetes")</span> }
+                @if (Model.CanEdit && schedule is not null)
+                {
+                    <a class="btn btn-primary" asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
+                       asp-route-pageNumber="@pageNumber" asp-route-newPackage="true" asp-fragment="paquete">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva tarea
+                    </a>
+                }
             </div>
         </div>
 

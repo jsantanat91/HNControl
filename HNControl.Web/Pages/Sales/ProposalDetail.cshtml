@@ -19,6 +19,8 @@
 
 @if (Model.Error != null) { <div class="alert alert-danger" role="alert">@Model.Error</div> }
 @if (Model.Message != null) { <div class="alert alert-success" role="status">@Model.Message</div> }
+@if (Model.ProposalCreateError != null) { <div class="alert alert-warning" role="alert">@Model.ProposalCreateError</div> }
+@if (Model.ProposalCreateMessage != null) { <div class="alert alert-success" role="status">@Model.ProposalCreateMessage</div> }
 
 @if (p == null)
 {
@@ -35,11 +37,12 @@
             }
             else if (!Model.ZohoConfigured)
             {
-                <p class="mb-0">La factibilidad está lista. Configura el acceso de lectura a Zoho Books para habilitar la vinculación.</p>
+                <p class="mb-0">Conecta Zoho Books para trabajar con las estimaciones de esta factibilidad.</p>
+                @if (Model.CanStartProject) { <a class="btn btn-outline-primary mt-2" asp-page="/Admin/System/Configuration" asp-route-tab="zoho">Configurar Zoho Books</a> }
             }
             else
             {
-                <p class="text-muted">Prepara y envía la estimación en Zoho Books. Copia aquí el ID numérico del registro para traer el estado y el PDF.</p>
+                <p class="text-muted">Para una estimación que ya existe en Zoho Books, registra su ID para consultar el estado y descargar el PDF.</p>
                 <form method="post" asp-page-handler="Link">
                     <input type="hidden" name="surveyId" value="@survey.Id" />
                     <div class="row g-2 align-items-end">
@@ -47,6 +50,7 @@
                         <div class="col-sm-auto"><button type="submit" class="btn btn-primary"><i class="bi bi-link-45deg"></i> Vincular y descargar</button></div>
                     </div>
                 </form>
+                <a class="btn btn-outline-secondary mt-3" asp-page="./ProposalCreate" asp-route-surveyId="@survey.Id">Crear una nueva estimación</a>
             }
         </div>
     </section>
@@ -59,7 +63,7 @@ else
             <div class="card shadow-soft border-0 h-100">
                 <div class="card-header fw-semibold d-flex justify-content-between gap-2 flex-wrap"><span>Estimación Zoho Books</span><span class="badge rounded-pill text-bg-light border">@ProposalsModel.ZohoLabel(p.ZohoStatus)</span></div>
                 <div class="card-body">
-                    <dl class="row small mb-2"><dt class="col-5">Cliente en Zoho</dt><dd class="col-7">@p.ZohoCustomerName</dd><dt class="col-5">ID Zoho</dt><dd class="col-7 text-break">@p.ZohoEstimateId</dd><dt class="col-5">Última consulta</dt><dd class="col-7">@(p.SyncedAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Pendiente")</dd></dl>
+                    <dl class="row small mb-2"><dt class="col-5">Cliente en Zoho</dt><dd class="col-7">@p.ZohoCustomerName</dd><dt class="col-5">@(p.HasZohoEstimate ? "ID de Zoho" : "Referencia de Control")</dt><dd class="col-7 text-break">@p.ZohoEstimateId</dd><dt class="col-5">Última consulta</dt><dd class="col-7">@(p.SyncedAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Pendiente")</dd></dl>
                     @if (p.SigningIssuedAt.HasValue) { <p class="small text-muted">La revisión enviada a firma está guardada con su huella SHA-256. La sincronización consulta el estado comercial.</p> }
                     <div class="d-flex gap-2 flex-wrap">
                         @if (p.PdfBytes is { Length: > 0 }) { <a class="btn btn-outline-primary" asp-page-handler="Pdf" asp-route-id="@p.Id"><i class="bi bi-file-earmark-pdf"></i> Descargar PDF de Zoho</a> }
@@ -68,7 +72,38 @@ else
                             <form method="post" asp-page-handler="Sync" asp-route-id="@p.Id"><button type="submit" class="btn btn-outline-secondary"><i class="bi bi-arrow-repeat"></i> Sincronizar</button></form>
                         }
                     </div>
-                    @if (!archived && Model.CanManage && !p.ProviderSignedAt.HasValue && p.ClientServiceContractId == null)
+                    @if (Model.EstimateRecipients is { } recipients)
+                    {
+                        <div class="rounded-3 border bg-light p-3 mt-3">
+                            <h2 class="h6 mb-2">Envío comercial por Zoho Books</h2>
+                            <p class="small mb-1"><strong>Para</strong> @recipients.Primary.Email</p>
+                            @if (recipients.Copies.Count > 0) { <p class="small mb-1"><strong>Copia</strong> @string.Join(", ", recipients.Copies.Select(x => x.Email))</p> }
+                            @if (p.ZohoEmailSentAt is { } sent)
+                            {
+                                <p class="small text-success mb-0 mt-2"><i class="bi bi-check-circle" aria-hidden="true"></i> Envío confirmado @sent.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</p>
+                            }
+                            else if (p.ZohoEmailAttemptedAt.HasValue)
+                            {
+                                @if (p.ZohoStatus is "sent" or "accepted" or "declined" or "expired" or "invoiced")
+                                {
+                                    <p class="small text-muted mb-0 mt-2">Estado confirmado en Zoho Books: @ProposalsModel.ZohoLabel(p.ZohoStatus).</p>
+                                }
+                                else
+                                {
+                                    <p class="small text-warning-emphasis mb-0 mt-2">Envío pendiente de confirmar. Verifica el estado y sincroniza.</p>
+                                }
+                            }
+                            else if (!archived && p.ZohoStatus == "draft" && p.PdfBytes is { Length: > 0 } && Model.ZohoConfigured)
+                            {
+                                <form method="post" asp-page-handler="Send" asp-route-id="@p.Id" class="mt-2"
+                                      onsubmit="return confirm('¿Enviar la estimación a los destinatarios indicados?');">
+                                    <button class="btn btn-primary" type="submit"><i class="bi bi-envelope" aria-hidden="true"></i> Enviar por Zoho Books</button>
+                                </form>
+                            }
+                        </div>
+                    }
+                    @if (!archived && Model.CanManage && p.HasZohoEstimate && !p.ProviderSignedAt.HasValue && p.ClientServiceContractId == null
+                        && (!p.ZohoEmailAttemptedAt.HasValue || p.ZohoEmailSentAt.HasValue || p.ZohoStatus != "draft"))
                     {
                         <details class="border-top mt-3 pt-3">
                             <summary class="small fw-semibold">Sustituir esta revisión</summary>
@@ -94,7 +129,10 @@ else
                     else
                     {
                         <div class="d-flex gap-2 flex-wrap">
-                            @if (Model.CanManage) { <a class="btn btn-outline-primary" asp-page="/Sales/ProposalSigning" asp-route-id="@p.Id"><i class="bi bi-pen"></i> Gestionar firmas</a> }
+                            @if (Model.CanManage && (p.SigningIssuedAt.HasValue || (ProposalSigningService.IsZohoReady(p.ZohoStatus) && p.PdfBytes is { Length: > 0 })))
+                            {
+                                <a class="btn btn-outline-primary" asp-page="/Sales/ProposalSigning" asp-route-id="@p.Id"><i class="bi bi-pen"></i> Gestionar firmas</a>
+                            }
                             @if (p.IsFullySigned) { <a class="btn btn-outline-primary" asp-page="/Sales/ProposalSigning" asp-page-handler="DownloadPdf" asp-route-id="@p.Id"><i class="bi bi-file-earmark-check"></i> PDF con ambas firmas</a> }
                             @if (p.IsFullySigned && Model.CanManage && p.ClientServiceContractId == null)
                             {
@@ -114,6 +152,7 @@ else
                             }
                         </div>
                         @if (p.ClientServiceContractId.HasValue && !Model.ContractSigned) { <p class="form-text mt-2 mb-0">El proyecto se habilita con el contrato firmado por ambas partes.</p> }
+                        else if (!ProposalSigningService.IsZohoReady(p.ZohoStatus)) { <p class="form-text mt-2 mb-0">Envía la estimación comercial para habilitar las firmas de la propuesta.</p> }
                         else if (!p.IsFullySigned) { <p class="form-text mt-2 mb-0">El contrato se habilita cuando firman el cliente y HN Solutions.</p> }
                     }
                 </div>

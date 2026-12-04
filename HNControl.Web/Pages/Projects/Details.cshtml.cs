@@ -1,4 +1,4 @@
-﻿using HNControl.Web.Data;
+using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
 using Microsoft.AspNetCore.Hosting;
@@ -76,101 +76,7 @@ public class DetailsModel : PageModel
     public List<AccessRow> AccessRows { get; set; } = new();
     public List<ClientServiceContract> LinkedContracts { get; set; } = new();
 
-    public async Task<IActionResult> OnGetAsync(Guid id)
-    {
-        await EnsureProjectActivityColumnsAsync();
-
-        var isAdmin = AppRoles.IsGlobalAdmin(User);
-        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-
-        Project = await _db.Projects
-            .Include(p => p.Client)
-            .Include(p => p.AssignedEmployee)
-            .Include(p => p.Accesses)
-            .FirstOrDefaultAsync(p => p.Id == id);
-
-        if (Project == null) return NotFound();
-
-        if (!isAdmin && userId != Project.AssignedUserId)
-            return Forbid();
-
-        ClientName = Project.Client?.Name ?? "";
-        Responsible = Project.AssignedEmployee?.FullName ?? Project.AssignedUserId;
-        IsOverdue = Project.Status == ProjectStatus.Open && Project.EstimatedEndDate < DateTime.UtcNow;
-        IsDueSoon = Project.Status == ProjectStatus.Open && !IsOverdue && Project.EstimatedEndDate <= DateTime.UtcNow.AddHours(72);
-
-        if (Project.Status == ProjectStatus.Closed)
-        {
-            SlaLabel = "Cerrado";
-            SlaCss = "bg-secondary";
-        }
-        else if (IsOverdue)
-        {
-            SlaLabel = "SLA vencido";
-            SlaCss = "bg-danger";
-        }
-        else if (IsDueSoon)
-        {
-            SlaLabel = "Por vencer";
-            SlaCss = "bg-warning text-dark";
-        }
-
-        Project.Activities = await LoadProjectActivitiesSafeAsync(Project.Id);
-        GanttTotalDays = Math.Max(1, Project.Activities.Sum(a => Math.Max(1, a.PlannedDays)));
-        GanttElapsedDays = Math.Max(0, Project.Activities.Where(a => a.IsCompleted).Sum(a => Math.Max(1, a.PlannedDays)));
-        GanttProgressPercent = Math.Round((GanttElapsedDays * 100d) / GanttTotalDays, 1);
-        BuildActivityGantt(Project);
-
-        EmployeeOptions = await _db.EmployeeProfiles
-            .AsNoTracking()
-            .Where(x => x.IsActive)
-            .OrderBy(x => x.FullName)
-            .Select(x => new EmployeeOptionVm(x.UserId, x.FullName))
-            .ToListAsync();
-
-        foreach (var a in Project.Accesses.OrderBy(x => x.Label))
-        {
-            var canView = isAdmin || (userId == Project.AssignedUserId);
-            var plain = canView ? _protector.Unprotect(a.PasswordProtected) : "";
-
-            AccessRows.Add(new AccessRow(
-                "Proyecto",
-                a.Label,
-                a.HostOrUrl,
-                a.Username,
-                canView,
-                plain,
-                a.Notes
-            ));
-        }
-
-        LinkedContracts = await _db.ClientServiceContracts
-            .AsNoTracking()
-            .Where(c => c.ProjectId == Project.Id)
-            .OrderBy(c => c.ServiceType)
-            .ThenBy(c => c.Label)
-            .ToListAsync();
-
-        foreach (var c in LinkedContracts.Where(x =>
-                     !string.IsNullOrWhiteSpace(x.PortalUrl)
-                     || !string.IsNullOrWhiteSpace(x.PortalUsername)
-                     || !string.IsNullOrWhiteSpace(x.PortalPasswordProtected)))
-        {
-            var canView = isAdmin || (userId == Project.AssignedUserId);
-            var plain = canView ? _protector.Unprotect(c.PortalPasswordProtected) : "";
-            AccessRows.Add(new AccessRow(
-                "Contrato",
-                c.Label,
-                c.PortalUrl,
-                c.PortalUsername,
-                canView,
-                plain,
-                $"Cuenta: {c.AccountNumber} · Contrato: {c.ContractNumber}"
-            ));
-        }
-
-        return Page();
-    }
+    public IActionResult OnGet(Guid id) => RedirectToPage("/Projects/Workspace", new { id });
 
     public async Task<IActionResult> OnPostAddActivityAsync()
     {

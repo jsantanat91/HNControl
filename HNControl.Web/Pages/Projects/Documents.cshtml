@@ -1,4 +1,5 @@
 @page "{id:guid}"
+@using HNControl.Web.Pages.Projects
 @model HNControl.Web.Pages.Projects.DocumentsModel
 @{
     ViewData["Title"] = "Documentos del proyecto";
@@ -17,11 +18,7 @@
 
 <link rel="stylesheet" href="~/css/project-workspace.css" asp-append-version="true" />
 <div class="project-workspace">
-    <div class="mb-3"><a asp-page="./Workspace" asp-route-id="@id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left" aria-hidden="true"></i> Volver al expediente</a></div>
-    <header class="pw-hero mb-3">
-        <h1>Documentos del proyecto</h1>
-        <p class="mb-0">@Model.Project.Title · @Model.Project.Client?.Name</p>
-    </header>
+    <partial name="_ProjectHeading" model='new ProjectHeading(Model.Project, "documentos", false)' />
     @if (!string.IsNullOrWhiteSpace(Model.Notice)) { <div class="alert alert-success" role="status">@Model.Notice</div> }
     @if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-warning" role="alert">@Model.Error</div> }
 
@@ -83,6 +80,12 @@
             {
                 <p class="text-muted mb-0">No se encontró esta carpeta.</p>
             }
+            else if ((listing?.Exists == false || listing is null) && Model.CanWrite && Model.Folder.Length == 0)
+            {
+                <form method="post" asp-page-handler="Prepare" asp-route-id="@id">
+                    <button type="submit" class="btn btn-outline-primary"><i class="bi bi-folder-plus" aria-hidden="true"></i> Preparar carpeta del proyecto</button>
+                </form>
+            }
             else if (listing is not null)
             {
                 <p class="text-muted mb-0">Aún no hay documentos en esta carpeta.</p>
@@ -91,7 +94,7 @@
         @if (canUpload)
         {
             <div class="pw-provider-grid">
-                <section class="pw-card card">
+                <section class="pw-card card" id="subir-documento">
                     <h2 class="h5">Subir archivo</h2>
                     <form method="post" asp-page-handler="Upload" asp-route-id="@id" asp-route-folder="@Model.Folder" enctype="multipart/form-data">
                         <label class="form-label" for="project-document">Selecciona el documento</label>

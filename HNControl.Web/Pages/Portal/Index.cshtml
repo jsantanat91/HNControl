@@ -251,19 +251,11 @@
                     <div class="pf-card-head pf-card-head-split">
                         <span class="pf-card-head-title">
                             <svg viewBox="0 0 24 24" class="pf-ic"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                            Contratos y cotización
+                            Contratos
                         </span>
                         <span class="pf-count">@Model.ActiveContracts.Count contrato(s)</span>
                     </div>
                     <div class="pf-card-body">
-                        <div class="pf-inset mb-3">
-                            <div class="pf-inset-title">Liga pública para cotizar</div>
-                            <div class="pf-muted mb-2">Comparte esta liga para capturar cotizaciones del cliente.</div>
-                            <div class="pf-copyrow">
-                                <input class="pf-input" readonly value="@Model.PublicQuoteUrl" />
-                                <a class="pf-btn pf-btn-ghost" href="@Model.PublicQuoteUrl" target="_blank" rel="noopener">Abrir</a>
-                            </div>
-                        </div>
                         @if (!Model.ActiveContracts.Any())
                         {
                             <div class="pf-empty">Sin contratos activos.</div>

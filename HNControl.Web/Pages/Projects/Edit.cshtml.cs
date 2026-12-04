@@ -24,6 +24,7 @@ public class EditModel : PageModel
     [BindProperty] public InputModel Input { get; set; } = new();
 
     public string? Error { get; set; }
+    public bool ClientLocked { get; private set; }
 
     public class InputModel
     {
@@ -48,12 +49,12 @@ public class EditModel : PageModel
         [MaxLength(400)]
         public string Objective { get; set; } = "";
 
-        [MaxLength(800)]
+        [MaxLength(1200)]
         public string Scope { get; set; } = "";
 
-        public string Description { get; set; } = "";
-        public string AccessNotes { get; set; } = "";
-        public string Comments { get; set; } = "";
+        [MaxLength(4000)] public string Description { get; set; } = "";
+        [MaxLength(8000)] public string AccessNotes { get; set; } = "";
+        [MaxLength(2000)] public string Comments { get; set; } = "";
         public List<Guid> ContractIds { get; set; } = new();
     }
 
@@ -62,6 +63,7 @@ public class EditModel : PageModel
         var p = await _db.Projects.FirstOrDefaultAsync(x => x.Id == id);
         if (p == null) return NotFound();
         if (p.Status == ProjectStatus.Closed) return RedirectToPage("/Projects/Workspace", new { id });
+        ClientLocked = await IsClientLockedAsync(id);
 
         var linkedContractIds = await _db.ClientServiceContracts
             .Where(c => c.ProjectId == p.Id)
@@ -85,7 +87,7 @@ public class EditModel : PageModel
         };
 
         await LoadListsAsync();
-        await LoadContractItemsAsync(Input.ClientId, Input.ContractIds);
+        await LoadContractItemsAsync(Input.ClientId, p.Id, Input.ContractIds);
         return Page();
     }
 
@@ -95,13 +97,26 @@ public class EditModel : PageModel
         if (p == null) return NotFound();
         if (p.Status == ProjectStatus.Closed) return RedirectToPage("/Projects/Workspace", new { id = p.Id });
 
+        ClientLocked = await IsClientLockedAsync(p.Id);
+        if (ClientLocked && Input.ClientId != p.ClientId)
+        {
+            var changed = Input.ClientId != Guid.Empty;
+            Input.ClientId = p.ClientId;
+            ModelState.Remove("Input.ClientId");
+            if (changed) ModelState.AddModelError("Input.ClientId", "Este expediente conserva el cliente con el que se registró.");
+        }
+
         await LoadListsAsync();
-        await LoadContractItemsAsync(Input.ClientId, Input.ContractIds);
+        await LoadContractItemsAsync(Input.ClientId, p.Id, Input.ContractIds);
         if (!await _db.Clients.AnyAsync(c => c.Id == Input.ClientId && !c.IsTemporaryLead))
             ModelState.AddModelError("Input.ClientId", "Selecciona un cliente registrado.");
+        if (!await _db.EmployeeProfiles.AnyAsync(e => e.UserId == Input.ResponsibleUserId))
+            ModelState.AddModelError("Input.ResponsibleUserId", "Selecciona el responsable del proyecto.");
         var selectedContracts = Input.ContractIds.Distinct().ToList();
-        if (await _db.ClientServiceContracts.CountAsync(c => c.ClientId == Input.ClientId && selectedContracts.Contains(c.Id)) != selectedContracts.Count)
-            ModelState.AddModelError("Input.ContractIds", "Selecciona únicamente contratos del cliente indicado.");
+        var available = _db.ClientServiceContracts.Where(c => c.ClientId == Input.ClientId
+            && (c.ProjectId == null || c.ProjectId == p.Id) && selectedContracts.Contains(c.Id));
+        if (selectedContracts.Count > 0 && await available.CountAsync() != selectedContracts.Count)
+            ModelState.AddModelError("Input.ContractIds", "Selecciona contratos disponibles del cliente.");
         var sourceContracts = await _db.SolutionProposals.AsNoTracking()
             .Where(s => s.ClientServiceContractId != null
                 && (s.ProjectId == p.Id || selectedContracts.Contains(s.ClientServiceContractId.Value)))
@@ -109,9 +124,6 @@ public class EditModel : PageModel
             .ToListAsync();
         if (sourceContracts.Any(s => s.ProjectId != p.Id || !selectedContracts.Contains(s.ContractId) || p.ClientId != Input.ClientId))
             ModelState.AddModelError("Input.ContractIds", "Conserva el cliente y el contrato de origen del expediente firmado.");
-        if (p.ClientId != Input.ClientId && await _db.Set<ProjectWorkspace>().AnyAsync(x => x.ProjectId == p.Id)
-            && await _db.ServiceOrders.AnyAsync(x => x.ProjectId == p.Id))
-            ModelState.AddModelError("Input.ClientId", "No puedes cambiar el cliente de un expediente con órdenes vinculadas.");
 
         if (!ModelState.IsValid)
             return Page();
@@ -138,14 +150,31 @@ public class EditModel : PageModel
         p.AdditionalComments = (Input.Comments ?? "").Trim();
         p.UpdatedAt = DateTime.UtcNow;
 
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        if (selectedContracts.Count > 0)
+        {
+            var linked = await available.ExecuteUpdateAsync(update => update.SetProperty(c => c.ProjectId, (Guid?)p.Id));
+            if (linked != selectedContracts.Count)
+            {
+                Error = "Un contrato cambió mientras guardabas. Actualiza la selección y vuelve a intentar.";
+                return Page();
+            }
+        }
+        await _db.ClientServiceContracts.Where(c => c.ProjectId == p.Id && !selectedContracts.Contains(c.Id))
+            .ExecuteUpdateAsync(update => update.SetProperty(c => c.ProjectId, (Guid?)null));
         await _db.SaveChangesAsync();
-        await AssignContractsAsync(p.Id, Input.ClientId, Input.ContractIds);
+        await transaction.CommitAsync();
 
         return RedirectToPage("/Projects/Workspace", new { id = p.Id });
     }
 
-    public async Task<IActionResult> OnGetContractsAsync(Guid clientId) =>
-        new JsonResult(await ServiceOrderFormData.ContractsAsync(_db, clientId, null));
+    public async Task<IActionResult> OnGetContractsAsync(Guid id, Guid clientId) =>
+        new JsonResult(await ServiceOrderFormData.ContractsAsync(_db, clientId, id));
+
+    private async Task<bool> IsClientLockedAsync(Guid id) =>
+        await _db.Set<ProjectWorkspace>().AnyAsync(x => x.ProjectId == id)
+        || await _db.ServiceOrders.AnyAsync(x => x.ProjectId == id)
+        || await _db.SolutionProposals.AnyAsync(x => x.ProjectId == id);
 
     private async Task LoadListsAsync()
     {
@@ -156,29 +185,9 @@ public class EditModel : PageModel
         EmployeeItems = new SelectList(emps, "UserId", "FullName", Input.ResponsibleUserId);
     }
 
-    private async Task LoadContractItemsAsync(Guid clientId, List<Guid>? selectedIds = null)
+    private async Task LoadContractItemsAsync(Guid clientId, Guid projectId, List<Guid>? selectedIds = null)
     {
-        var rows = await ServiceOrderFormData.ContractsAsync(_db, clientId, null);
+        var rows = await ServiceOrderFormData.ContractsAsync(_db, clientId, projectId);
         ContractItems = new MultiSelectList(rows, "Id", "Text", selectedIds ?? new List<Guid>());
-    }
-
-    private async Task AssignContractsAsync(Guid projectId, Guid clientId, List<Guid>? selectedIds)
-    {
-        selectedIds ??= new List<Guid>();
-        var selected = selectedIds.Distinct().ToHashSet();
-
-        var contracts = await _db.ClientServiceContracts
-            .Where(c => c.ClientId == clientId || c.ProjectId == projectId)
-            .ToListAsync();
-
-        foreach (var c in contracts)
-        {
-            if (selected.Contains(c.Id))
-                c.ProjectId = projectId;
-            else if (c.ProjectId == projectId)
-                c.ProjectId = null;
-        }
-
-        await _db.SaveChangesAsync();
     }
 }

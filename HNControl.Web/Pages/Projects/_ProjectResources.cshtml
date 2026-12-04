@@ -1,0 +1,107 @@
+@model HNControl.Web.Pages.Projects.WorkspaceModel
+@{
+    var projectId = Model.Project.Id;
+    var plan = Model.PlanPreview;
+    var files = Model.DocumentPreview;
+}
+<div class="ph-integrations">
+    <section class="card pw-card ph-tool" id="plan-resumen" aria-labelledby="project-plan-preview">
+        <div class="pw-card-head">
+            <span class="pw-icon"><i class="bi bi-list-task" aria-hidden="true"></i></span>
+            <div><h2 id="project-plan-preview">Plan de trabajo</h2><p>OpenProject</p></div>
+            @if (plan is not null)
+            {
+                <span class="pw-badge pw-badge-done ms-auto">@plan.Total @(plan.Total == 1 ? "tarea" : "tareas")</span>
+            }
+        </div>
+        @if (Model.PlanUnavailable)
+        {
+            <p class="ph-resource-empty" role="status">El plan no está disponible en este momento.</p>
+        }
+        else if (plan is { Items.Count: > 0 })
+        {
+            <ul class="ph-resources">
+                @foreach (var task in plan.Items.Take(4))
+                {
+                    <li>
+                        <span class="ph-resource-icon"><i class="bi bi-check2-square" aria-hidden="true"></i></span>
+                        <div>
+                            <a asp-page="./Plan" asp-route-id="@projectId" asp-route-packageId="@task.Id" asp-fragment="paquete">@task.Subject</a>
+                            @if (!string.IsNullOrWhiteSpace(task.Assignee)) { <small>@task.Assignee</small> }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(task.Status)) { <span class="pw-badge">@task.Status</span> }
+                    </li>
+                }
+            </ul>
+        }
+        else
+        {
+            <p class="ph-resource-empty">@(plan is not null ? "Aún no hay tareas en este plan."
+                : Model.PlanningConfigured ? "Prepara el plan para registrar tareas y fechas."
+                : "La conexión de planeación está pendiente de configuración.")</p>
+        }
+        <div class="ph-tool-actions">
+            @if (plan is not null && Model.CanEdit)
+            {
+                <a class="btn btn-sm btn-primary" asp-page="./Plan" asp-route-id="@projectId" asp-route-newPackage="true" asp-fragment="paquete"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva tarea</a>
+            }
+            else if (Model.PlanningConfigured && Model.IsAdmin && Model.CanEdit && Model.Workspace.OpenProjectId is null)
+            {
+                <form method="post" asp-page="./Plan" asp-page-handler="Connect" asp-route-id="@projectId" asp-route-returnTo="workspace">
+                    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Preparar plan</button>
+                </form>
+            }
+            <a class="btn btn-sm btn-outline-primary" asp-page="./Plan" asp-route-id="@projectId">Ver plan <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        </div>
+    </section>
+
+    <section class="card pw-card ph-tool" id="integraciones" aria-labelledby="project-documents-preview">
+        <div class="pw-card-head">
+            <span class="pw-icon"><i class="bi bi-folder2-open" aria-hidden="true"></i></span>
+            <div><h2 id="project-documents-preview">Documentos</h2><p>Nextcloud</p></div>
+            @if (files is { Exists: true })
+            {
+                <span class="pw-badge pw-badge-done ms-auto">@(files.Entries.Count + (files.Truncated ? "+" : "")) @(files.Entries.Count == 1 ? "elemento" : "elementos")</span>
+            }
+        </div>
+        @if (Model.DocumentsUnavailable)
+        {
+            <p class="ph-resource-empty" role="status">La carpeta no está disponible en este momento.</p>
+        }
+        else if (files is { Entries.Count: > 0 })
+        {
+            <ul class="ph-resources">
+                @foreach (var item in files.Entries.Take(4))
+                {
+                    <li>
+                        <span class="ph-resource-icon"><i class="bi @(item.IsFolder ? "bi-folder" : "bi-file-earmark")" aria-hidden="true"></i></span>
+                        <div>
+                            @if (item.IsFolder) { <a asp-page="./Documents" asp-route-id="@projectId" asp-route-folder="@item.Name">@item.Name</a> }
+                            else { <a asp-page="./Documents" asp-page-handler="Download" asp-route-id="@projectId" asp-route-name="@item.Name">@item.Name</a> }
+                        </div>
+                        <span class="pw-badge">@(item.IsFolder ? "Carpeta" : "Archivo")</span>
+                    </li>
+                }
+            </ul>
+        }
+        else
+        {
+            <p class="ph-resource-empty">@(files?.Exists == true ? "La carpeta del proyecto está lista para recibir archivos."
+                : Model.DocumentsConfigured ? "Prepara la carpeta del proyecto para organizar sus archivos."
+                : "La conexión de documentos está pendiente de configuración.")</p>
+        }
+        <div class="ph-tool-actions">
+            @if (Model.DocumentsConfigured && !Model.DocumentsUnavailable && Model.CanEdit && files?.Exists != true)
+            {
+                <form method="post" asp-page="./Documents" asp-page-handler="Prepare" asp-route-id="@projectId" asp-route-returnTo="workspace">
+                    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-folder-plus" aria-hidden="true"></i> Preparar carpeta</button>
+                </form>
+            }
+            else if (files?.Exists == true && Model.CanEdit)
+            {
+                <a class="btn btn-sm btn-primary" asp-page="./Documents" asp-route-id="@projectId" asp-fragment="subir-documento"><i class="bi bi-upload" aria-hidden="true"></i> Subir archivo</a>
+            }
+            <a class="btn btn-sm btn-outline-primary" asp-page="./Documents" asp-route-id="@projectId">Ver documentos <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        </div>
+    </section>
+</div>

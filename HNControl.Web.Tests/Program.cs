@@ -13,6 +13,14 @@ if (args.FirstOrDefault() == "--project-documents")
     return;
 }
 
+if (args.FirstOrDefault() == "--zoho-invoices")
+{
+    var checks = 0;
+    await ZohoBooksInvoiceTests.RunAsync((ok, label) => { if (!ok) throw new Exception("FAIL: " + label); checks++; Console.WriteLine("PASS: " + label); });
+    Console.WriteLine($"All {checks} Zoho invoice checks passed.");
+    return;
+}
+
 if (args.FirstOrDefault() == "--proposal-signing")
 {
     var checks = 0;
@@ -177,6 +185,7 @@ EventContractTests.Run(service, Check);
 await RelatedFormDataTests.RunAsync(Check);
 await ProjectWorkspaceTests.RunAsync(Check);
 await NextcloudProjectDocumentsTests.RunAsync(Check);
+await ZohoBooksInvoiceTests.RunAsync(Check);
 await SolutionProposalSigningTests.RunAsync(Check);
 await ServiceOrderEditBindingTests.RunAsync(Check);
 await ServiceOrderReportTests.RunAsync(root, Check);

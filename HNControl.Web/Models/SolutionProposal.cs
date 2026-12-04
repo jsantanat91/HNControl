@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace HNControl.Web.Models;
 
@@ -15,6 +16,11 @@ public sealed partial class SolutionProposal
     [MaxLength(120)] public string EstimateNumber { get; set; } = "";
     [MaxLength(40)] public string ZohoStatus { get; set; } = "";
     [MaxLength(200)] public string ZohoCustomerName { get; set; } = "";
+    [MaxLength(32)] public string? ZohoCustomerId { get; set; }
+    public string? ZohoRecipientsJson { get; set; }
+    public DateTime? ZohoEmailAttemptedAt { get; set; }
+    public DateTime? ZohoEmailSentAt { get; set; }
+    [MaxLength(64)] public string? ZohoEmailSentByUserId { get; set; }
     public byte[]? PdfBytes { get; set; }
     [MaxLength(64)] public string? PdfSha256 { get; set; }
     public DateTime? SyncedAt { get; set; }
@@ -28,4 +34,7 @@ public sealed partial class SolutionProposal
     public ClientServiceContract? ClientServiceContract { get; set; }
     public Guid? ProjectId { get; set; }
     public Project? Project { get; set; }
+
+    [NotMapped] public bool HasZohoEstimate => ZohoEstimateId.Length > 0 && ZohoEstimateId.All(char.IsAsciiDigit);
+    [NotMapped] public string ZohoDraftReference => $"HN-{Id:N}";
 }

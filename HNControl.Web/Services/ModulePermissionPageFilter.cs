@@ -26,6 +26,19 @@ public class ModulePermissionPageFilter : IAsyncPageFilter
     public async Task OnPageHandlerExecutionAsync(PageHandlerExecutingContext context, PageHandlerExecutionDelegate next)
     {
         var user = context.HttpContext.User;
+        var viewPath = context.ActionDescriptor.ViewEnginePath;
+        var request = context.HttpContext.Request;
+        var handler = context.HandlerMethod?.MethodInfo?.Name ?? "";
+        if (string.Equals(viewPath, "/Clients/Index", StringComparison.OrdinalIgnoreCase)
+            && (string.Equals(request.Query["View"], "leads", StringComparison.OrdinalIgnoreCase)
+                || handler is "OnPostCreateLeadAsync" or "OnPostConvertLeadToFormalAsync" or "OnPostRevertToLeadAsync"
+                || (request.HasFormContentType
+                    && string.Equals((await request.ReadFormAsync(context.HttpContext.RequestAborted))["view"], "leads", StringComparison.OrdinalIgnoreCase))))
+        {
+            context.Result = new NotFoundResult();
+            return;
+        }
+
         if (user?.Identity?.IsAuthenticated != true)
         {
             await next();
@@ -38,11 +51,7 @@ public class ModulePermissionPageFilter : IAsyncPageFilter
             return;
         }
 
-        var viewPath = (context.ActionDescriptor as PageActionDescriptor)?.ViewEnginePath;
         var moduleKey = AppModules.FromPagePath(viewPath);
-        var isLeadsView = string.Equals(context.HttpContext.Request.Query["View"], "leads", StringComparison.OrdinalIgnoreCase);
-        if (string.Equals(viewPath, "/Clients/Index", StringComparison.OrdinalIgnoreCase) && isLeadsView)
-            moduleKey = AppModules.Sales;
 
         if (moduleKey == null)
         {
@@ -61,8 +70,7 @@ public class ModulePermissionPageFilter : IAsyncPageFilter
             moduleKey,
             viewPath,
             context.HttpContext.Request.Method,
-            context.HandlerMethod?.MethodInfo?.Name,
-            isLeadsView);
+            handler);
 
         if (!string.IsNullOrWhiteSpace(actionKey))
         {
@@ -85,7 +93,7 @@ public class ModulePermissionPageFilter : IAsyncPageFilter
         await next();
     }
 
-    private static string? ResolveActionKey(string moduleKey, string? viewPath, string? method, string? handlerMethodName, bool isLeadsView)
+    private static string? ResolveActionKey(string moduleKey, string? viewPath, string? method, string? handlerMethodName)
     {
         var isWrite = !string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase);
         var path = viewPath ?? "";
@@ -102,10 +110,6 @@ public class ModulePermissionPageFilter : IAsyncPageFilter
 
         if (string.Equals(moduleKey, AppModules.Projects, StringComparison.OrdinalIgnoreCase))
         {
-            if (path.StartsWith("/Projects/Investments", StringComparison.OrdinalIgnoreCase))
-                return isWrite ? AppActions.ProjectsInvestmentsEdit : AppActions.ProjectsInvestmentsView;
-            if (path.StartsWith("/Projects/Resellers", StringComparison.OrdinalIgnoreCase))
-                return isWrite ? AppActions.ProjectsResellersEdit : AppActions.ProjectsResellersView;
             if (path.StartsWith("/Projects/Delivery", StringComparison.OrdinalIgnoreCase))
                 return isWrite ? AppActions.ProjectsDeliveryEdit : AppActions.ProjectsDeliveryView;
 
@@ -135,52 +139,7 @@ public class ModulePermissionPageFilter : IAsyncPageFilter
         }
 
         if (string.Equals(moduleKey, AppModules.Sales, StringComparison.OrdinalIgnoreCase))
-        {
-            if (path.StartsWith("/Clients/Index", StringComparison.OrdinalIgnoreCase)
-                && isLeadsView)
-            {
-                if (handler.Contains("ConvertLead", StringComparison.OrdinalIgnoreCase))
-                    return AppActions.SalesProspectsConvert;
-                if (handler.Contains("CreateLead", StringComparison.OrdinalIgnoreCase))
-                    return AppActions.SalesProspectsCreate;
-                if (isWrite)
-                    return AppActions.SalesProspectsEdit;
-                return AppActions.SalesProspectsView;
-            }
-
-            if (path.StartsWith("/Sales/Templates", StringComparison.OrdinalIgnoreCase))
-                return AppActions.TemplatesManage;
-
-            if (path.StartsWith("/Sales/Prospects", StringComparison.OrdinalIgnoreCase))
-            {
-                if (handler.Contains("Convert", StringComparison.OrdinalIgnoreCase))
-                    return AppActions.SalesProspectsConvert;
-                if (handler.Contains("Create", StringComparison.OrdinalIgnoreCase))
-                    return AppActions.SalesProspectsCreate;
-                if (isWrite)
-                    return AppActions.SalesProspectsEdit;
-                return AppActions.SalesProspectsView;
-            }
-
-            if (path.StartsWith("/Sales/Calls", StringComparison.OrdinalIgnoreCase))
-                return isWrite ? AppActions.SalesCallsUse : AppActions.SalesCallsView;
-
-            if (path.StartsWith("/Admin/Quotes", StringComparison.OrdinalIgnoreCase))
-                return isWrite ? AppActions.SalesQuotesManage : AppActions.SalesQuotesView;
-
-            if (path.StartsWith("/Projects/Sales", StringComparison.OrdinalIgnoreCase))
-                return isWrite ? AppActions.SalesManage : AppActions.SalesViewAll;
-
-            if (path.StartsWith("/Sales/Workflow", StringComparison.OrdinalIgnoreCase))
-            {
-                if (handler.Contains("Assign", StringComparison.OrdinalIgnoreCase))
-                    return AppActions.SalesWorkflowAssign;
-                if (isWrite)
-                    return AppActions.SalesWorkflowMove;
-            }
-
-            return AppActions.SalesViewOwn;
-        }
+            return AppActions.SalesFeasibilityView;
 
         if (string.Equals(moduleKey, AppModules.Carriers, StringComparison.OrdinalIgnoreCase))
             return isWrite ? AppActions.CarriersManage : AppActions.CarriersView;
@@ -189,11 +148,7 @@ public class ModulePermissionPageFilter : IAsyncPageFilter
             return isWrite ? AppActions.MonitoringManage : AppActions.MonitoringView;
 
         if (string.Equals(moduleKey, AppModules.Billing, StringComparison.OrdinalIgnoreCase))
-        {
-            if (handler.Contains("MarkSent", StringComparison.OrdinalIgnoreCase))
-                return AppActions.BillingSend;
-            return isWrite ? AppActions.BillingManage : AppActions.BillingViewOwn;
-        }
+            return AppActions.BillingViewAll;
 
         return null;
     }

@@ -8,9 +8,11 @@ public sealed record ZohoEstimateSnapshot(string Number, string Status, string C
 {
     public string OrganizationId { get; init; } = "";
     public string DataCenter { get; init; } = "";
+    public string CustomerId { get; init; } = "";
+    public string ReferenceNumber { get; init; } = "";
 }
 
-public sealed class ZohoBooksEstimates(IHttpClientFactory clients, IConfiguration configuration, IServiceScopeFactory? scopes = null) : IDisposable
+public sealed partial class ZohoBooksEstimates(IHttpClientFactory clients, IConfiguration configuration, IServiceScopeFactory? scopes = null) : IDisposable
 {
     public const string ClientName = "zoho-books";
     private const int MaxJsonBytes = 1024 * 1024;
@@ -33,7 +35,7 @@ public sealed class ZohoBooksEstimates(IHttpClientFactory clients, IConfiguratio
             throw new ArgumentException("Captura el ID numérico de la estimación de Zoho Books.", nameof(estimateId));
         var settings = await ReadSettingsAsync(ct);
         if (!settings.IsConfigured)
-            throw new InvalidOperationException("Configura el acceso de lectura a Zoho Books para vincular estimaciones.");
+            throw new InvalidOperationException("Configura la conexión a Zoho Books para trabajar con estimaciones.");
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
@@ -63,7 +65,9 @@ public sealed class ZohoBooksEstimates(IHttpClientFactory clients, IConfiguratio
             return new(number, status, customer, bytes)
             {
                 OrganizationId = settings.OrganizationId,
-                DataCenter = settings.DataCenter
+                DataCenter = settings.DataCenter,
+                CustomerId = ReadValue(estimate, "customer_id"),
+                ReferenceNumber = ReadValue(estimate, "reference_number")
             };
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -99,10 +103,10 @@ public sealed class ZohoBooksEstimates(IHttpClientFactory clients, IConfiguratio
         using (response)
             throw response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new InvalidOperationException("Verifica el permiso de lectura de estimaciones y el acceso a la organización en Zoho Books."),
-                HttpStatusCode.NotFound => new InvalidOperationException("Zoho Books no encontró la estimación en la organización configurada."),
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new InvalidOperationException("Verifica el permiso de lectura y el acceso a la organización en Zoho Books."),
+                HttpStatusCode.NotFound => new InvalidOperationException("Zoho Books no encontró el registro en la organización configurada."),
                 HttpStatusCode.TooManyRequests => new InvalidOperationException("Zoho Books alcanzó su límite de consultas. Intenta sincronizar más tarde."),
-                _ => new InvalidOperationException($"Zoho Books rechazó la consulta de la estimación (HTTP {(int)response.StatusCode}).")
+                _ => new InvalidOperationException($"Zoho Books rechazó la consulta (HTTP {(int)response.StatusCode}).")
             };
     }
 

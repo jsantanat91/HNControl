@@ -8,7 +8,7 @@
 <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-3">
     <div>
         <h1 class="h4 m-0">Nuevo proyecto</h1>
-        <div class="text-muted small">Ligado a cliente, responsable, SLA y contratos del cliente.</div>
+        <div class="text-muted small">Prepara el expediente, su plan de trabajo y la carpeta de documentos.</div>
     </div>
     @if (Model.ProposalId.HasValue)
     {
@@ -18,12 +18,7 @@
     {
         <a class="btn btn-outline-secondary" asp-page="/Projects/Index">Volver</a>
     }
-            </div>
-
-@if (!string.IsNullOrWhiteSpace(Model.Info))
-{
-    <div class="alert alert-info">@Model.Info</div>
-}
+</div>
 @if (!string.IsNullOrWhiteSpace(Model.Error))
 {
     <div class="alert alert-danger">@Model.Error</div>
@@ -32,6 +27,7 @@
 <form method="post" class="card shadow-soft hn-workflow-form">
     <div class="card-body">
         <input type="hidden" asp-for="ProposalId" />
+        <input type="hidden" asp-for="DraftToken" />
         @if (Model.ProposalId.HasValue)
         {
             <p class="alert alert-info">Origen: propuesta @Model.ProposalNumber y contrato firmados. El cliente y el contrato se conservan en este expediente.</p>
@@ -128,32 +124,9 @@
             </div>
             </div>
         </details>
-        <details class="hn-form-section" open data-form-optional>
-            <summary class="hn-form-section-heading">
-                <span class="hn-form-step" aria-hidden="true">05</span>
-                <span>
-                    <span class="hn-form-section-title" role="heading" aria-level="2">Primera actividad del Gantt</span>
-                    <span class="hn-form-section-hint">Opcional. También puedes agregar actividades desde el proyecto.</span>
-                </span>
-            </summary>
-            <div class="row g-3 hn-form-section-fields">
-            <div class="col-md-3">
-                <label class="form-label" asp-for="Input.InitialActivityAssignedTo">Otro responsable, si aplica</label>
-                <input class="form-control" asp-for="Input.InitialActivityAssignedTo" placeholder="Vacío: usa el responsable del proyecto" />
-            </div>
-            <div class="col-md-7">
-                <label class="form-label" asp-for="Input.InitialActivityDescription">Actividad</label>
-                <input class="form-control" asp-for="Input.InitialActivityDescription" placeholder="Descripcion de actividad" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label" asp-for="Input.InitialActivityDays">Tiempo (dias)</label>
-                <input class="form-control" asp-for="Input.InitialActivityDays" type="number" min="1" max="365" />
-            </div>
-            </div>
-        </details>
     </div>
     <div class="card-footer d-flex flex-wrap gap-2 hn-form-actions">
-        <button class="btn btn-primary" type="submit">Crear proyecto</button>
+        <button class="btn btn-primary" type="submit">Crear y abrir expediente</button>
     </div>
 </form>
 

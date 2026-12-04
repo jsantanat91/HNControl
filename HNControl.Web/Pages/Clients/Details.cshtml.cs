@@ -67,16 +67,14 @@ public class DetailsModel : PageModel
 
     public List<ContractRow> Contracts { get; set; } = new();
 
-    public record ProjectRow(Guid Id, string Title, string StartDate, string EstEnd, string Status);
-    public List<ProjectRow> Projects { get; set; } = new();
-    public record QuoteRow(Guid Id, string Folio, string CreatedAt, string Segment, decimal Total, int ManualItems, bool HasPdf);
-    public List<QuoteRow> Quotes { get; set; } = new();
-    public record TicketRow(Guid Id, string Number, string Title, string Status, string Priority, string CreatedAt, string AssignedTo);
-    public List<TicketRow> Tickets { get; set; } = new();
+    public bool CanViewProjectActivity { get; private set; }
+    public bool CanViewProposals { get; private set; }
+    public int ProjectCount { get; private set; }
+    public int ProposalCount { get; private set; }
+    public record ProjectRow(Guid Id, string Title, ProjectStatus Status);
+    public ProjectRow? LatestProject { get; private set; }
     public record DeliveryRow(Guid Id, string Title, string Project, string DeliveryDate, string Status, string Receiver, bool HasPdf);
     public List<DeliveryRow> Deliveries { get; set; } = new();
-    public string PublicQuoteUrl { get; set; } = string.Empty;
-    public string PublicTicketUrl { get; set; } = string.Empty;
     public record ClientContactRow(Guid Id, string Name, string Email, string Phone, string Role, bool IsPrimary, DateTime UpdatedAt);
 
     public class NewContactInput
@@ -121,19 +119,7 @@ public class DetailsModel : PageModel
             await _db.SaveChangesAsync();
         }
 
-        if (string.IsNullOrWhiteSpace(Client.PublicQuoteToken))
-        {
-            Client.PublicQuoteToken = Convert.ToHexString(Guid.NewGuid().ToByteArray()).ToLowerInvariant();
-            await _db.SaveChangesAsync();
-        }
-
         var baseUrl = (_cfg["PublicLinks:BaseUrl"] ?? "").Trim().TrimEnd('/');
-        PublicQuoteUrl = string.IsNullOrWhiteSpace(baseUrl)
-            ? $"/cotizar/{Client.PublicQuoteToken}"
-            : $"{baseUrl}/cotizar/{Client.PublicQuoteToken}";
-        PublicTicketUrl = string.IsNullOrWhiteSpace(baseUrl)
-            ? "/ticket-publico"
-            : $"{baseUrl}/ticket-publico";
         ClientPortalLoginUrl = string.IsNullOrWhiteSpace(baseUrl)
             ? "/Portal/Login"
             : $"{baseUrl}/Portal/Login";
@@ -208,62 +194,21 @@ public class DetailsModel : PageModel
             })
             .ToList();
 
-        var projs = await _db.Projects
-            .Include(p => p.AssignedEmployee)
-            .Where(p => p.ClientId == id)
-            .OrderByDescending(p => p.StartDate)
-            .ToListAsync();
+        CanViewProjectActivity = IsSuperAdmin || await _actions.HasActionAsync(User, AppActions.ProjectsView);
+        if (CanViewProjectActivity)
+        {
+            var canManageProjects = IsSuperAdmin || await _actions.HasActionAsync(User, AppActions.ProjectsEdit);
+            var projects = _db.Projects.AsNoTracking().Where(p => p.ClientId == id
+                && (canManageProjects || (userId != "" && p.AssignedUserId == userId))
+                && _db.Set<ProjectWorkspace>().Any(w => w.ProjectId == p.Id));
+            ProjectCount = await projects.CountAsync();
+            LatestProject = await projects.OrderByDescending(p => p.UpdatedAt).ThenBy(p => p.Id)
+                .Select(p => new ProjectRow(p.Id, p.Title, p.Status)).FirstOrDefaultAsync();
+        }
 
-        Projects = projs.Select(p => new ProjectRow(
-            p.Id,
-            p.Title,
-            p.StartDate.ToString("yyyy-MM-dd"),
-            p.EstimatedEndDate.ToString("yyyy-MM-dd"),
-            p.Status.ToString()
-        )).Take(200).ToList();
-
-        Quotes = await _db.QuoteRequests
-            .AsNoTracking()
-            .Where(x => x.ClientId == id)
-            .OrderByDescending(x => x.CreatedAt)
-            .Take(200)
-            .Select(x => new QuoteRow(
-                x.Id,
-                x.Folio,
-                x.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-                x.Segment == QuoteSegment.Business ? "Empresarial"
-                    : x.Segment == QuoteSegment.Events ? "Eventos"
-                    : "Residencial",
-                x.EstimatedTotal ?? x.SubtotalAuto,
-                x.ManualItemsCount,
-                !string.IsNullOrWhiteSpace(x.PdfStoragePath)
-            ))
-            .ToListAsync();
-
-        Tickets = await _db.Tickets
-            .AsNoTracking()
-            .Where(x => x.ClientId == id)
-            .OrderByDescending(x => x.CreatedAt)
-            .Take(200)
-            .Select(x => new TicketRow(
-                x.Id,
-                x.TicketNumber,
-                x.Title,
-                x.Status == TicketStatus.New ? "Nuevo" :
-                x.Status == TicketStatus.Assigned ? "Asignado" :
-                x.Status == TicketStatus.InProgress ? "En proceso" :
-                x.Status == TicketStatus.PendingCustomer ? "Pendiente cliente" :
-                x.Status == TicketStatus.Resolved ? "Resuelto" :
-                x.Status == TicketStatus.Closed ? "Cerrado" :
-                x.Status == TicketStatus.Cancelled ? "Cancelado" : "-",
-                x.Priority == TicketPriority.Low ? "Baja" :
-                x.Priority == TicketPriority.Medium ? "Intermedia" :
-                x.Priority == TicketPriority.High ? "Alta" :
-                x.Priority == TicketPriority.Critical ? "Urge" : "-",
-                x.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-                string.IsNullOrWhiteSpace(x.AssignedToName) ? "Sin asignar" : x.AssignedToName
-            ))
-            .ToListAsync();
+        CanViewProposals = await SolutionProposalWorkflow.CanViewAsync(User, _actions);
+        if (CanViewProposals)
+            ProposalCount = await _db.SolutionProposals.AsNoTracking().CountAsync(p => p.ClientId == id && p.VoidedAt == null);
 
         Deliveries = await _db.ProjectDeliveryFormats
             .AsNoTracking()

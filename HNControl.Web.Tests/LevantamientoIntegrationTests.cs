@@ -236,6 +236,7 @@ internal static class LevantamientoIntegrationTests
         var (existente, _) = await surveys.CreateClientAsync(mismoRfc, "u1");
         check(existente?.Id==client.Id && await db.Clients.CountAsync(x => x.Rfc=="ABC010101XY1")==1,
             "Factibilidades: crear cliente con un RFC ya registrado liga al existente en lugar de duplicar");
+        await ZohoEstimateDeliveryTests.RunAsync(check);
     }
 
     private sealed class FakeZohoBooks : HttpMessageHandler, IHttpClientFactory

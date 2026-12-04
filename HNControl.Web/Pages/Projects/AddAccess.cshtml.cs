@@ -63,6 +63,6 @@ public class AddAccessModel : PageModel
         _db.ProjectAccesses.Add(access);
         await _db.SaveChangesAsync();
 
-        return RedirectToPage("/Projects/Details", new { id = ProjectId });
+        return RedirectToPage("/Projects/Workspace", new { id = ProjectId });
     }
 }
