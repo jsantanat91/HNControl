@@ -93,6 +93,10 @@ public class EditModel : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
+        if (_db.Database.IsNpgsql())
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"Projects\" WHERE \"Id\" = {Input.Id} FOR UPDATE", HttpContext.RequestAborted);
         var p = await _db.Projects.FirstOrDefaultAsync(x => x.Id == Input.Id);
         if (p == null) return NotFound();
         if (p.Status == ProjectStatus.Closed) return RedirectToPage("/Projects/Workspace", new { id = p.Id });
@@ -150,7 +154,6 @@ public class EditModel : PageModel
         p.AdditionalComments = (Input.Comments ?? "").Trim();
         p.UpdatedAt = DateTime.UtcNow;
 
-        await using var transaction = await _db.Database.BeginTransactionAsync();
         if (selectedContracts.Count > 0)
         {
             var linked = await available.ExecuteUpdateAsync(update => update.SetProperty(c => c.ProjectId, (Guid?)p.Id));

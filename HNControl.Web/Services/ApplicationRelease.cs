@@ -3,9 +3,17 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.13";
+    public const string Version = "2.6.14";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.14", new DateOnly(2026, 12, 5), "Actas, firmas y planeación de proyectos", new[]
+        {
+            new ReleaseChange("Actas", "Actas de inicio y entrega en PDF, revisiones, firmas autógrafas por enlace individual y comprobación de integridad SHA-256."),
+            new ReleaseChange("Interesados", "Agrega contactos del cliente al proyecto o registra nuevos desde el expediente."),
+            new ReleaseChange("Plan de trabajo", "Agenda mensual y Gantt de actividades programadas en OpenProject dentro de Control."),
+            new ReleaseChange("Documentos", "Historial de Nextcloud para descargar, actualizar y recuperar revisiones."),
+            new ReleaseChange("Go Live", "Cierre con verificaciones y acta de entrega vigente firmada.")
+        }),
         new ReleaseNote("2.6.13", new DateOnly(2026, 12, 4), "Estimaciones y facturación desde Control", new[]
         {
             new ReleaseChange("Propuestas", "Crea estimaciones directas o desde Factibilidad. Consulta las existentes en Zoho y convierte una aceptada en borrador de factura."),

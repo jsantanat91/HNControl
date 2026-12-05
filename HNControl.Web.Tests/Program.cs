@@ -5,6 +5,14 @@ using HNControl.Web.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
 
+if (args.FirstOrDefault() == "--project-handover")
+{
+    var checks = 0;
+    await ProjectHandoverTests.RunAsync((ok, label) => { if (!ok) throw new Exception("FAIL: " + label); checks++; Console.WriteLine("PASS: " + label); });
+    Console.WriteLine($"All {checks} project handover checks passed.");
+    return;
+}
+
 if (args.FirstOrDefault() == "--project-documents")
 {
     var checks = 0;
@@ -192,6 +200,7 @@ SignatureLayoutTests.Run(service, Check);
 EventContractTests.Run(service, Check);
 await RelatedFormDataTests.RunAsync(Check);
 await ProjectWorkspaceTests.RunAsync(Check);
+await ProjectHandoverTests.RunAsync(Check);
 await NextcloudProjectDocumentsTests.RunAsync(Check);
 await ZohoBooksInvoiceTests.RunAsync(Check);
 await ZohoInvoiceDispatchTests.RunAsync(Check);

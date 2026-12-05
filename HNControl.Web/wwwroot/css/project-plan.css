@@ -27,27 +27,71 @@
 .pp-table td, .pp-table th { padding: .7rem .65rem; vertical-align: middle; }
 .pp-table td:first-child { min-width: 12rem; }
 .pp-table td a,
-.pp-timeline-row a { font-weight: 650; overflow-wrap: anywhere; }
+.pp-gantt-label a,
+.pp-agenda-list a { font-weight: 650; overflow-wrap: anywhere; }
 .pp-table small { display: block; color: #576c85; }
 .pp-progress { display: flex; align-items: center; gap: .4rem; white-space: nowrap; }
 .pp-progress progress { width: 3rem; accent-color: #168173; }
-.pp-timeline-row {
-    display: grid;
-    grid-template-columns: minmax(9rem, 1fr) minmax(7rem, 2fr) auto;
-    align-items: center;
-    gap: .75rem;
-    padding: .65rem 0;
-    border-bottom: 1px solid #e5ecf5;
-}
-.pp-track { position: relative; height: .68rem; overflow: hidden; border-radius: 1rem; background: #e9f0f7; }
-.pp-track span { position: absolute; min-width: 3px; height: 100%; border-radius: 1rem; background: #168173; }
 .pp-date { color: #455a71; white-space: nowrap; font-size: .8rem; }
 .pp-pagination { justify-content: flex-end; margin-top: .9rem; font-size: .85rem; color: #455a71; }
+.pp-agenda-head,
+.pp-month-nav,
+.pp-jump-month { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.pp-agenda-head { justify-content: space-between; margin-bottom: 1rem; }
+.pp-jump-month { flex-wrap: nowrap; }
+.pp-jump-month input { min-width: 0; }
+.pp-month-label { text-transform: capitalize; }
+.pp-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; overflow: hidden; border: 1px solid #dbe6f1; border-radius: .85rem; background: #dbe6f1; }
+.pp-weekday, .pp-calendar-blank { background: #f4f7fb; }
+.pp-weekday { padding: .55rem; color: #465c74; text-align: center; font-size: .75rem; font-weight: 700; }
+.pp-calendar-day { min-height: 7.25rem; min-width: 0; padding: .42rem; background: #fff; }
+.pp-calendar-today { background: #f1faf8; box-shadow: inset 0 0 0 1px #9ad5c5; }
+.pp-calendar-day-head { display: flex; align-items: center; justify-content: space-between; gap: .13rem; margin-bottom: .24rem; font-weight: 700; color: #163755; }
+.pp-day-add { display: grid; place-items: center; min-width: 1.4rem; min-height: 1.4rem; border-radius: .35rem; color: #126b61; text-decoration: none; }
+.pp-day-add:hover, .pp-day-add:focus-visible { background: #d5efe8; color: #0e5851; }
+.pp-day-activities { display: grid; gap: .22rem; }
+.pp-calendar-activity { display: block; min-width: 0; overflow: hidden; padding: .18rem .32rem; border-radius: .3rem; background: #e4f3ee; color: #155b54; font-weight: 600; font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+.pp-calendar-activity:hover, .pp-calendar-activity:focus-visible { background: #c7e9df; color: #114e47; }
+.pp-calendar-more { min-width: 0; color: #526983; font-size: .72rem; }
+.pp-calendar-more a { margin-top: .2rem; }
+.pp-calendar-mobile-agenda { display: none; }
+.pp-gantt-scroll { max-width: 100%; overflow: auto; border: 1px solid #dbe6f1; border-radius: .85rem; }
+.pp-gantt { min-width: max(100%, calc(10rem + var(--pp-days) * 1.75rem)); }
+.pp-gantt-row { display: grid; grid-template-columns: clamp(9rem, 23vw, 15rem) minmax(0, 1fr); min-height: 3rem; }
+.pp-gantt-row + .pp-gantt-row { border-top: 1px solid #e5edf5; }
+.pp-gantt-header { min-height: 2.4rem; color: #4b627b; font-weight: 700; font-size: .75rem; }
+.pp-gantt-label { position: sticky; left: 0; z-index: 1; background: #fff; padding: .48rem .65rem; display: grid; align-content: center; gap: .12rem; border-right: 1px solid #dbe6f1; font-size: .83rem; }
+.pp-gantt-header .pp-gantt-label, .pp-gantt-header .pp-gantt-axis { background-color: #f4f7fb; }
+.pp-gantt-axis { display: grid; grid-template-columns: repeat(var(--pp-days), minmax(0, 1fr)); align-items: center; background-image: linear-gradient(to right, transparent calc(100% - 1px), #e8eff5 1px); background-size: calc(100% / var(--pp-days)) 100%; }
+.pp-gantt-axis time { text-align: center; }
+.pp-gantt-weekend { color: #526b81; background: #eaf0f6; padding-block: .62rem; }
+.pp-gantt-bar { position: relative; display: block; overflow: hidden; min-height: 1.1rem; margin-inline: .15rem; border-radius: .35rem; background: #b4e4d8; box-shadow: inset 0 0 0 1px #86c8b9; }
+.pp-gantt-bar:hover, .pp-gantt-bar:focus-visible { background: #98d8c9; }
+.pp-gantt-bar span { display: block; height: 1.1rem; background: #16796c; border-radius: inherit; }
+.pp-empty { padding: .9rem; margin: 0; border-radius: .6rem; background: #f4f7fb; color: #465c74; }
+.pp-calendar + .pp-empty { margin-top: .75rem; }
+.pp-unscheduled { margin-top: 1rem; }
+.pp-agenda-list { list-style: none; margin: 0; padding: 0; }
+.pp-agenda-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem; padding: .45rem 0; border-bottom: 1px solid #e5edf5; }
+.pp-delete { margin-top: .9rem; padding-top: .6rem; border-top: 1px solid #e5edf5; color: #a02934; }
+.pp-history { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid #e5edf5; }
+.pp-history summary { color: #163755; font-weight: 700; }
+.pp-history-items { display: grid; gap: .5rem; list-style: none; margin: .75rem 0 0; padding: 0; }
+.pp-history-items > li { padding: .65rem .75rem; border: 1px solid #dbe6f1; border-radius: .55rem; background: #f4f7fb; overflow-wrap: anywhere; }
+.pp-history-items header { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .6rem; }
+.pp-history-items time { color: #455a71; font-size: .78rem; }
+.pp-history-items p { margin: .4rem 0 0; white-space: pre-wrap; }
+.pp-history-items ul { margin: .4rem 0 0; padding-inline-start: 1.15rem; }
 @media (max-width: 680px) {
-    .pp-timeline-row { grid-template-columns: minmax(0, 1fr) auto; gap: .4rem .65rem; }
-    .pp-track { grid-row: 2; grid-column: 1 / -1; }
+    .pp-calendar-day { min-height: 3.25rem; padding: .2rem; }
+    .pp-calendar-day-head { font-size: .72rem; }
+    .pp-weekday { padding: .37rem .05rem; font-size: .67rem; }
+    .pp-calendar-activity { padding: .1rem .16rem; font-size: .59rem; }
+    .pp-day-add { min-width: 1rem; min-height: 1.25rem; }
+    .pp-calendar-mobile-agenda { display: block; margin-top: .9rem; }
+    .pp-gantt-row { grid-template-columns: 8.5rem minmax(0, 1fr); }
 }
 @media (max-width: 380px) {
-    .pp-timeline-row { grid-template-columns: 1fr; }
-    .pp-track { grid-row: 3; }
+    .pp-month-nav { align-items: flex-start; }
+    .pp-jump-month { width: 100%; }
 }

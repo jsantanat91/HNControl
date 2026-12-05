@@ -1,0 +1,177 @@
+@using System.Globalization
+@model HNControl.Web.Pages.Projects.PlanModel
+@{
+    var project = Model.Project;
+    var view = Model.View;
+    var month = Model.MonthKey;
+    var culture = CultureInfo.GetCultureInfo("es-MX");
+    string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}
+
+<section class="card pw-card" aria-labelledby="pp-month-heading">
+    <header class="pp-agenda-head">
+        <div class="pw-card-head mb-0">
+            <span class="pw-icon"><i class="bi @(Model.Calendar ? "bi-calendar3" : "bi-bar-chart-steps")" aria-hidden="true"></i></span>
+            <div>
+                <h2 id="pp-month-heading">@(Model.Calendar ? "Calendario" : "Cronograma Gantt")</h2>
+                <p class="pp-month-label">@Model.MonthStart.ToString("MMMM yyyy", culture) · @Model.TimelineActivities.Count @(Model.TimelineActivities.Count == 1 ? "actividad" : "actividades")</p>
+            </div>
+        </div>
+        <div class="pp-month-nav">
+            <nav class="btn-group" aria-label="Navegación del mes">
+                <a class="btn btn-sm btn-outline-secondary @(Model.PreviousMonth is null ? "disabled" : "")" asp-page="./Plan"
+                   asp-route-id="@project.Id" asp-route-view="@view" asp-route-month="@Model.PreviousMonth" aria-label="Mes anterior"
+                   aria-disabled="@(Model.PreviousMonth is null ? "true" : null)" tabindex="@(Model.PreviousMonth is null ? "-1" : null)">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </a>
+                <a class="btn btn-sm btn-outline-secondary" asp-page="./Plan" asp-route-id="@project.Id"
+                   asp-route-view="@view" asp-route-month="@Model.TodayMonth">Hoy</a>
+                <a class="btn btn-sm btn-outline-secondary @(Model.NextMonth is null ? "disabled" : "")" asp-page="./Plan"
+                   asp-route-id="@project.Id" asp-route-view="@view" asp-route-month="@Model.NextMonth" aria-label="Mes siguiente"
+                   aria-disabled="@(Model.NextMonth is null ? "true" : null)" tabindex="@(Model.NextMonth is null ? "-1" : null)">
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+            </nav>
+            <form method="get" class="pp-jump-month">
+                <input type="hidden" name="view" value="@view" />
+                <label for="pp-month-input" class="visually-hidden">Mes y año</label>
+                <input type="month" name="month" id="pp-month-input" value="@month" class="form-control form-control-sm" required />
+                <button type="submit" class="btn btn-sm btn-outline-primary">Ir</button>
+            </form>
+        </div>
+    </header>
+
+    @if (Model.Calendar)
+    {
+        <div class="pp-calendar">
+            @foreach (var dayName in new[] { "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom" })
+            {
+                <div class="pp-weekday">@dayName</div>
+            }
+            @foreach (var cell in Model.CalendarDays)
+            {
+                if (cell.Date is not { } day)
+                {
+                    <div class="pp-calendar-blank" aria-hidden="true"></div>
+                    continue;
+                }
+                <div class="pp-calendar-day @(cell.Today ? "pp-calendar-today" : "")">
+                    <div class="pp-calendar-day-head">
+                        <time datetime="@Iso(day)" aria-label="@day.ToString("D", culture)">@day.Day</time>
+                        @if (Model.CanEdit)
+                        {
+                            <a class="pp-day-add" asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view" asp-route-month="@month"
+                               asp-route-newPackage="true" asp-route-scheduledDate="@Iso(day)" asp-fragment="paquete"
+                               aria-label="Programar actividad el @day.ToString("dd/MM/yyyy")">
+                                <i class="bi bi-plus" aria-hidden="true"></i>
+                            </a>
+                        }
+                    </div>
+                    <div class="pp-day-activities">
+                        @foreach (var activity in cell.Activities.Take(3))
+                        {
+                            <a class="pp-calendar-activity" asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
+                               asp-route-month="@month" asp-route-packageId="@activity.Package.Id" asp-fragment="paquete"
+                               title="@activity.Package.Subject">@activity.Package.Subject</a>
+                        }
+                        @if (cell.Activities.Count > 3)
+                        {
+                            <details class="pp-calendar-more">
+                                <summary>+@(cell.Activities.Count - 3)</summary>
+                                @foreach (var activity in cell.Activities.Skip(3))
+                                {
+                                    <a class="pp-calendar-activity" asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
+                                       asp-route-month="@month" asp-route-packageId="@activity.Package.Id" asp-fragment="paquete"
+                                       title="@activity.Package.Subject">@activity.Package.Subject</a>
+                                }
+                            </details>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+        @if (Model.TimelineActivities.Count > 0)
+        {
+            <div class="pp-calendar-mobile-agenda">
+                <h3 class="h6">Actividades del mes</h3>
+                <ul class="pp-agenda-list">
+                    @foreach (var activity in Model.TimelineActivities)
+                    {
+                        <li>
+                            <a asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
+                               asp-route-month="@month" asp-route-packageId="@activity.Package.Id" asp-fragment="paquete">@activity.Package.Subject</a>
+                            <span class="pp-date">@activity.Start.ToString("dd/MM") – @activity.Due.ToString("dd/MM")</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    }
+    else if (Model.TimelineActivities.Count > 0)
+    {
+        <div class="pp-gantt-scroll" role="region" tabindex="0" aria-label="Cronograma desplazable">
+            <div class="pp-gantt" style="--pp-days:@Model.MonthEnd.Day">
+                <div class="pp-gantt-row pp-gantt-header">
+                    <span class="pp-gantt-label">Actividad</span>
+                    <div class="pp-gantt-axis">
+                        @for (var index = 1; index <= Model.MonthEnd.Day; index++)
+                        {
+                            var date = Model.MonthStart.AddDays(index - 1);
+                            <time datetime="@Iso(date)" class="@(date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "pp-gantt-weekend" : null)">@index</time>
+                        }
+                    </div>
+                </div>
+                @foreach (var activity in Model.TimelineActivities)
+                {
+                    <div class="pp-gantt-row">
+                        <div class="pp-gantt-label">
+                            <a asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
+                               asp-route-month="@month" asp-route-packageId="@activity.Package.Id" asp-fragment="paquete">@activity.Package.Subject</a>
+                            <span class="pp-date">@activity.Start.ToString("dd/MM") – @activity.Due.ToString("dd/MM")</span>
+                            @if (activity.Package.Progress is { } percent)
+                            {
+                                <span class="pp-date">@percent % de avance</span>
+                            }
+                        </div>
+                        <div class="pp-gantt-axis">
+                            <a class="pp-gantt-bar" asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
+                               asp-route-month="@month" asp-route-packageId="@activity.Package.Id" asp-fragment="paquete"
+                               style="grid-column:@activity.FromColumn / span @activity.DayCount"
+                               aria-label="@activity.Package.Subject, @activity.Start.ToString("dd/MM/yyyy") a @activity.Due.ToString("dd/MM/yyyy")"
+                               title="@activity.Package.Subject">
+                                @if (activity.Package.Progress is { } progress)
+                                {
+                                    <span style="width:@(progress)%;" aria-hidden="true"></span>
+                                }
+                            </a>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    @if (Model.TimelineActivities.Count == 0)
+    {
+        <p class="pp-empty">No hay actividades programadas en este mes.</p>
+    }
+</section>
+
+@if (Model.Unscheduled.Count > 0)
+{
+    <section class="card pw-card pp-unscheduled" aria-labelledby="pp-unscheduled-heading">
+        <header class="pw-card-head">
+            <span class="pw-icon"><i class="bi bi-calendar-plus" aria-hidden="true"></i></span>
+            <div><h2 id="pp-unscheduled-heading">Pendientes de programar <span class="pw-badge">@Model.Unscheduled.Count</span></h2></div>
+        </header>
+        <ul class="pp-agenda-list">
+            @foreach (var package in Model.Unscheduled)
+            {
+                <li>
+                    <a asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
+                       asp-route-month="@month" asp-route-packageId="@package.Id" asp-fragment="paquete">@package.Subject</a>
+                    <span class="pp-date">@(string.IsNullOrWhiteSpace(package.Assignee) ? "Sin asignar" : package.Assignee)</span>
+                </li>
+            }
+        </ul>
+    </section>
+}

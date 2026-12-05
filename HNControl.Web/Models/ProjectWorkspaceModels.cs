@@ -43,7 +43,17 @@ public sealed class ProjectWorkspaceEvent
     public DateTime CreatedAt { get; set; }
 }
 
-public sealed record ProjectStakeholder(Guid Id, string Name, string Role, string Email);
+public sealed record ProjectStakeholder(Guid Id, string Name, string Role, string Email, Guid? ClientContactId = null)
+{
+    public static bool IsValidEmail(string? email)
+    {
+        email = email?.Trim();
+        return email is { Length: > 0 and <= 256 }
+            && !email.Any(char.IsWhiteSpace)
+            && System.Net.Mail.MailAddress.TryCreate(email, out var parsed)
+            && string.Equals(parsed.Address, email, StringComparison.OrdinalIgnoreCase);
+    }
+}
 
 public sealed record ProjectMilestone(Guid Id, string Title, string Owner, DateOnly Start, DateOnly End, bool Done);
 

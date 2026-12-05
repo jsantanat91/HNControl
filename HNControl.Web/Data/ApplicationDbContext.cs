@@ -173,6 +173,18 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             .HasForeignKey<ProjectWorkspace>(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<ProjectWorkspaceEvent>().HasOne(x => x.Project).WithMany()
             .HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<ProjectHandover>(e =>
+        {
+            e.HasOne(x => x.Project).WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ProjectId, x.Kind, x.Number }).IsUnique();
+            e.HasIndex(x => new { x.ProjectId, x.Kind }).IsUnique().HasFilter("\"SupersededAt\" IS NULL");
+        });
+        b.Entity<ProjectHandoverSigner>(e =>
+        {
+            e.HasOne(x => x.Handover).WithMany(x => x.Signers).HasForeignKey(x => x.HandoverId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.HandoverId, x.Email }).IsUnique();
+            e.HasIndex(x => x.TokenSha256).IsUnique().HasFilter("\"TokenSha256\" IS NOT NULL");
+        });
         b.Entity<EmployeeDeduction>().HasIndex(x => x.SourceServiceOrderId).IsUnique();
 
 

@@ -255,13 +255,16 @@ public class DetailsModel : PageModel
             return RedirectToPage(new { id });
         }
 
+        await using var transaction = await _db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
         bool exists;
         try
         {
-            exists = await _db.ClientContacts.AnyAsync(c =>
-                c.ClientId == id
-                && c.Name.ToLower() == name.ToLower()
-                && c.Email.ToLower() == email.ToLower());
+            await ClientContactDirectory.LockAsync(_db, id, HttpContext.RequestAborted);
+            var normalizedEmail = email.ToLowerInvariant();
+            var normalizedName = name.ToLowerInvariant();
+            exists = await _db.ClientContacts.AnyAsync(c => c.ClientId == id
+                && c.Email.Trim().ToLower() == normalizedEmail
+                && (normalizedEmail != "" || c.Name.Trim().ToLower() == normalizedName));
         }
         catch
         {
@@ -272,7 +275,9 @@ public class DetailsModel : PageModel
 
         if (exists)
         {
-            TempData["ClientDetailsInfo"] = "Ese contacto ya existe en el cliente.";
+            TempData["ClientDetailsInfo"] = email.Length > 0
+                ? "Ya existe un contacto con ese correo en el cliente."
+                : "Ese contacto ya existe en el cliente.";
             TempData["ClientDetailsInfoType"] = "warning";
             return RedirectToPage(new { id });
         }
@@ -296,7 +301,8 @@ public class DetailsModel : PageModel
             UpdatedAt = DateTime.UtcNow
         });
 
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(HttpContext.RequestAborted);
+        await transaction.CommitAsync(HttpContext.RequestAborted);
         TempData["ClientDetailsInfo"] = "Contacto agregado.";
         TempData["ClientDetailsInfoType"] = "success";
         return RedirectToPage(new { id });
@@ -308,9 +314,11 @@ public class DetailsModel : PageModel
         if (!canEdit) return Forbid();
         if (!await CanAccessClientAsync(id)) return Forbid();
 
+        await using var transaction = await _db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
         ClientContact? contact;
         try
         {
+            await ClientContactDirectory.LockAsync(_db, id, HttpContext.RequestAborted);
             contact = await _db.ClientContacts.FirstOrDefaultAsync(c => c.Id == contactId && c.ClientId == id);
         }
         catch
@@ -327,7 +335,8 @@ public class DetailsModel : PageModel
         }
 
         _db.ClientContacts.Remove(contact);
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(HttpContext.RequestAborted);
+        await transaction.CommitAsync(HttpContext.RequestAborted);
         TempData["ClientDetailsInfo"] = "Contacto eliminado.";
         TempData["ClientDetailsInfoType"] = "success";
         return RedirectToPage(new { id });

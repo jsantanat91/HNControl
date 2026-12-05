@@ -122,6 +122,7 @@ builder.Services.AddScoped<SolutionProposalWorkflow>();
 builder.Services.AddScoped<ProposalSigningService>();
 builder.Services.AddScoped<ProjectWorkspaceConnections>();
 builder.Services.AddScoped<ProjectWorkspaceProvisioner>();
+builder.Services.AddScoped<ProjectHandoverService>();
 builder.Services.AddScoped<NextcloudProjectDocuments>();
 builder.Services.AddHttpClient(NextcloudProjectDocuments.ClientName).RedactLoggedHeaders(["Authorization"]).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
 {

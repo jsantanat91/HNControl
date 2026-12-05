@@ -42,6 +42,19 @@ public sealed partial class ProjectWorkspaceConnections
     public Task<ExternalSchedule> GetScheduleAsync(long projectId, CancellationToken ct) =>
         GetSchedulePageAsync(projectId, 1, ct);
 
+    public async Task<ExternalSchedule> GetScheduleForAgendaAsync(long projectId, CancellationToken ct)
+    {
+        var first = await GetScheduleAsync(projectId, ct);
+        if (first.Total <= 50) return first;
+        var items = first.Items.ToList();
+        foreach (var pages in Enumerable.Range(2, (first.Total - 1) / 50).Chunk(5))
+        {
+            var schedules = await Task.WhenAll(pages.Select(page => GetSchedulePageAsync(projectId, page, ct)));
+            items.AddRange(schedules.SelectMany(schedule => schedule.Items));
+        }
+        return new ExternalSchedule(first.Total, items.DistinctBy(x => x.Id).ToList());
+    }
+
     public async Task<ExternalSchedule> GetSchedulePageAsync(long projectId, int page, CancellationToken ct)
     {
         if (projectId <= 0)

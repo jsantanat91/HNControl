@@ -1,0 +1,154 @@
+@using HNControl.Web.Models
+@model HNControl.Web.Pages.Projects.WorkspaceModel
+@{
+    var projectId = Model.Project.Id;
+    var revision = Model.Workspace.Revision;
+}
+
+<section class="card pw-card" id="interesados" aria-labelledby="pw-interesados-title">
+    <div class="pw-card-head">
+        <span class="pw-icon" aria-hidden="true"><i class="bi bi-people"></i></span>
+        <div>
+            <h2 id="pw-interesados-title">Interesados</h2>
+            <p>Define quién participa en el proyecto y quién puede recibir solicitudes de firma.</p>
+        </div>
+    </div>
+    @if (Model.StakeholderNotice is { Length: > 0 } notice)
+    {
+        <div class="alert alert-success" role="status">@notice</div>
+    }
+    @if (Model.StakeholderError is { Length: > 0 } error)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+
+    @if (Model.Stakeholders.Count == 0)
+    {
+        <p class="pw-people-empty">Aún no hay interesados registrados.</p>
+    }
+    else
+    {
+        <ul class="pw-people" aria-label="Interesados registrados">
+            @foreach (var person in Model.Stakeholders)
+            {
+                var validEmail = ProjectStakeholder.IsValidEmail(person.Email);
+                var completeContact = Model.CanAddClientContact && !person.ClientContactId.HasValue;
+                <li class="pw-person">
+                    <div class="pw-person-title">
+                        <span class="pw-person-icon" aria-hidden="true"><i class="bi bi-person"></i></span>
+                        <div>
+                            <h3>@person.Name</h3>
+                            <p>@person.Role</p>
+                        </div>
+                    </div>
+                    <div class="pw-person-contact">
+                        @if (validEmail)
+                        {
+                            <span><i class="bi bi-envelope" aria-hidden="true"></i> @person.Email</span>
+                        }
+                        else
+                        {
+                            <span class="pw-person-warning">Falta un correo válido para firmar</span>
+                        }
+                        @if (person.ClientContactId.HasValue)
+                        {
+                            <span class="pw-badge pw-badge-done">Contacto vinculado</span>
+                        }
+                    </div>
+                    @if (Model.CanEdit)
+                    {
+                        <details class="pw-person-editor">
+                            <summary>@(completeContact ? "Completar contacto" : "Editar participación")</summary>
+                            <form method="post" asp-page-handler="Stakeholder" asp-route-id="@projectId" class="pw-person-form">
+                                <input type="hidden" name="revision" value="@revision" />
+                                <input type="hidden" name="input.StakeholderId" value="@person.Id" />
+                                @if (completeContact)
+                                {
+                                    <div>
+                                        <label class="form-label" for="person-name-@person.Id">Nombre completo</label>
+                                        <input class="form-control" id="person-name-@person.Id" name="input.Name" value="@person.Name"
+                                               required maxlength="180" autocomplete="name" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="person-email-@person.Id">Correo electrónico</label>
+                                        <input class="form-control" id="person-email-@person.Id" name="input.Email" value="@person.Email"
+                                               type="email" required maxlength="256" autocomplete="email" />
+                                    </div>
+                                }
+                                <div>
+                                    <label class="form-label" for="person-role-@person.Id">Participación</label>
+                                    <input class="form-control" id="person-role-@person.Id" name="input.Role" value="@person.Role" required maxlength="120" />
+                                </div>
+                                <div><button class="btn btn-sm btn-primary">Guardar interesado</button></div>
+                            </form>
+                            <form method="post" asp-page-handler="RemoveStakeholder" asp-route-id="@projectId" class="pw-person-remove">
+                                <input type="hidden" name="revision" value="@revision" />
+                                <input type="hidden" name="stakeholderId" value="@person.Id" />
+                                <button class="btn btn-sm btn-outline-danger" aria-label="Retirar a @person.Name del proyecto">Retirar del proyecto</button>
+                            </form>
+                        </details>
+                    }
+                </li>
+            }
+        </ul>
+    }
+
+    @if (Model.CanChooseClientContact)
+    {
+        <div class="pw-person-options">
+            @if (Model.AvailableContacts.Count > 0)
+            {
+                <details class="pw-person-option" open>
+                    <summary><i class="bi bi-link-45deg" aria-hidden="true"></i> Vincular contacto</summary>
+                    <form method="post" asp-page-handler="Stakeholder" asp-route-id="@projectId" class="pw-person-form">
+                        <input type="hidden" name="revision" value="@revision" />
+                        <div>
+                            <label class="form-label" for="project-contact">Contacto del cliente</label>
+                            <select class="form-select" id="project-contact" name="input.ClientContactId" required>
+                                <option value="">Selecciona un contacto</option>
+                                @foreach (var contact in Model.AvailableContacts)
+                                {
+                                    <option value="@contact.Id">@contact.Name · @contact.Email</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="project-contact-role">Participación</label>
+                            <input class="form-control" id="project-contact-role" name="input.Role" maxlength="120" required
+                                   placeholder="Ej. Responsable técnico" />
+                        </div>
+                        <div><button class="btn btn-primary">Vincular al proyecto</button></div>
+                    </form>
+                </details>
+            }
+            else
+            {
+                <p class="pw-people-empty">No hay contactos con correo válido disponibles para vincular.</p>
+            }
+            @if (Model.CanAddClientContact)
+            {
+                <details class="pw-person-option" open="@(Model.AvailableContacts.Count == 0)">
+                    <summary><i class="bi bi-person-plus" aria-hidden="true"></i> Agregar interesado</summary>
+                    <p>También se guardará como contacto en la ficha del cliente.</p>
+                    <form method="post" asp-page-handler="Stakeholder" asp-route-id="@projectId" class="pw-person-form">
+                        <input type="hidden" name="revision" value="@revision" />
+                        <div>
+                            <label class="form-label" for="project-person-name">Nombre completo</label>
+                            <input class="form-control" id="project-person-name" name="input.Name" required maxlength="180" autocomplete="name" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="project-person-email">Correo electrónico</label>
+                            <input class="form-control" id="project-person-email" name="input.Email" type="email" required maxlength="256" autocomplete="email" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="project-person-role">Participación</label>
+                            <input class="form-control" id="project-person-role" name="input.Role" required maxlength="120"
+                                   placeholder="Ej. Representante del cliente" />
+                        </div>
+                        <div><button class="btn btn-primary">Agregar al proyecto</button></div>
+                    </form>
+                </details>
+            }
+        </div>
+    }
+</section>

@@ -25,11 +25,17 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
     public bool CanConnect => IsAdmin && CanEdit && IsConfigured && !Workspace.OpenProjectId.HasValue;
     public bool IsConfigured => connections.CanReadSchedule;
     public bool IsAdmin => AppRoles.IsGlobalAdmin(User);
-    public bool Timeline { get; private set; }
+    public bool Timeline => View == "cronograma";
+    public bool Calendar => View == "calendario";
+    public bool DatedView => Timeline || Calendar;
+    public string View { get; private set; } = "lista";
     public bool NewPackage { get; private set; }
+    public bool CanDelete => IsAdmin && CanEdit && Selected is { CanDelete: true, HasChildren: false, LockVersion: not null };
     public int CurrentPage { get; private set; } = 1;
     public string? ScheduleError { get; private set; }
     public string? EditorError { get; private set; }
+    [BindProperty(SupportsGet = true)] public string? Month { get; set; }
+    [BindProperty(SupportsGet = true)] public DateOnly? ScheduledDate { get; set; }
     [TempData] public string? Notice { get; set; }
     [TempData] public string? Error { get; set; }
 
@@ -42,13 +48,22 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
         [Range(0, 100, ErrorMessage = "Indica un avance de 0 a 100.")] public int? Progress { get; set; }
         public long? StatusId { get; set; }
         public long? TypeId { get; set; }
+        public long? AssigneeId { get; set; }
     }
 
-    public record TimelineActivity(ExternalWorkPackage Package, DateOnly Start, DateOnly Due, string Offset, string Width);
-    public DateOnly? TimelineStart { get; private set; }
-    public DateOnly? TimelineEnd { get; private set; }
+    public record TimelineActivity(ExternalWorkPackage Package, DateOnly Start, DateOnly Due, int FromColumn, int DayCount);
+    public record CalendarDay(DateOnly? Date, bool Today, IReadOnlyList<TimelineActivity> Activities);
+    public DateOnly MonthStart { get; private set; }
+    public DateOnly MonthEnd { get; private set; }
+    public string MonthKey => MonthStart.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    public string TodayMonth => AppTime.Today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    public string? PreviousMonth => MonthStart == DateOnly.MinValue ? null : MonthStart.AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    public string? NextMonth => MonthStart == new DateOnly(9999, 12, 1) ? null : MonthStart.AddMonths(1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    public IReadOnlyList<CalendarDay> CalendarDays { get; private set; } = [];
     public IReadOnlyList<TimelineActivity> TimelineActivities { get; private set; } = [];
-    public int Unscheduled { get; private set; }
+    public IReadOnlyList<ExternalWorkPackage> Unscheduled { get; private set; } = [];
+    public IReadOnlyList<PlanActivity> RecentActivities { get; private set; } = [];
+    public string? ActivityHistoryError { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(Guid id, string? view, int? pageNumber, long? packageId,
         bool newPackage, long? typeId, CancellationToken ct)
@@ -100,13 +115,13 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
             {
                 var activityId = await connections.SaveWorkPackageAsync(externalId, packageId, lockVersion,
                     new(input.Subject?.Trim() ?? "", input.Description ?? "", input.StartDate, input.DueDate,
-                        input.TypeId, input.StatusId, input.Progress), ct);
+                        input.TypeId, input.StatusId, input.Progress, input.AssigneeId), ct);
                 Notice = packageId.HasValue ? "Paquete actualizado." : "Paquete agregado al plan.";
-                return RedirectToPage(null, new { id, view, pageNumber, packageId = activityId });
+                return RedirectToPage(null, new { id, view, pageNumber, month = Month, packageId = activityId });
             }
             catch (PlanRequestException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
             {
-                return Fail(id, ex.Message, new { id, view, pageNumber, packageId });
+                return Fail(id, ex.Message, new { id, view, pageNumber, month = Month, packageId });
             }
             catch (Exception ex) when (IsConnectionError(ex, ct))
             {
@@ -117,10 +132,34 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
         await LoadPlanAsync(view, pageNumber, packageId, !packageId.HasValue, input.TypeId, ct);
         if (packageId.HasValue && Selected is not null && Selected.LockVersion != lockVersion)
             return Fail(id, "El paquete cambió en OpenProject. Revisa la versión actual antes de volver a guardar.",
-                new { id, view, pageNumber, packageId });
+                new { id, view, pageNumber, month = Month, packageId });
         Input = input;
         EditorError = error;
         return Page();
+    }
+
+    public async Task<IActionResult> OnPostDeleteAsync(Guid id, int revision, long packageId, int lockVersion,
+        string? view, int? pageNumber, bool confirmed, CancellationToken ct)
+    {
+        if (!IsAdmin) return Forbid();
+        var result = await LoadAsync(id, ct);
+        if (result is not null) return result;
+        if (!CanEdit) return Forbid();
+        var route = new { id, view, pageNumber, month = Month };
+        if (!IsConfigured || Workspace.OpenProjectId is not long externalId || revision != Workspace.Revision)
+            return Fail(id, "El vínculo del plan cambió. Carga el expediente de nuevo.", route);
+        if (!ModelState.IsValid || packageId <= 0 || lockVersion < 0 || !confirmed)
+            return Fail(id, "Confirma la eliminación de la actividad.", route);
+        try
+        {
+            await connections.DeleteWorkPackageAsync(externalId, packageId, lockVersion, ct);
+            Notice = "Actividad eliminada del plan.";
+        }
+        catch (Exception ex) when (IsConnectionError(ex, ct))
+        {
+            return Fail(id, Message(ex), new { id, view, pageNumber, month = Month, packageId });
+        }
+        return RedirectToPage(null, route);
     }
 
     private async Task<IActionResult?> LoadAsync(Guid id, CancellationToken ct)
@@ -141,14 +180,18 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
     private async Task LoadPlanAsync(string? view, int? pageNumber, long? packageId, bool newPackage, long? typeId,
         CancellationToken ct)
     {
-        Timeline = view == "cronograma";
+        View = view is "cronograma" or "calendario" ? view : "lista";
+        var date = Date(Month + "-01") ?? DateOnly.FromDateTime(AppTime.Today);
+        MonthStart = new DateOnly(date.Year, date.Month, 1);
+        MonthEnd = new DateOnly(date.Year, date.Month, DateTime.DaysInMonth(date.Year, date.Month));
         CurrentPage = Math.Clamp(pageNumber ?? 1, 1, 10000);
         NewPackage = newPackage && CanEdit && !packageId.HasValue;
         if (!IsConfigured || Workspace.OpenProjectId is not long externalId) return;
         try
         {
-            Schedule = await connections.GetSchedulePageAsync(externalId, CurrentPage, ct);
-            if (Timeline) PrepareTimeline(Schedule);
+            Schedule = DatedView ? await connections.GetScheduleForAgendaAsync(externalId, ct)
+                : await connections.GetSchedulePageAsync(externalId, CurrentPage, ct);
+            if (DatedView) PrepareAgenda(Schedule);
         }
         catch (Exception ex) when (IsConnectionError(ex, ct))
         {
@@ -159,6 +202,14 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
             try { Selected = await connections.GetPlanWorkPackageAsync(externalId, packageId.Value, ct); }
             catch (Exception ex) when (IsConnectionError(ex, ct)) { EditorError = Message(ex); }
         }
+        if (Selected is not null)
+        {
+            try { RecentActivities = await connections.GetRecentPlanActivitiesAsync(Selected, IsAdmin, ct); }
+            catch (Exception ex) when (IsConnectionError(ex, ct))
+            {
+                ActivityHistoryError = "No se pudo consultar el historial de esta actividad en OpenProject.";
+            }
+        }
         if (!CanEdit || !NewPackage && Selected is null) return;
         try
         {
@@ -168,8 +219,14 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
             Input = new()
             {
                 Subject = activity.Subject, Description = activity.Description, StartDate = activity.StartDate,
-                DueDate = activity.DueDate, TypeId = activity.TypeId, StatusId = activity.StatusId, Progress = activity.Progress
+                DueDate = activity.DueDate, TypeId = activity.TypeId, StatusId = activity.StatusId, Progress = activity.Progress,
+                AssigneeId = activity.AssigneeId ?? (string.IsNullOrWhiteSpace(activity.Assignee) ? 0 : null)
             };
+            if (NewPackage && ScheduledDate.HasValue)
+            {
+                if (Editor.EditStart || Editor.EditMilestoneDate) Input.StartDate = ScheduledDate;
+                if (Editor.EditDue) Input.DueDate = ScheduledDate;
+            }
         }
         catch (Exception ex) when (IsConnectionError(ex, ct))
         {
@@ -177,33 +234,42 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
         }
     }
 
-    private void PrepareTimeline(ExternalSchedule schedule)
+    private void PrepareAgenda(ExternalSchedule schedule)
     {
-        var spans = schedule.Items.Select(x => new
+        var spans = schedule.Items.Select(package => new
         {
-            Package = x,
-            Start = Date(x.Start) ?? Date(x.Due),
-            Due = Date(x.Due) ?? Date(x.Start)
-        }).Where(x => x.Start.HasValue && x.Due >= x.Start).OrderBy(x => x.Start).ToList();
-        Unscheduled = schedule.Items.Count - spans.Count;
-        if (spans.Count == 0) return;
-        TimelineStart = spans.Min(x => x.Start);
-        TimelineEnd = spans.Max(x => x.Due);
-        var first = TimelineStart!.Value.DayNumber;
-        var days = TimelineEnd!.Value.DayNumber - first + 1;
-        TimelineActivities = spans.Select(x =>
+            Package = package,
+            Start = Date(package.Start) ?? Date(package.Due),
+            Due = Date(package.Due) ?? Date(package.Start)
+        }).ToList();
+        Unscheduled = spans.Where(span => !span.Start.HasValue || span.Due < span.Start)
+            .Select(span => span.Package).OrderBy(package => package.Subject).ToList();
+        TimelineActivities = spans.Where(span => span.Start <= MonthEnd && span.Due >= MonthStart && span.Due >= span.Start)
+            .OrderBy(span => span.Start).ThenBy(span => span.Package.Subject).Select(span =>
         {
-            var start = x.Start!.Value;
-            var due = x.Due!.Value;
-            return new TimelineActivity(x.Package, start, due,
-                Percent((start.DayNumber - first) * 100d / days),
-                Percent((due.DayNumber - start.DayNumber + 1) * 100d / days));
+            var start = span.Start!.Value;
+            var due = span.Due!.Value;
+            var clippedStart = start < MonthStart ? MonthStart : start;
+            var clippedDue = due > MonthEnd ? MonthEnd : due;
+            return new TimelineActivity(span.Package, start, due, clippedStart.Day, clippedDue.Day - clippedStart.Day + 1);
+        }).ToList();
+        if (!Calendar) return;
+
+        var lead = ((int)MonthStart.DayOfWeek + 6) % 7;
+        var cells = ((lead + MonthEnd.Day + 6) / 7) * 7;
+        var today = DateOnly.FromDateTime(AppTime.Today);
+        CalendarDays = Enumerable.Range(0, cells).Select(i =>
+        {
+            var day = i - lead + 1;
+            if (day < 1 || day > MonthEnd.Day) return new CalendarDay(null, false, []);
+            var dayDate = MonthStart.AddDays(day - 1);
+            return new CalendarDay(dayDate, dayDate == today,
+                TimelineActivities.Where(activity => activity.Start <= dayDate && activity.Due >= dayDate).ToList());
         }).ToList();
     }
 
     public static DateOnly? Date(string raw) => DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture,
         DateTimeStyles.None, out var date) ? date : null;
-    public static string Percent(double value) => value.ToString("0.####", CultureInfo.InvariantCulture) + "%";
     private IActionResult Fail(Guid id, string error, object? route = null)
     {
         Error = error;

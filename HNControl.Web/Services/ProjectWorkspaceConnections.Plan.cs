@@ -53,6 +53,56 @@ public sealed partial class ProjectWorkspaceConnections
         return package;
     }
 
+    internal async Task<IReadOnlyList<PlanActivity>> GetRecentPlanActivitiesAsync(PlanWorkPackage package,
+        bool includeInternal, CancellationToken ct)
+    {
+        var result = await RequestAsync(HttpMethod.Get, $"{PackagePath(package.Id)}/activities", null, ct);
+        var elements = Property(Property(result, "_embedded"), "elements");
+        if (elements.ValueKind != JsonValueKind.Array) throw new JsonException("The activity collection has no elements.");
+        var recent = elements.EnumerateArray()
+            .Where(item => LinkedId(LinkHref(item, "workPackage"), "work_packages") == package.Id)
+            .Where(item => includeInternal || Property(item, "internal").ValueKind != JsonValueKind.True)
+            .OrderByDescending(item => ActivityDate(item))
+            .ThenByDescending(item => Integer(item, "id"))
+            .Take(10)
+            .ToList();
+        var authorIds = recent.Where(item => string.IsNullOrWhiteSpace(LinkTitle(item, "user")))
+            .Select(item => LinkedId(LinkHref(item, "user"), "users")).OfType<long>().Distinct();
+        var authors = (await Task.WhenAll(authorIds.Select(async id => (Id: id, Name: await GetActivityAuthorAsync(id, ct)))))
+            .ToDictionary(author => author.Id, author => author.Name);
+        return recent.Select(item =>
+        {
+            var author = LinkTitle(item, "user");
+            if (string.IsNullOrWhiteSpace(author) && LinkedId(LinkHref(item, "user"), "users") is long id)
+                author = authors.GetValueOrDefault(id) ?? "";
+            var details = Property(item, "details");
+            IReadOnlyList<string> changes = details.ValueKind == JsonValueKind.Array
+                ? details.EnumerateArray().Select(change => String(change, "raw")).Where(text => !string.IsNullOrWhiteSpace(text)).ToList()
+                : [];
+            return new PlanActivity(ActivityDate(item), Integer(item, "version"), author, String(Property(item, "comment"), "raw"),
+                changes, Property(item, "internal").ValueKind == JsonValueKind.True);
+        }).ToList();
+    }
+
+    private async Task<string> GetActivityAuthorAsync(long id, CancellationToken ct)
+    {
+        try
+        {
+            var user = await RequestAsync(HttpMethod.Get, $"api/v3/users/{Number(id)}", null, ct);
+            if (Integer(user, "id") != id) return "";
+            var fullName = $"{String(user, "firstName")} {String(user, "lastName")}".Trim();
+            return fullName.Length > 0 ? fullName : LinkTitle(user, "self");
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return "";
+        }
+    }
+
+    private static DateTimeOffset? ActivityDate(JsonElement activity) =>
+        DateTimeOffset.TryParse(String(activity, "createdAt"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+            ? date : null;
+
     public async Task<PlanForm> GetPlanFormAsync(long projectId, long? packageId, long? typeId, CancellationToken ct)
     {
         var package = packageId.HasValue ? await GetPlanWorkPackageAsync(projectId, packageId.Value, ct) : null;
@@ -65,9 +115,11 @@ public sealed partial class ProjectWorkspaceConnections
         var current = package ?? ReadPackage(Property(embedded, "payload"));
         var types = await FormOptionsAsync(schema, "type", "types", ct);
         var statuses = await FormOptionsAsync(schema, "status", "statuses", ct);
+        var canAssign = CanWrite(schema, "assignee");
+        IReadOnlyList<PlanOption> assignees = canAssign ? await GetAvailableAssigneesAsync(projectId, package?.Id, ct) : [];
         return new PlanForm(current, types, statuses, CanWrite(schema, "subject"), CanWrite(schema, "description"),
             CanWrite(schema, "startDate"), CanWrite(schema, "dueDate"), CanWrite(schema, "date"),
-            CanWrite(schema, "percentageDone"), CanWrite(schema, "status"));
+            CanWrite(schema, "percentageDone"), CanWrite(schema, "status"), canAssign, assignees);
     }
 
     public async Task<long> SaveWorkPackageAsync(long projectId, long? packageId, int? lockVersion, PlanChanges changes,
@@ -95,6 +147,13 @@ public sealed partial class ProjectWorkspaceConnections
             if (!form.Statuses.Any(x => x.Id == statusId))
                 throw new PlanRequestException(HttpStatusCode.UnprocessableEntity, "El estado seleccionado no está disponible para este paquete.");
             links["status"] = new { href = $"/api/v3/statuses/{Number(statusId)}" };
+        }
+        if (form.EditAssignee && changes.AssigneeId is long assigneeId && assigneeId != (original.AssigneeId ?? 0))
+        {
+            var assignee = form.Assignees.SingleOrDefault(x => x.Id == assigneeId);
+            if (assigneeId != 0 && assignee?.Href is not { Length: > 0 })
+                throw new PlanRequestException(HttpStatusCode.UnprocessableEntity, "Selecciona un responsable disponible en este plan.");
+            links["assignee"] = new { href = assignee?.Href };
         }
         if (links.Count > 0) payload["_links"] = links;
 
@@ -125,6 +184,46 @@ public sealed partial class ProjectWorkspaceConnections
             : throw new JsonException("Missing saved work package identifier.");
     }
 
+    public async Task DeleteWorkPackageAsync(long projectId, long packageId, int lockVersion, CancellationToken ct)
+    {
+        var package = await GetPlanWorkPackageAsync(projectId, packageId, ct);
+        if (package.LockVersion != lockVersion) throw Changed();
+        if (!package.CanDelete)
+            throw new PlanRequestException(HttpStatusCode.Forbidden, "OpenProject no permite eliminar esta actividad.");
+        if (package.HasChildren)
+            throw new PlanRequestException(HttpStatusCode.UnprocessableEntity, "Reasigna las actividades hijas antes de eliminar esta actividad.");
+        await RequestAsync(HttpMethod.Delete, PackagePath(packageId), null, ct);
+    }
+
+    private async Task<IReadOnlyList<PlanOption>> GetAvailableAssigneesAsync(long projectId, long? packageId, CancellationToken ct)
+    {
+        var path = packageId is long existing ? PackagePath(existing) : $"api/v3/workspaces/{Number(projectId)}";
+        var result = await RequestWorkspaceAsync(HttpMethod.Get, $"{path}/available_assignees", null, ct);
+        var elements = Property(Property(result, "_embedded"), "elements");
+        if (elements.ValueKind != JsonValueKind.Array) return [];
+        return elements.EnumerateArray()
+            .Select(x =>
+            {
+                var href = AssigneeHref(LinkHref(x, "self"));
+                var id = AssigneeId(href);
+                var name = String(x, "name");
+                if (name.Length == 0) name = $"{String(x, "firstName")} {String(x, "lastName")}".Trim();
+                if (name.Length == 0) name = LinkTitle(x, "self");
+                return new PlanOption(id ?? 0, name, href);
+            })
+            .Where(x => x.Id > 0 && x.Name.Length > 0)
+            .DistinctBy(x => x.Id).OrderBy(x => x.Name).ToList();
+    }
+
+    private static string? AssigneeHref(string href) =>
+        Regex.Match(href, @"/api/v3/(users|groups|placeholder_users)/[1-9][0-9]*$") is { Success: true } match ? match.Value : null;
+
+    private static long? AssigneeId(string? href)
+    {
+        return href is not null && long.TryParse(href.AsSpan(href.LastIndexOf('/') + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+            ? id : null;
+    }
+
     private static void AddChangedDate(Dictionary<string, object?> payload, string property, DateOnly? value,
         DateOnly? original)
     {
@@ -146,7 +245,7 @@ public sealed partial class ProjectWorkspaceConnections
         {
             return await RequestAsync(method, path, payload, ct);
         }
-        catch (PlanRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        catch (PlanRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound && path.Contains("/workspaces/", StringComparison.Ordinal))
         {
             // Earlier self-hosted versions expose the collection under /projects.
             return await RequestAsync(method, path.Replace("/workspaces/", "/projects/", StringComparison.Ordinal), payload, ct);
@@ -188,6 +287,7 @@ public sealed partial class ProjectWorkspaceConnections
                 _ => "OpenProject no está disponible en este momento."
             });
         }
+        if (response.StatusCode == HttpStatusCode.NoContent) return default;
         await using var content = await response.Content.ReadAsStreamAsync(ct);
         using var json = await JsonDocument.ParseAsync(content, cancellationToken: ct);
         return json.RootElement.Clone();
@@ -245,6 +345,7 @@ public sealed partial class ProjectWorkspaceConnections
                 "dueDate" => "fin",
                 "date" => "fecha",
                 "status" => "estado",
+                "assignee" => "responsable",
                 "type" => "tipo",
                 "percentageDone" => "avance",
                 _ => "campo requerido en OpenProject"
@@ -302,27 +403,33 @@ public sealed partial class ProjectWorkspaceConnections
     {
         if (item.ValueKind != JsonValueKind.Object) throw new JsonException("Missing work package.");
         var project = LinkHref(item, "project");
-        return new PlanWorkPackage(Integer(item, "id") ?? 0,
+        var id = Integer(item, "id") ?? 0;
+        return new PlanWorkPackage(id,
             LinkedId(project, "projects") ?? LinkedId(project, "workspaces") ?? 0,
             Integer(item, "lockVersion") is >= 0 and <= int.MaxValue and long revision ? (int)revision : null,
             String(item, "subject"), String(Property(item, "description"), "raw"),
             ParseDate(DateField(item, "startDate")), ParseDate(DateField(item, "dueDate")),
             LinkedId(LinkHref(item, "type"), "types"), LinkTitle(item, "type"),
             LinkedId(LinkHref(item, "status"), "statuses"), LinkTitle(item, "status"),
-            LinkTitle(item, "assignee"), Percentage(item));
+            LinkTitle(item, "assignee"), Percentage(item), AssigneeId(AssigneeHref(LinkHref(item, "assignee"))),
+            id > 0 && LinkedId(LinkHref(item, "delete"), "work_packages") == id,
+            Property(Property(item, "_links"), "children") is { ValueKind: JsonValueKind.Array } children && children.GetArrayLength() > 0);
     }
 
     private static PlanRequestException Changed() =>
-        new(HttpStatusCode.Conflict, "El paquete cambió en OpenProject. Carga la versión actual antes de volver a guardar.");
+        new(HttpStatusCode.Conflict, "El paquete cambió en OpenProject. Carga la versión actual antes de continuar.");
 
     public sealed class PlanRequestException(HttpStatusCode status, string message) : HttpRequestException(message, null, status);
     public sealed record PlanProject(long Id, string Name, string Identifier);
-    public sealed record PlanOption(long Id, string Name);
+    public sealed record PlanOption(long Id, string Name, string? Href = null);
+    public sealed record PlanActivity(DateTimeOffset? CreatedAt, long? Version, string Author, string Comment,
+        IReadOnlyList<string> Changes, bool Internal);
     public sealed record PlanWorkPackage(long Id, long ProjectId, int? LockVersion, string Subject, string Description,
         DateOnly? StartDate, DateOnly? DueDate, long? TypeId, string Type, long? StatusId, string Status,
-        string Assignee, int? Progress);
+        string Assignee, int? Progress, long? AssigneeId, bool CanDelete, bool HasChildren);
     public sealed record PlanForm(PlanWorkPackage Package, IReadOnlyList<PlanOption> Types, IReadOnlyList<PlanOption> Statuses,
-        bool EditSubject, bool EditDescription, bool EditStart, bool EditDue, bool EditMilestoneDate, bool EditProgress, bool EditStatus);
+        bool EditSubject, bool EditDescription, bool EditStart, bool EditDue, bool EditMilestoneDate, bool EditProgress, bool EditStatus,
+        bool EditAssignee, IReadOnlyList<PlanOption> Assignees);
     public sealed record PlanChanges(string Subject, string Description, DateOnly? StartDate, DateOnly? DueDate,
-        long? TypeId, long? StatusId, int? Progress);
+        long? TypeId, long? StatusId, int? Progress, long? AssigneeId = null);
 }

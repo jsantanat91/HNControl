@@ -8,7 +8,7 @@ using System.Xml.Linq;
 namespace HNControl.Web.Services;
 
 /// <summary>WebDAV access to project folders owned by the dedicated Nextcloud integration user.</summary>
-public sealed class NextcloudProjectDocuments(IHttpClientFactory clients, IConfiguration configuration)
+public sealed partial class NextcloudProjectDocuments(IHttpClientFactory clients, IConfiguration configuration)
 {
     public const string ClientName = "nextcloud-project-documents";
     public const int MaxUploadBytes = 25 * 1024 * 1024;
@@ -129,6 +129,11 @@ public sealed class NextcloudProjectDocuments(IHttpClientFactory clients, IConfi
         var connection = Connection();
         var target = Target(connection, ProjectSegments(connection, projectId, FolderSegments(folder), name), collection: false);
         using var client = NewClient();
+        return await OpenFileAsync(client, connection, target, ct);
+    }
+
+    private static async Task<HttpResponseMessage?> OpenFileAsync(HttpClient client, ConnectionSettings connection, Uri target, CancellationToken ct)
+    {
         var response = await SendAsync(client, connection, HttpMethod.Get, target, ct);
         if (response.StatusCode == HttpStatusCode.OK) return response;
         using (response)
@@ -218,7 +223,8 @@ public sealed class NextcloudProjectDocuments(IHttpClientFactory clients, IConfi
         .Select(Uri.UnescapeDataString).ToArray();
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, ConnectionSettings connection, HttpMethod method,
-        Uri target, CancellationToken ct, HttpContent? body = null, int? depth = null, bool onlyIfMissing = false)
+        Uri target, CancellationToken ct, HttpContent? body = null, int? depth = null, bool onlyIfMissing = false,
+        string? properties = null, EntityTagHeaderValue? expectedTag = null)
     {
         using var request = new HttpRequestMessage(method, target);
         request.Headers.Authorization = connection.Authorization;
@@ -231,10 +237,11 @@ public sealed class NextcloudProjectDocuments(IHttpClientFactory clients, IConfi
         if (depth.HasValue)
         {
             request.Headers.Add("Depth", depth.Value.ToString(CultureInfo.InvariantCulture));
-            request.Content = new StringContent(Properties, Encoding.UTF8, "application/xml");
+            request.Content = new StringContent(properties ?? Properties, Encoding.UTF8, "application/xml");
         }
         else request.Content = body;
         if (onlyIfMissing) request.Headers.IfNoneMatch.Add(EntityTagHeaderValue.Any);
+        if (expectedTag is not null) request.Headers.IfMatch.Add(expectedTag);
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
     }
 

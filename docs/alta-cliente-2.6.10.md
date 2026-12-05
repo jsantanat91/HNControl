@@ -13,14 +13,20 @@ La conexión de Zoho autoriza la consulta de clientes, la creación, el envío y
 
 ## Proyecto y Go Live
 
-El expediente incluye objetivo, alcance, acta imprimible, interesados, hitos, órdenes y bitácora. Los contratos y las órdenes siguen usando sus módulos actuales. En el nuevo flujo, prepara la orden desde el expediente para conservar los vínculos con cliente, contrato y proyecto.
+El expediente incluye objetivo, alcance, actas en PDF, interesados, hitos, órdenes y bitácora. Prepara la orden desde el expediente para conservar los vínculos con cliente, contrato y proyecto.
 
-Go Live exige una orden finalizada y firmada o una referencia histórica con evidencia, y confirmación del envío de la orden, bienvenida, facturación, inventario y monitoreo. El equipo confirma estas tareas y guarda la evidencia antes de cerrar. El alta de inventario, el envío de bienvenida y la facturación se realizan desde los sistemas responsables.
+En **Interesados**, selecciona un contacto del cliente o registra uno nuevo. Control reutiliza el contacto si coinciden su correo y su nombre. El nombre y el correo de cada firmante quedan registrados en la revisión que se emite.
 
-OpenProject y Nextcloud se alojan dentro del stack `hncontrol`. El alta del proyecto prepara el plan y la carpeta privados. Desde el expediente, en **Plan de trabajo** puedes editar tareas, responsables, fechas, estado y avance. Las opciones disponibles dependen del flujo y los integrantes definidos en OpenProject. En **Documentos** puedes crear carpetas, subir archivos de hasta 25 MB y descargarlos usando los permisos de Control. El acta, los hitos y Go Live siguen registrados en el expediente de Control.
+En **Actas y firmas**, elige **Inicio** o **Entrega**. Al emitir, cada interesado y la persona que representa a HN recibe su propia liga para revisar el PDF, aceptar esa revisión y firmar a mano en la pantalla. Cuando todos firman, se habilita el PDF final con las imágenes de las firmas, las fechas y las huellas SHA-256. Puedes enviar la copia final por correo desde la misma sección. Si cambian los datos del acta, emite una nueva revisión. Las revisiones anteriores conservan sus firmas.
+
+Para **Go Live**, verifica una orden finalizada y firmada o registra la evidencia de una orden externa. Guarda la confirmación de envío, bienvenida, facturación, inventario y monitoreo antes de emitir el acta de entrega. El cierre exige la revisión vigente con todas sus firmas.
+
+OpenProject y Nextcloud se alojan dentro del stack `hncontrol`. El alta del proyecto prepara el plan y la carpeta privados. En **Plan de trabajo**, selecciona **Cronograma** para ver el Gantt o **Calendario** para programar desde una fecha. La ficha de cada actividad muestra el historial de OpenProject. Los estados, tipos y responsables disponibles dependen del flujo y los integrantes del plan en OpenProject.
+
+En **Documentos**, usa **Versiones** en la fila de un archivo para descargar una revisión, subir una nueva o recuperar una anterior. Los archivos se pueden subir con un tamaño de hasta 25 MB. Nextcloud aplica la política de retención del servidor. Las actas emitidas conservan sus revisiones en el expediente de Control.
 
 ## Actualización de Control
 
-Los cambios de esquema son aditivos y se ejecutan al iniciar. Si el usuario de la app no tiene permisos de DDL, aplica los scripts `20261204_solution_proposals.sql`, `20261204_solution_proposals_signing.sql`, `20261204_project_workspaces.sql`, `20261204_zoho_books_connections.sql` y `20261204_zoho_estimate_delivery.sql` con el usuario propietario antes de sustituir el contenedor.
+Los cambios de esquema se ejecutan al iniciar. Si el usuario de la app no tiene permisos de DDL, aplica los scripts de `HNControl.Web/Sql` en el orden definido en `HNControl.Web/Services/OnboardingSchema.cs` con el usuario propietario. La versión de actas agrega `20261205_project_handovers.sql`. Las ligas utilizan la URL pública configurada para los demás documentos de HN Control.
 
 Conserva los volúmenes de documentos y Data Protection de HN Control. Carga el archivo adicional de Compose y preserva los volúmenes propios de cada servicio y sus credenciales. La cuenta de OpenProject puede crear espacios privados y opera únicamente en los espacios en los que tiene permiso. Consulta la [guía del stack](../deploy/project-tools/README.md).

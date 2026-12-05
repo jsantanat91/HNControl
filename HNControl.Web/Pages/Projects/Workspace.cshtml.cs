@@ -23,12 +23,16 @@ public sealed class WorkspaceModel(
     public Project Project { get; private set; } = default!;
     public ProjectWorkspace Workspace { get; private set; } = default!;
     public List<ProjectStakeholder> Stakeholders { get; private set; } = [];
+    public List<ClientContact> AvailableContacts { get; private set; } = [];
+    public bool CanChooseClientContact { get; private set; }
+    public bool CanAddClientContact { get; private set; }
     public List<ProjectMilestone> Milestones { get; private set; } = [];
     public List<ProjectWorkspaceEvent> Events { get; private set; } = [];
     public List<OrderRow> Orders { get; private set; } = [];
     public List<ContractRow> Contracts { get; private set; } = [];
     public ProposalSource? Origin { get; private set; }
     public ProjectGoLive GoLive { get; private set; } = new();
+    public bool CanCloseWithHandover { get; private set; }
     public bool IsAdmin => AppRoles.IsGlobalAdmin(User);
     public bool CanEdit { get; private set; }
     public bool CanCreateOrder => User.IsInRole(AppRoles.Admin) && Project.Status == ProjectStatus.Open
@@ -43,6 +47,8 @@ public sealed class WorkspaceModel(
     public bool PrintCharter { get; private set; }
     [TempData] public string? Notice { get; set; }
     [TempData] public string? Error { get; set; }
+    [TempData] public string? StakeholderNotice { get; set; }
+    [TempData] public string? StakeholderError { get; set; }
     public record OrderRow(Guid Id, string Title, ServiceOrderStatus Status, bool Signed);
     public record ContractRow(Guid Id, string Label, string Number);
     public record ProposalSource(Guid Id, string EstimateNumber);
@@ -57,9 +63,13 @@ public sealed class WorkspaceModel(
 
     public class StakeholderInput
     {
-        [Required, StringLength(160)] public string Name { get; set; } = "";
-        [Required, StringLength(120)] public string Role { get; set; } = "";
-        [EmailAddress, StringLength(256)] public string? Email { get; set; }
+        public Guid? StakeholderId { get; set; }
+        public Guid? ClientContactId { get; set; }
+        [StringLength(180, ErrorMessage = "El nombre admite hasta 180 caracteres.")] public string? Name { get; set; }
+        [Required(ErrorMessage = "Indica la participación en el proyecto.")]
+        [StringLength(120, ErrorMessage = "La participación admite hasta 120 caracteres.")]
+        public string Role { get; set; } = "";
+        [StringLength(256, ErrorMessage = "El correo admite hasta 256 caracteres.")] public string? Email { get; set; }
     }
 
     public class MilestoneInput
@@ -76,6 +86,8 @@ public sealed class WorkspaceModel(
         if (blocked != null) return blocked;
         if (HasWorkspace)
         {
+            if (IsAdmin && CanEdit)
+                CanCloseWithHandover = await ProjectHandoverService.IsReadyToCloseAsync(db, Project, Workspace, GoLive, ct);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(6));
             await Task.WhenAll(ReadPlanPreviewAsync(timeout.Token), ReadDocumentPreviewAsync(timeout.Token));
@@ -115,6 +127,14 @@ public sealed class WorkspaceModel(
         return Page();
     }
 
+    public async Task<IActionResult> OnGetCharterPdfAsync(Guid id, CancellationToken ct)
+    {
+        var blocked = await LoadAsync(id, ct);
+        if (blocked is not null) return blocked;
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(ProjectCharterPdf.Render(Project, Workspace), "application/pdf", $"Acta-inicio-{id:N}-r{Workspace.Revision:00}.pdf");
+    }
+
     public Task<IActionResult> OnPostCharterAsync(Guid id, int revision, CharterInput input, CancellationToken ct) =>
         ChangeAsync(id, revision, "Acta y definición actualizadas", "acta", (project, workspace) =>
         {
@@ -125,29 +145,101 @@ public sealed class WorkspaceModel(
             return Task.FromResult<string?>(null);
         }, ct);
 
-    public Task<IActionResult> OnPostStakeholderAsync(Guid id, int revision, StakeholderInput input, CancellationToken ct) =>
-        ChangeAsync(id, revision, "Interesado registrado", "interesados", (_, workspace) =>
+    public Task<IActionResult> OnPostStakeholderAsync(Guid id, int revision, StakeholderInput input, CancellationToken ct)
+    {
+        var action = input.StakeholderId.HasValue ? "Interesado actualizado" : "Interesado registrado";
+        var stakeholderName = "";
+        return ChangeAsync(id, revision, action, "interesados", async (project, workspace) =>
         {
             var list = workspace.GetStakeholders();
-            if (list.Count >= MaxListSize) return Task.FromResult<string?>("Se permiten hasta 50 interesados.");
-            var name = input.Name.Trim();
-            var role = input.Role.Trim();
-            if (name.Length == 0 || role.Length == 0)
-                return Task.FromResult<string?>("Indica el nombre y la participación del interesado.");
-            list.Add(new ProjectStakeholder(Guid.NewGuid(), name, role, input.Email?.Trim() ?? ""));
-            workspace.StakeholdersJson = JsonSerializer.Serialize(list);
-            return Task.FromResult<string?>(null);
-        }, ct);
+            var index = list.FindIndex(x => x.Id == input.StakeholderId);
+            if (input.StakeholderId.HasValue && index < 0) return "El interesado ya no está en el expediente.";
+            if (index < 0 && list.Count >= MaxListSize) return "Se permiten hasta 50 interesados.";
 
-    public Task<IActionResult> OnPostRemoveStakeholderAsync(Guid id, int revision, Guid stakeholderId, CancellationToken ct) =>
-        ChangeAsync(id, revision, "Interesado retirado", "interesados", (_, workspace) =>
+            var role = input.Role?.Trim() ?? "";
+            if (role.Length is < 1 or > 120) return "Indica la participación en el proyecto.";
+
+            var name = input.Name?.Trim() ?? "";
+            var email = input.Email?.Trim() ?? "";
+            if (index >= 0 && !input.ClientContactId.HasValue && name.Length == 0 && email.Length == 0)
+            {
+                stakeholderName = list[index].Name;
+                list[index] = list[index] with { Role = role };
+            }
+            else
+            {
+                var (contact, error) = await ResolveStakeholderContactAsync(project.ClientId, input.ClientContactId, name, email, role, ct);
+                if (contact is null) return error;
+
+                email = contact.Email.Trim();
+                if (list.Any(x => x.Id != input.StakeholderId
+                    && (x.ClientContactId == contact.Id || SameEmail(x.Email, email))))
+                    return "Ya hay un interesado registrado con ese correo.";
+
+                stakeholderName = contact.Name.Trim();
+                var person = new ProjectStakeholder(input.StakeholderId ?? Guid.NewGuid(), stakeholderName, role, email, contact.Id);
+                if (index < 0) list.Add(person);
+                else list[index] = person;
+                if (db.Entry(contact).State == EntityState.Detached)
+                    db.ClientContacts.Add(contact);
+            }
+
+            workspace.StakeholdersJson = JsonSerializer.Serialize(list);
+            return null;
+        }, ct, lockContactBook: true, historyDescription: () => $"{action} · {stakeholderName}");
+    }
+
+    public Task<IActionResult> OnPostRemoveStakeholderAsync(Guid id, int revision, Guid stakeholderId, CancellationToken ct)
+    {
+        var stakeholderName = "";
+        return ChangeAsync(id, revision, "Interesado retirado", "interesados", (_, workspace) =>
         {
             var list = workspace.GetStakeholders();
-            if (list.RemoveAll(x => x.Id == stakeholderId) == 0)
+            var person = list.Find(x => x.Id == stakeholderId);
+            if (person is null)
                 return Task.FromResult<string?>("El interesado ya no está en el expediente.");
+            stakeholderName = person.Name;
+            list.Remove(person);
             workspace.StakeholdersJson = JsonSerializer.Serialize(list);
             return Task.FromResult<string?>(null);
-        }, ct);
+        }, ct, historyDescription: () => $"Interesado retirado · {stakeholderName}");
+    }
+
+    private async Task<(ClientContact? Contact, string Error)> ResolveStakeholderContactAsync(
+        Guid clientId, Guid? contactId, string name, string email, string role, CancellationToken ct)
+    {
+        if (!await CanReadClientContactsAsync(clientId, ct))
+            return (null, "Necesitas acceso a los contactos del cliente.");
+
+        if (contactId.HasValue)
+        {
+            var selected = await db.ClientContacts.FirstOrDefaultAsync(
+                x => x.ClientId == clientId && x.Id == contactId.Value, ct);
+            return selected is not null && IsEligibleContact(selected)
+                ? (selected, "")
+                : (null, "Selecciona un contacto de este cliente que tenga nombre y correo válido.");
+        }
+
+        if (!await CanWriteClientContactsAsync())
+            return (null, "Necesitas permiso para editar los contactos del cliente.");
+        if (name.Length is < 2 or > 180 || !ProjectStakeholder.IsValidEmail(email))
+            return (null, "Indica el nombre completo y un correo electrónico válido.");
+
+        var normalizedEmail = email.ToLowerInvariant();
+        var matches = await db.ClientContacts.Where(x => x.ClientId == clientId && x.Email.Trim().ToLower() == normalizedEmail)
+            .OrderByDescending(x => x.IsPrimary).ThenBy(x => x.Id).ToListAsync(ct);
+        var existing = matches.FirstOrDefault(x => string.Equals(x.Name.Trim(), name, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null) return (existing, "");
+        if (matches.Count > 0) return (null, "Ese correo pertenece a un contacto del cliente con otro nombre. Selecciónalo en «Vincular contacto».");
+
+        return (new ClientContact { ClientId = clientId, Name = name, Email = email, Role = role }, "");
+    }
+
+    private static bool IsEligibleContact(ClientContact contact) =>
+        contact.Name.Trim().Length is >= 2 and <= 180 && ProjectStakeholder.IsValidEmail(contact.Email);
+
+    private static bool SameEmail(string? left, string right) =>
+        string.Equals(left?.Trim(), right, StringComparison.OrdinalIgnoreCase);
 
     public Task<IActionResult> OnPostMilestoneAsync(Guid id, int revision, MilestoneInput input, CancellationToken ct) =>
         ChangeAsync(id, revision, "Hito registrado", "cronograma", (_, workspace) =>
@@ -198,6 +290,8 @@ public sealed class WorkspaceModel(
                 var verifiedOrder = linkedOrder is { Status: ServiceOrderStatus.Finalized, ClientSigned: true, TechnicianSigned: true };
                 if (complete && !input.CanComplete(verifiedOrder))
                     return "Para cerrar, comprueba la orden firmada y finalizada, marca todas las verificaciones y registra sus referencias.";
+                if (complete && !await ProjectHandoverService.IsReadyToCloseAsync(db, project, workspace, input, ct))
+                    return "Para cerrar Go Live, guarda las verificaciones y reúne todas las firmas en el acta de entrega vigente.";
 
                 workspace.GoLiveJson = JsonSerializer.Serialize(input);
                 if (complete)
@@ -209,7 +303,7 @@ public sealed class WorkspaceModel(
                     project.ClosedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
                 }
                 return null;
-            }, ct, adminOnly: complete);
+            }, ct, adminOnly: complete, lockProject: complete);
 
     private async Task<IActionResult?> LoadAsync(Guid id, CancellationToken ct)
     {
@@ -227,6 +321,15 @@ public sealed class WorkspaceModel(
         HasWorkspace = workspace is not null;
         Workspace = workspace ?? new() { ProjectId = id };
         Stakeholders = Workspace.GetStakeholders().OrderBy(x => x.Name).ToList();
+        if (CanEdit && await CanReadClientContactsAsync(project.ClientId, ct))
+        {
+            CanChooseClientContact = true;
+            CanAddClientContact = await CanWriteClientContactsAsync();
+            var contacts = await db.ClientContacts.AsNoTracking().Where(x => x.ClientId == project.ClientId)
+                .OrderByDescending(x => x.IsPrimary).ThenBy(x => x.Name).ToListAsync(ct);
+            AvailableContacts = contacts.Where(IsEligibleContact)
+                .Where(c => !Stakeholders.Any(s => s.ClientContactId == c.Id || SameEmail(s.Email, c.Email.Trim()))).ToList();
+        }
         Milestones = Workspace.GetMilestones().OrderBy(x => x.Start).ThenBy(x => x.End).ToList();
         GoLive = Workspace.GetGoLive();
         Events = await db.Set<ProjectWorkspaceEvent>().AsNoTracking().Where(x => x.ProjectId == id)
@@ -244,10 +347,16 @@ public sealed class WorkspaceModel(
     }
 
     private async Task<IActionResult> ChangeAsync(Guid id, int revision, string action, string anchor,
-        Func<Project, ProjectWorkspace, Task<string?>> change, CancellationToken ct, bool adminOnly = false)
+        Func<Project, ProjectWorkspace, Task<string?>> change, CancellationToken ct, bool adminOnly = false,
+        bool lockContactBook = false, Func<string>? historyDescription = null, bool lockProject = false)
     {
         if (adminOnly ? !IsAdmin : !await CanManageAsync())
             return Forbid();
+        var lockProjectRow = lockContactBook || lockProject;
+        await using var transaction = lockProjectRow ? await db.Database.BeginTransactionAsync(ct) : null;
+        if (lockProjectRow && db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"Projects\" WHERE \"Id\" = {id} FOR UPDATE", ct);
         var project = await db.Projects.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (project is null) return NotFound();
         if (project.Status == ProjectStatus.Closed)
@@ -265,6 +374,7 @@ public sealed class WorkspaceModel(
 
         var isNew = workspace is null;
         workspace ??= new() { ProjectId = id };
+        if (lockContactBook) await ClientContactDirectory.LockAsync(db, project.ClientId, ct);
         var error = await change(project, workspace);
         if (error is not null) return ShowError(id, error, anchor);
 
@@ -272,10 +382,14 @@ public sealed class WorkspaceModel(
         workspace.UpdatedAt = project.UpdatedAt = now;
         workspace.Revision++;
         if (isNew) db.Set<ProjectWorkspace>().Add(workspace);
-        db.Set<ProjectWorkspaceEvent>().Add(new() { Id = Guid.NewGuid(), ProjectId = id, Actor = Actor(), Action = action, CreatedAt = now });
+        db.Set<ProjectWorkspaceEvent>().Add(new()
+        {
+            Id = Guid.NewGuid(), ProjectId = id, Actor = Actor(), Action = historyDescription?.Invoke() ?? action, CreatedAt = now
+        });
         try
         {
             await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
         }
         catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException
             || isNew && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
@@ -283,13 +397,25 @@ public sealed class WorkspaceModel(
             return ShowError(id, "Otro usuario guardó cambios antes. Revisa la última versión del expediente.", anchor);
         }
 
-        Notice = action;
+        if (anchor == "interesados") StakeholderNotice = action;
+        else Notice = action;
         return RedirectToPage(null, null, new { id }, anchor);
     }
 
     private Task<bool> CanManageAsync() => IsAdmin
         ? Task.FromResult(true)
         : actions.HasActionAsync(User, AppActions.ProjectsEdit);
+
+    private async Task<bool> CanReadClientContactsAsync(Guid clientId, CancellationToken ct)
+    {
+        if (IsAdmin || await actions.HasActionAsync(User, AppActions.ClientsView)) return true;
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return !string.IsNullOrWhiteSpace(userId) && await actions.HasActionAsync(User, AppActions.ClientsViewOwn)
+            && await db.Clients.AnyAsync(x => x.Id == clientId && x.OwnerUserId == userId, ct);
+    }
+
+    private Task<bool> CanWriteClientContactsAsync() =>
+        IsAdmin ? Task.FromResult(true) : actions.HasActionAsync(User, AppActions.ClientsEdit);
 
     private string Actor()
     {
@@ -299,7 +425,8 @@ public sealed class WorkspaceModel(
 
     private IActionResult ShowError(Guid id, string message, string anchor)
     {
-        Error = message;
+        if (anchor == "interesados") StakeholderError = message;
+        else Error = message;
         return RedirectToPage(null, null, new { id }, anchor);
     }
 }

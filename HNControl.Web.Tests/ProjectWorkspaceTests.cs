@@ -43,6 +43,7 @@ internal static class ProjectWorkspaceTests
         check(!connections.CanReadSchedule, "Project Workspace rejects custom plaintext API hosts");
         fixtures["Projects:OpenProject:ApiBaseUrl"] = null;
         await RunPlanAsync(fixtures, check);
+        await ProjectStakeholderTests.RunAsync(check);
 
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -129,9 +130,42 @@ internal static class ProjectWorkspaceTests
         await stale.OnPostGoLiveAsync(project.Id, 0, unverified, true, CancellationToken.None);
         check(project.Status == ProjectStatus.Open && workspace.Revision == 1, "Project Workspace rejects stale Go Live submissions");
         await admin.OnPostGoLiveAsync(project.Id, 1, unverified, true, CancellationToken.None);
+        check(project.Status == ProjectStatus.Open && workspace.Revision == 1 && admin.Error?.Contains("acta de entrega") == true,
+            "Go Live requiere un acta vigente aunque todas las verificaciones operativas estén listas");
+        await admin.OnPostGoLiveAsync(project.Id, 1, unverified, false, CancellationToken.None);
+        workspace.StakeholdersJson = JsonSerializer.Serialize(new[] { new ProjectStakeholder(Guid.NewGuid(), "Interesada de prueba", "Cliente", "cliente@example.test") });
+        await db.SaveChangesAsync();
+
+        QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+        var charter = await owner.OnGetCharterPdfAsync(project.Id, CancellationToken.None) as FileContentResult;
+        check(charter is not null && charter.ContentType == "application/pdf" && charter.FileContents.AsSpan().StartsWith("%PDF-"u8)
+            && charter.FileDownloadName.EndsWith("-r02.pdf", StringComparison.Ordinal), "El acta de inicio descarga PDF y muestra la revisión del expediente");
+        var handovers = new ProjectHandoverService(db, new ClientCommunicationTests.RecordingEmail());
+        var scope = await handovers.CurrentScopeAsync(project, CancellationToken.None);
+        var completedAt = DateTime.UtcNow;
+        db.Set<ProjectHandover>().Add(new()
+        {
+            ProjectId = project.Id, Number = 1, ScopeSha256 = scope.Sha256!, OriginalPdf = charter!.FileContents,
+            OriginalPdfSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(charter.FileContents)),
+            FinalPdf = charter.FileContents, FinalPdfSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(charter.FileContents)),
+            IssuedAt = completedAt, CompletedAt = completedAt,
+            Signers =
+            [
+                new() { Name = "Interesada de prueba", Email = "cliente@example.test", SignedAt = completedAt, SignatureSha256 = new string('1', 64) },
+                new() { Name = "HN de prueba", Email = "emisor@example.test", RepresentsProvider = true, SignedAt = completedAt, SignatureSha256 = new string('2', 64) }
+            ]
+        });
+        await db.SaveChangesAsync();
+        var savedEvidence = unverified.Evidence;
+        unverified.Evidence = "Evidencia modificada tras las firmas";
+        await admin.OnPostGoLiveAsync(project.Id, 2, unverified, true, CancellationToken.None);
+        check(project.Status == ProjectStatus.Open && workspace.Revision == 2,
+            "Go Live no reutiliza el acta firmada si las referencias de entrega cambian");
+        unverified.Evidence = savedEvidence;
+        await admin.OnPostGoLiveAsync(project.Id, 2, unverified, true, CancellationToken.None);
         check(project.Status == ProjectStatus.Closed && workspace.GoLiveAt == project.ClosedAt
             && workspace.GetGoLive().OrderId == installation.Id && workspace.GoLiveBy == "manager"
-            && await db.Set<ProjectWorkspaceEvent>().CountAsync() == 2, "Go Live closes once and records the evidence, actor and events");
+            && await db.Set<ProjectWorkspaceEvent>().CountAsync() == 3, "Go Live cierra con acta vigente y conserva las evidencias y el historial");
 
         var adminPlan = new PlanModel(db, new Actions(), connections) { PageContext = admin.PageContext, TempData = admin.TempData };
         await adminPlan.OnGetAsync(project.Id, "cronograma", null, null, false, null, CancellationToken.None);
@@ -188,18 +222,20 @@ internal static class ProjectWorkspaceTests
 
         var editor = await plan.GetPlanFormAsync(42, 19, null, CancellationToken.None);
         check(editor.Package.LockVersion == 7 && editor.EditProgress && editor.EditStart && editor.EditDue
-            && editor.Statuses.Select(x => x.Id).SequenceEqual(new long[] { 1, 5 }),
-            "Project Plan reads editable fields and allowed status transitions from the OpenProject form");
+            && editor.Statuses.Select(x => x.Id).SequenceEqual(new long[] { 1, 5 })
+            && editor.EditAssignee && editor.Assignees.Single() is { Id: 9, Name: "Ana Luna" },
+            "Project Plan reads editable fields, allowed statuses, and project-specific assignees from OpenProject");
 
         var changes = new ProjectWorkspaceConnections.PlanChanges("Visita", "## Revisión", new DateOnly(2026, 12, 5),
-            new DateOnly(2026, 12, 7), null, 5, 70);
+            new DateOnly(2026, 12, 7), null, 5, 70, 9);
         var updated = await plan.SaveWorkPackageAsync(42, 19, 7, changes, CancellationToken.None);
         check(updated == 19 && fixture.PatchCount == 1 && fixture.PatchPayload.GetProperty("lockVersion").GetInt32() == 7
             && fixture.PatchPayload.GetProperty("startDate").GetString() == "2026-12-05"
             && fixture.PatchPayload.GetProperty("percentageDone").GetInt32() == 70
             && fixture.PatchPayload.GetProperty("description").GetProperty("raw").GetString() == "## Revisión"
-            && fixture.PatchPayload.GetProperty("_links").GetProperty("status").GetProperty("href").GetString() == "/api/v3/statuses/5",
-            "Project Plan writes changed dates, progress, raw Markdown, and the allowed status using the submitted lockVersion");
+            && fixture.PatchPayload.GetProperty("_links").GetProperty("status").GetProperty("href").GetString() == "/api/v3/statuses/5"
+            && fixture.PatchPayload.GetProperty("_links").GetProperty("assignee").GetProperty("href").GetString() == "/api/v3/users/9",
+            "Project Plan writes changed dates, progress, description, status, and assignee using the submitted lockVersion");
 
         var blocked = false;
         try { await plan.SaveWorkPackageAsync(42, 19, 6, changes, CancellationToken.None); }
@@ -209,12 +245,75 @@ internal static class ProjectWorkspaceTests
         try { await plan.SaveWorkPackageAsync(99, 19, 7, changes, CancellationToken.None); }
         catch (ProjectWorkspaceConnections.PlanRequestException ex) { blocked = ex.StatusCode == HttpStatusCode.NotFound; }
         check(blocked && fixture.PatchCount == 1, "Project Plan prevents edits to packages in a different linked project");
+        blocked = false;
+        try { await plan.SaveWorkPackageAsync(42, 19, 7, changes with { AssigneeId = 9999 }, CancellationToken.None); }
+        catch (ProjectWorkspaceConnections.PlanRequestException ex) { blocked = ex.StatusCode == HttpStatusCode.UnprocessableEntity; }
+        check(blocked && fixture.PatchCount == 1, "Project Plan rejects assignees not offered by OpenProject for the package");
 
         var created = await plan.SaveWorkPackageAsync(42, null, null,
             changes with { Subject = "Programar con NOC", TypeId = 2 }, CancellationToken.None);
         check(created == 20 && fixture.CreateCount == 1 && !fixture.CreatePayload.TryGetProperty("lockVersion", out _)
             && fixture.CreatePayload.GetProperty("_links").GetProperty("type").GetProperty("href").GetString() == "/api/v3/types/2",
             "Project Plan completes work package creation with the selected type through the native project API");
+
+        await using var dbConnection = new SqliteConnection("Data Source=:memory:");
+        await dbConnection.OpenAsync();
+        await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(dbConnection).Options);
+        await db.Database.EnsureCreatedAsync();
+        var client = new Client { Name = "Cliente de agenda", ClientCode = "HN-AGENDA", IsActive = true };
+        var local = new Project
+        {
+            Title = "Agenda de proyecto", Status = ProjectStatus.Open, Client = client, AssignedUserId = "agenda",
+            AssignedEmployee = new EmployeeProfile { UserId = "agenda", FullName = "Responsable de agenda" }
+        };
+        db.AddRange(client, local, new ProjectWorkspace { ProjectId = local.Id, OpenProjectId = 42 });
+        await db.SaveChangesAsync();
+        var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, AppRoles.SuperAdmin)], "test"));
+        var http = new DefaultHttpContext { User = user };
+        PlanModel Page() => new(db, new Actions(), plan)
+        {
+            Month = "2026-12", PageContext = new PageContext { HttpContext = http },
+            TempData = new TempDataDictionary(http, new ClientCommunicationTests.MemoryTempData())
+        };
+        var calendar = Page();
+        calendar.ScheduledDate = new DateOnly(2026, 12, 11);
+        check(await calendar.OnGetAsync(local.Id, "calendario", null, null, true, 2, CancellationToken.None) is PageResult
+            && calendar.CalendarDays.Single(x => x.Date == new DateOnly(2026, 12, 4)).Activities.Count == 2
+            && calendar.Unscheduled.Single().Id == 21 && calendar.Input.StartDate == calendar.ScheduledDate && calendar.Input.DueDate == calendar.ScheduledDate,
+            "Project Plan builds the month's calendar from both API pages and preselects the day when scheduling");
+        var gantt = Page();
+        check(await gantt.OnGetAsync(local.Id, "cronograma", null, null, false, null, CancellationToken.None) is PageResult
+            && gantt.TimelineActivities.Single(x => x.Package.Id == 20) is { FromColumn: 1, DayCount: 4 },
+            "Project Plan clips multi-month work to the visible Gantt while keeping the actual dates");
+        var adminHistory = Page();
+        check(await adminHistory.OnGetAsync(local.Id, "lista", 1, 19, false, null, CancellationToken.None) is PageResult
+            && adminHistory.RecentActivities.Select(x => x.Version).SequenceEqual(new long?[] { 3, 2, 1 })
+            && adminHistory.RecentActivities[0].Internal
+            && adminHistory.RecentActivities[1] is { Author: "Ana Luna", Comment: "<p>Texto sin procesar</p>" }
+            && adminHistory.RecentActivities[1].Changes.SequenceEqual(["Estado cambió a Activa"]),
+            "Project Plan displays newest activities with authors, versions and raw comment and change text");
+        fixture.HistoryUnavailable = true;
+        var missingHistory = Page();
+        check(await missingHistory.OnGetAsync(local.Id, "lista", 1, 19, false, null, CancellationToken.None) is PageResult
+            && missingHistory.Editor is not null && missingHistory.ActivityHistoryError != null,
+            "Project Plan keeps the editor available when activity history cannot be loaded");
+        fixture.HistoryUnavailable = false;
+        var assignedUser = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "agenda")], "test"));
+        var assignedPage = Page();
+        assignedPage.PageContext = new PageContext { HttpContext = new DefaultHttpContext { User = assignedUser } };
+        check(await assignedPage.OnGetAsync(local.Id, "lista", 1, 19, false, null, CancellationToken.None) is PageResult
+            && !assignedPage.CanEdit && assignedPage.RecentActivities.Select(x => x.Version).SequenceEqual(new long?[] { 2, 1 }),
+            "Project Plan shows public package history to the assigned reader and filters internal entries");
+        check(await Page().OnPostDeleteAsync(local.Id, 0, 19, 7, "lista", 1, false, CancellationToken.None) is RedirectToPageResult
+            && fixture.DeleteCount == 0, "Project Plan requires an explicit deletion confirmation");
+        fixture.HasChildren = true;
+        await Page().OnPostDeleteAsync(local.Id, 0, 19, 7, "lista", 1, true, CancellationToken.None);
+        check(fixture.DeleteCount == 0, "Project Plan protects child packages from cascade deletion");
+        fixture.HasChildren = false;
+        await Page().OnPostDeleteAsync(local.Id, 0, 19, 6, "lista", 1, true, CancellationToken.None);
+        check(fixture.DeleteCount == 0, "Project Plan prevents stale deletion of a package");
+        check(await Page().OnPostDeleteAsync(local.Id, 0, 19, 7, "lista", 1, true, CancellationToken.None) is RedirectToPageResult
+            && fixture.DeleteCount == 1, "Project Plan deletes the confirmed leaf activity through its private project");
     }
 
     private sealed class Actions : IActionAccessService
@@ -235,12 +334,15 @@ internal static class ProjectWorkspaceTests
               "id": 19, "lockVersion": 7, "subject": "Visita", "percentageDone": 20,
               "startDate": "2026-12-04", "dueDate": "2026-12-06", "description": { "raw": "" },
               "_links": { "project": { "href": "/api/v3/workspaces/42" }, "type": { "href": "/api/v3/types/2", "title": "Tarea" },
-                          "status": { "href": "/api/v3/statuses/1", "title": "Nueva" } }
+                          "status": { "href": "/api/v3/statuses/1", "title": "Nueva" },
+                          "delete": { "href": "/api/v3/work_packages/19", "method": "delete" },
+                          "children": [] }
             }
             """;
         private const string FormSchema = """
             {
               "subject": { "writable": true }, "description": { "writable": true },
+              "assignee": { "writable": true },
               "startDate": { "writable": true }, "dueDate": { "writable": true }, "percentageDone": { "writable": true },
               "type": { "writable": true, "_links": { "allowedValues": [{ "href": "/api/v3/types/2", "title": "Tarea" }] } },
               "status": { "writable": true, "_embedded": { "allowedValues": [{ "id": 1, "name": "Nueva" }, { "id": 5, "name": "Activa" }] } }
@@ -251,6 +353,9 @@ internal static class ProjectWorkspaceTests
         public int PlanCreationCount { get; private set; }
         public int PatchCount { get; private set; }
         public int CreateCount { get; private set; }
+        public int DeleteCount { get; private set; }
+        public bool HasChildren { get; set; }
+        public bool HistoryUnavailable { get; set; }
         public JsonElement PatchPayload { get; private set; }
         public JsonElement CreatePayload { get; private set; }
 
@@ -288,8 +393,47 @@ internal static class ProjectWorkspaceTests
             }
             if (request.Method == HttpMethod.Post && path.EndsWith("/work_packages/19/form"))
                 return Respond($$""" { "_embedded": { "schema": {{FormSchema}}, "payload": {{Package}}, "validationErrors": {} } } """);
+            if (request.Method == HttpMethod.Get && path.EndsWith("/available_assignees"))
+                return Respond(""" { "_embedded": { "elements": [ { "id": 9, "firstName": "Ana", "lastName": "Luna", "_links": { "self": { "href": "/api/v3/users/9" } } } ] } } """);
             if (request.Method == HttpMethod.Get && path.EndsWith("/work_packages/19"))
-                return Respond(Package);
+                return Respond(HasChildren ? Package.Replace("\"children\": []", """ "children": [{ "href": "/api/v3/work_packages/20" }] """) : Package);
+            if (request.Method == HttpMethod.Get && path.EndsWith("/users/9"))
+                return Respond(""" { "id": 9, "firstName": "Ana", "lastName": "Luna" } """);
+            if (request.Method == HttpMethod.Get && path.EndsWith("/work_packages/19/activities"))
+            {
+                if (HistoryUnavailable) return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                return Respond("""
+                    {
+                      "_embedded": { "elements": [
+                        { "id": 23, "createdAt": "2026-12-03T14:15:00Z", "version": 1,
+                          "_links": { "workPackage": { "href": "/api/v3/work_packages/19" }, "user": { "title": "Administrador" } } },
+                        { "id": 24, "createdAt": "2026-12-03T15:15:00Z", "version": 2, "internal": false,
+                          "_links": { "workPackage": { "href": "/api/v3/work_packages/19" }, "user": { "href": "/api/v3/users/9" } },
+                          "comment": { "raw": "<p>Texto sin procesar</p>", "html": "<p>No se renderiza</p>" },
+                          "details": [{ "raw": "Estado cambió a Activa", "html": "<strong>No se renderiza</strong>" }] },
+                        { "id": 25, "createdAt": "2026-12-03T16:15:00Z", "version": 3, "internal": true,
+                          "_links": { "workPackage": { "href": "/api/v3/work_packages/19" }, "user": { "title": "Administrador" } },
+                          "comment": { "raw": "Nota interna de operación" } },
+                        { "id": 26, "createdAt": "2026-12-03T17:15:00Z", "version": 4,
+                          "_links": { "workPackage": { "href": "/api/v3/work_packages/20" } } }
+                      ] }
+                    }
+                    """);
+            }
+            if (request.Method == HttpMethod.Get && path.EndsWith("/workspaces/42/work_packages"))
+            {
+                const string next = """
+                    { "id": 20, "subject": "Cruza de mes", "startDate": "2026-11-25", "dueDate": "2026-12-04" },
+                    { "id": 21, "subject": "Por programar" }
+                    """;
+                var packages = uri.Query.Contains("offset=2") ? next : Package;
+                return Respond($$""" { "total": 51, "_embedded": { "elements": [{{packages}}] } } """);
+            }
+            if (request.Method == HttpMethod.Delete && path.EndsWith("/work_packages/19"))
+            {
+                DeleteCount++;
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
             if (request.Method == HttpMethod.Patch && path.EndsWith("/work_packages/19") && uri.Query == "?notify=false")
             {
                 PatchPayload = payload.Clone();

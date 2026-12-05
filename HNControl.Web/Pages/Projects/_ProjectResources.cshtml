@@ -51,7 +51,15 @@
                     <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Preparar plan</button>
                 </form>
             }
-            <a class="btn btn-sm btn-outline-primary" asp-page="./Plan" asp-route-id="@projectId">Ver plan <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+            <a class="btn btn-sm btn-outline-primary" asp-page="./Plan" asp-route-id="@projectId" asp-route-view="cronograma">
+                <i class="bi bi-bar-chart-steps" aria-hidden="true"></i> Gantt
+            </a>
+            @if (plan is not null)
+            {
+                <a class="btn btn-sm btn-outline-secondary" asp-page="./Plan" asp-route-id="@projectId" asp-route-view="calendario">
+                    <i class="bi bi-calendar3" aria-hidden="true"></i> Calendario
+                </a>
+            }
         </div>
     </section>
 

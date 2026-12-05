@@ -5,6 +5,7 @@
     ViewData["Title"] = "Documentos del proyecto";
     var id = Model.Project.Id;
     var listing = Model.Listing;
+    var history = Model.History;
     var canUpload = Model.Configured && Model.CanWrite && (listing?.Exists == true || (listing?.Exists == false && Model.Folder.Length == 0));
     var canCreateFolder = canUpload && Model.FolderParts.Length < 12;
     string Size(long? value) => value switch
@@ -28,6 +29,98 @@
             <h2 class="h5">Archivos pendientes de conexión</h2>
             <p class="text-muted mb-0">Un administrador debe habilitar la conexión de Nextcloud para consultar y guardar documentos del proyecto.</p>
         </section>
+    }
+    else if (Model.VersionFile is { } versionFile)
+    {
+        <section class="pw-card card" aria-labelledby="project-versions-title">
+            <div class="pw-card-head">
+                <span class="pw-icon" aria-hidden="true"><i class="bi bi-clock-history"></i></span>
+                <div class="text-break">
+                    <h2 id="project-versions-title">Historial de versiones</h2>
+                    <p>@versionFile</p>
+                </div>
+            </div>
+            <div class="mb-3">
+                <a asp-page="./Documents" asp-route-id="@id" asp-route-folder="@Model.Folder" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver a archivos
+                </a>
+            </div>
+            @if (history is null)
+            {
+                @if (string.IsNullOrEmpty(Model.Error)) { <p class="text-muted mb-0">El archivo ya no está en esta carpeta.</p> }
+            }
+            else
+            {
+                <article class="border rounded-3 p-3 d-flex justify-content-between align-items-center gap-3 flex-wrap mb-3">
+                    <div>
+                        <strong>Versión vigente</strong>
+                        <div class="small text-secondary">
+                            @(history.Current.ModifiedAt is { } edited ? AppTime.ToMx(edited.UtcDateTime).ToString("dd/MM/yyyy HH:mm") : "Fecha sin registrar")
+                            · @Size(history.Current.SizeBytes)
+                        </div>
+                    </div>
+                    <a asp-page-handler="Download" asp-route-id="@id" asp-route-folder="@Model.Folder" asp-route-name="@versionFile" class="btn btn-sm btn-primary">
+                        <i class="bi bi-download" aria-hidden="true"></i> Descargar vigente
+                    </a>
+                </article>
+                <h3 class="h6">Revisiones anteriores</h3>
+                @if (history.Previous.Count == 0)
+                {
+                    <p class="text-muted mb-0">Nextcloud aún no tiene revisiones anteriores para este archivo.</p>
+                }
+                else
+                {
+                    <div class="d-grid gap-2">
+                        @foreach (var version in history.Previous)
+                        {
+                            var date = AppTime.ToMx(version.ModifiedAt.UtcDateTime).ToString("dd/MM/yyyy HH:mm:ss");
+                            <article class="border rounded-3 p-3">
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                    <div class="text-break">
+                                        <strong>@(string.IsNullOrEmpty(version.Label) ? date : version.Label)</strong>
+                                        <div class="small text-secondary">@(!string.IsNullOrEmpty(version.Label) ? date + " · " : "")@Size(version.SizeBytes)</div>
+                                    </div>
+                                    <a asp-page-handler="Download" asp-route-id="@id" asp-route-folder="@Model.Folder" asp-route-name="@versionFile"
+                                       asp-route-version="@version.Id" class="btn btn-sm btn-outline-primary" aria-label="Descargar versión del @date">
+                                        <i class="bi bi-download" aria-hidden="true"></i> Descargar
+                                    </a>
+                                </div>
+                                @if (Model.CanWrite && history.Current.ETag is { } revisionTag)
+                                {
+                                    <details class="small mt-2">
+                                        <summary class="text-primary">Recuperar versión</summary>
+                                        <form method="post" asp-page-handler="RestoreVersion" asp-route-id="@id" asp-route-folder="@Model.Folder" asp-route-name="@versionFile" class="mt-2 d-flex flex-wrap align-items-center gap-2">
+                                            <input type="hidden" name="version" value="@version.Id" />
+                                            <input type="hidden" name="etag" value="@revisionTag" />
+                                            <label class="form-check mb-0">
+                                                <input class="form-check-input" type="checkbox" name="confirm" value="true" required />
+                                                <span class="form-check-label">Usar la revisión del @date como vigente.</span>
+                                            </label>
+                                            <button type="submit" class="btn btn-sm btn-outline-primary">Confirmar recuperación</button>
+                                        </form>
+                                    </details>
+                                }
+                            </article>
+                        }
+                    </div>
+                    @if (history.Truncated) { <p class="form-text">Se muestran las 100 revisiones más recientes.</p> }
+                }
+                <p class="form-text mt-3 mb-0">Nextcloud conserva las revisiones según la política de versiones del servidor.</p>
+            }
+        </section>
+        @if (Model.CanWrite && history?.Current.ETag is { } uploadTag)
+        {
+            <section class="pw-card card" id="nueva-revision">
+                <h2 class="h5">Subir nueva revisión</h2>
+                <form method="post" asp-page-handler="UploadVersion" asp-route-id="@id" asp-route-folder="@Model.Folder" asp-route-name="@versionFile" enctype="multipart/form-data">
+                    <input type="hidden" name="etag" value="@uploadTag" />
+                    <label class="form-label" for="project-revision">Archivo actualizado</label>
+                    <input class="form-control" id="project-revision" name="document" type="file" aria-describedby="revision-guide" required />
+                    <p id="revision-guide" class="form-text">Usa el mismo tipo de archivo, de hasta 25 MB. La revisión se guardará como <strong>@versionFile</strong>.</p>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-upload" aria-hidden="true"></i> Guardar revisión</button>
+                </form>
+            </section>
+        }
     }
     else
     {
@@ -67,7 +160,14 @@
                                     <td class="d-none d-sm-table-cell text-nowrap">@Size(item.SizeBytes)</td>
                                     <td class="text-end">
                                         @if (item.IsFolder) { <a asp-page="./Documents" asp-route-id="@id" asp-route-folder="@next" class="btn btn-sm btn-outline-primary" aria-label="Abrir carpeta @item.Name">Abrir</a> }
-                                        else { <a asp-page-handler="Download" asp-route-id="@id" asp-route-folder="@Model.Folder" asp-route-name="@item.Name" class="btn btn-sm btn-outline-primary" aria-label="Descargar @item.Name"><i class="bi bi-download" aria-hidden="true"></i> Descargar</a> }
+                                        else
+                                        {
+                                            <div class="d-flex justify-content-end flex-wrap gap-2">
+                                                <a asp-page="./Documents" asp-route-id="@id" asp-route-folder="@Model.Folder" asp-route-name="@item.Name"
+                                                   class="btn btn-sm btn-outline-secondary" aria-label="Ver versiones de @item.Name"><i class="bi bi-clock-history" aria-hidden="true"></i> Versiones</a>
+                                                <a asp-page-handler="Download" asp-route-id="@id" asp-route-folder="@Model.Folder" asp-route-name="@item.Name" class="btn btn-sm btn-outline-primary" aria-label="Descargar @item.Name"><i class="bi bi-download" aria-hidden="true"></i> Descargar</a>
+                                            </div>
+                                        }
                                     </td>
                                 </tr>
                             }

@@ -1,5 +1,12 @@
 # HN Control — notas de versión
 
+## Web 2.6.14 · 5 de diciembre de 2026
+
+- Actas de proyecto y entrega en PDF. Emisión por revisión, invitación individual y registro de cada firma autógrafa con SHA-256. El cierre exige el acta de entrega vigente completa.
+- Interesados vinculados al directorio de contactos del cliente, con alta desde el expediente y reutilización por correo.
+- Gantt y calendario mensual sobre actividades de OpenProject. Edición con control de concurrencia, fechas y asignaciones.
+- Historial de versiones en Documentos de Nextcloud. Permite descargar revisiones y recuperar una anterior desde HN Control.
+
 ## Web 2.6.13 · 4 de diciembre de 2026
 
 - Crea estimaciones directas o desde Factibilidad. Consulta las estimaciones existentes en Zoho y convierte una aceptada en un borrador vinculado.

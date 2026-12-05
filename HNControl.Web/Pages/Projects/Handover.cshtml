@@ -1,0 +1,131 @@
+@page "{id:guid}"
+@using HNControl.Web.Models
+@using HNControl.Web.Pages.Projects
+@model HandoverModel
+@{
+    var kind = Model.SelectedKind;
+    var charter = kind == ProjectHandoverService.Charter;
+    var title = ProjectHandoverService.Title(kind);
+    ViewData["Title"] = title;
+    var id = Model.Project.Id;
+    var open = Model.Project.Status == ProjectStatus.Open;
+    var current = Model.Revisions.FirstOrDefault(x => x.Superseded == null);
+    var changed = current != null && open && Model.Scope.Sha256 != current.ScopeSha256;
+    string Date(DateTime value) => AppTime.ToMx(value).ToString("dd/MM/yyyy HH:mm");
+}
+
+<link rel="stylesheet" href="~/css/project-workspace.css" asp-append-version="true" />
+<div class="project-workspace">
+    <partial name="_ProjectHeading" model='new ProjectHeading(Model.Project, "entrega", false)' />
+    <nav class="ph-tabs mb-3" aria-label="Tipos de acta">
+        <a asp-page="./Handover" asp-route-id="@id" asp-route-kind="@ProjectHandoverService.Charter" aria-current="@(charter ? "page" : null)">Acta de inicio</a>
+        <a asp-page="./Handover" asp-route-id="@id" asp-route-kind="@ProjectHandoverService.Handover" aria-current="@(!charter ? "page" : null)">Acta de entrega</a>
+    </nav>
+    @if (!string.IsNullOrWhiteSpace(Model.Notice)) { <div class="alert alert-success" role="status">@Model.Notice</div> }
+    @if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-warning" role="alert">@Model.Error</div> }
+
+    <section class="pw-card card" aria-labelledby="acta-title">
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+            <div class="pw-card-head mb-0">
+                <span class="pw-icon"><i class="bi bi-file-earmark-check" aria-hidden="true"></i></span>
+                <div>
+                    <h2 id="acta-title">@(charter ? title : "Acta de entrega Go Live")</h2>
+                    @if (changed) { <p>@(charter ? "El expediente cambió. Emite una nueva revisión para registrar estos cambios." : "El expediente cambió. Para cerrar el proyecto, emite y firma una revisión actualizada.")</p> }
+                    else if (current?.Completed != null) { <p>Todos los firmantes aceptaron la revisión vigente.</p> }
+                    else { <p>@(charter ? "Registra la aprobación del alcance y los objetivos por los interesados y HN Solutions." : "Registra la aceptación de la entrega por los interesados y HN Solutions.")</p> }
+                </div>
+            </div>
+            <a class="btn btn-sm btn-outline-secondary" asp-page="./Workspace" asp-route-id="@id" asp-fragment="@(charter ? "acta" : "go-live")">@(charter ? "Ver expediente" : "Ir a Go Live") <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        </div>
+        @if (open && Model.Scope.Error is { } scopeError)
+        {
+            <p class="alert alert-warning mt-3 mb-0" role="status">@scopeError</p>
+        }
+        @if (open && Model.IsAdmin && Model.Scope.Sha256 is { } scopeSha && (current == null || changed))
+        {
+            <form method="post" asp-page-handler="Issue" asp-route-id="@id" asp-route-kind="@kind" class="border-top mt-3 pt-3">
+                <input type="hidden" name="expectedScopeSha256" value="@scopeSha" />
+                <label class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" name="confirm" value="true" required />
+                    <span class="form-check-label">Revisé @(charter ? "el acta de inicio" : "los datos de entrega") y los interesados del proyecto. Autorizo enviar a cada firmante su liga de firma.</span>
+                </label>
+                @if (changed) { <p class="form-text">El expediente conservará el PDF y las firmas de la revisión anterior.</p> }
+                <button type="submit" class="btn btn-primary"><i class="bi bi-send" aria-hidden="true"></i> @(changed ? "Emitir nueva revisión y enviar" : "Emitir acta y enviar")</button>
+            </form>
+        }
+    </section>
+
+    @foreach (var revision in Model.Revisions)
+    {
+        var signedCount = revision.Signers.Count(s => s.Signed.HasValue);
+        var active = revision.Superseded == null;
+        var canSend = active && open && !changed && Model.IsAdmin && revision.Completed == null;
+        var label = active ? revision.Completed.HasValue ? "Firmada" : "En firma" : "Histórica";
+        var heading = $"acta-r{revision.Number}";
+        <section class="pw-card card" aria-labelledby="@heading">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+                <div class="pw-card-head mb-0">
+                    <span class="pw-icon"><i class="bi bi-pen" aria-hidden="true"></i></span>
+                    <div>
+                        <h2 id="@heading">Revisión @revision.Number.ToString("00") <span class="pw-badge @(revision.Completed.HasValue && active ? "pw-badge-done" : "")">@label</span></h2>
+                        <p>Emitida el @Date(revision.Issued) · @signedCount de @revision.Signers.Count firmas</p>
+                    </div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <a asp-page-handler="Pdf" asp-route-id="@id" asp-route-kind="@kind" asp-route-revisionId="@revision.Id" class="btn btn-sm btn-outline-secondary">PDF original</a>
+                    @if (revision.Completed.HasValue)
+                    {
+                        <a asp-page-handler="Pdf" asp-route-id="@id" asp-route-kind="@kind" asp-route-revisionId="@revision.Id" asp-route-final="true" class="btn btn-sm btn-primary"><i class="bi bi-download" aria-hidden="true"></i> Descargar acta firmada</a>
+                    }
+                </div>
+            </div>
+            <ul class="pw-people">
+                @foreach (var signer in revision.Signers)
+                {
+                    <li class="pw-person">
+                        <div class="pw-person-title">
+                            <span class="pw-person-icon"><i class="bi bi-person" aria-hidden="true"></i></span>
+                            <div>
+                                <h3>@signer.Name</h3>
+                                <p>@signer.Role @(signer.Provider ? "· Representación de HN Solutions" : "")</p>
+                            </div>
+                        </div>
+                        <div class="pw-person-contact">
+                            <span>@signer.Email</span>
+                            @if (signer.Signed is { } signed) { <span class="pw-badge pw-badge-done">Firmó el @Date(signed)</span> }
+                            else if (signer.Expires is { } expires && expires <= DateTime.UtcNow) { <span class="pw-badge">Liga vencida</span> }
+                            else if (signer.Notified is { } notified) { <span class="pw-badge">Liga enviada el @Date(notified)</span> }
+                            else if (signer.Attempted is { } attempted) { <span class="pw-badge">Envío sin confirmar · @Date(attempted)</span> }
+                            else { <span class="pw-badge">Envío pendiente</span> }
+                            @if (signer.Confirmed is { } confirmed) { <span class="pw-badge pw-badge-done">Copia enviada el @Date(confirmed)</span> }
+                        </div>
+                        @if (canSend && signer.Signed == null && signer.Attempted != null)
+                        {
+                            <form method="post" asp-page-handler="Resend" asp-route-id="@id" asp-route-kind="@kind" asp-route-revisionId="@revision.Id" class="mt-2">
+                                <input type="hidden" name="signerId" value="@signer.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-primary" title="La nueva liga reemplazará la anterior">Reenviar liga</button>
+                            </form>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (canSend && revision.Signers.Any(s => s.Signed == null && s.Attempted == null))
+            {
+                <form method="post" asp-page-handler="SendPending" asp-route-id="@id" asp-route-kind="@kind" asp-route-revisionId="@revision.Id" class="mb-3">
+                    <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-send" aria-hidden="true"></i> Enviar ligas pendientes</button>
+                </form>
+            }
+            @if (Model.IsAdmin && revision.Completed.HasValue && revision.Signers.Any(s => s.Confirmed == null))
+            {
+                <form method="post" asp-page-handler="SendFinal" asp-route-id="@id" asp-route-kind="@kind" asp-route-revisionId="@revision.Id" class="mb-3">
+                    <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-envelope" aria-hidden="true"></i> Enviar PDF firmado a los firmantes</button>
+                </form>
+            }
+            <details class="pw-person-editor">
+                <summary>Huellas SHA-256 de los documentos</summary>
+                <p class="mt-2 mb-1 text-break"><strong>Original</strong> <code>@revision.OriginalSha256</code></p>
+                @if (revision.FinalSha256 is { } finalSha) { <p class="mb-0 text-break"><strong>Firmado</strong> <code>@finalSha</code></p> }
+            </details>
+        </section>
+    }
+</div>

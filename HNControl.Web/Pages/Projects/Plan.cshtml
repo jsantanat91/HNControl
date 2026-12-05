@@ -8,7 +8,7 @@
     var schedule = Model.Schedule;
     var editor = Model.Editor;
     var selected = Model.Selected;
-    var view = Model.Timeline ? "cronograma" : "lista";
+    var view = Model.View;
     var pageNumber = Model.CurrentPage;
     ViewData["Title"] = "Plan de trabajo";
 }
@@ -50,10 +50,12 @@
     {
         <div class="pp-tools">
             <nav aria-label="Vistas del plan">
-                <a class="btn btn-sm @(Model.Timeline ? "btn-outline-secondary" : "btn-primary")" asp-page="./Plan" asp-route-id="@project.Id"
-                   asp-route-view="lista" aria-current="@(!Model.Timeline ? "page" : null)"><i class="bi bi-list-task" aria-hidden="true"></i> Lista</a>
+                <a class="btn btn-sm @(Model.DatedView ? "btn-outline-secondary" : "btn-primary")" asp-page="./Plan" asp-route-id="@project.Id"
+                   asp-route-view="lista" aria-current="@(!Model.DatedView ? "page" : null)"><i class="bi bi-list-task" aria-hidden="true"></i> Lista</a>
                 <a class="btn btn-sm @(Model.Timeline ? "btn-primary" : "btn-outline-secondary")" asp-page="./Plan" asp-route-id="@project.Id"
-                   asp-route-view="cronograma" aria-current="@(Model.Timeline ? "page" : null)"><i class="bi bi-calendar3" aria-hidden="true"></i> Cronograma</a>
+                   asp-route-view="cronograma" asp-route-month="@Model.MonthKey" aria-current="@(Model.Timeline ? "page" : null)"><i class="bi bi-bar-chart-steps" aria-hidden="true"></i> Cronograma</a>
+                <a class="btn btn-sm @(Model.Calendar ? "btn-primary" : "btn-outline-secondary")" asp-page="./Plan" asp-route-id="@project.Id"
+                   asp-route-view="calendario" asp-route-month="@Model.MonthKey" aria-current="@(Model.Calendar ? "page" : null)"><i class="bi bi-calendar3" aria-hidden="true"></i> Calendario</a>
             </nav>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 @if (!Model.CanEdit) { <span class="pw-badge">Solo lectura</span> }
@@ -61,7 +63,7 @@
                 @if (Model.CanEdit && schedule is not null)
                 {
                     <a class="btn btn-primary" asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
-                       asp-route-pageNumber="@pageNumber" asp-route-newPackage="true" asp-fragment="paquete">
+                       asp-route-pageNumber="@pageNumber" asp-route-month="@Model.MonthKey" asp-route-newPackage="true" asp-fragment="paquete">
                         <i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva tarea
                     </a>
                 }
@@ -82,7 +84,7 @@
                         @if (selected is not null) { <p>#@selected.Id · @selected.Type</p> }
                     </div>
                     <a class="btn btn-sm btn-outline-secondary ms-auto" asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
-                       asp-route-pageNumber="@pageNumber">Cerrar</a>
+                       asp-route-pageNumber="@pageNumber" asp-route-month="@Model.MonthKey">Cerrar</a>
                 </header>
                 @if (Model.EditorError is { } editorError)
                 {
@@ -97,7 +99,8 @@
                             {
                                 <a class="btn btn-sm @(editor.Package.TypeId == type.Id ? "btn-primary" : "btn-outline-primary")"
                                    asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view" asp-route-pageNumber="@pageNumber"
-                                   asp-route-newPackage="true" asp-route-typeId="@type.Id" asp-fragment="paquete"
+                                   asp-route-newPackage="true" asp-route-month="@Model.MonthKey" asp-route-typeId="@type.Id"
+                                   asp-route-scheduledDate="@Model.ScheduledDate?.ToString("yyyy-MM-dd")" asp-fragment="paquete"
                                    aria-current="@(editor.Package.TypeId == type.Id ? "page" : null)">@type.Name</a>
                             }
                         </nav>
@@ -108,6 +111,7 @@
                         <input type="hidden" name="lockVersion" value="@selected?.LockVersion" />
                         <input type="hidden" name="view" value="@view" />
                         <input type="hidden" name="pageNumber" value="@pageNumber" />
+                        <input type="hidden" name="Month" value="@Model.MonthKey" />
                         @if (Model.NewPackage) { <input type="hidden" name="Input.TypeId" value="@editor.Package.TypeId" /> }
                         <div class="row g-3">
                             @if (editor.EditSubject)
@@ -131,6 +135,28 @@
                             {
                                 <div class="col-12 col-sm-6 col-lg-3"><span class="pp-field-label">Estado</span>
                                     <span class="pw-badge">@selected.Status</span></div>
+                            }
+                            @if (editor.EditAssignee)
+                            {
+                                <div class="col-12 col-sm-6 col-lg-3"><label class="form-label" asp-for="Input.AssigneeId">Responsable</label>
+                                    <select class="form-select" asp-for="Input.AssigneeId">
+                                        @if ((editor.Package.AssigneeId is { } currentAssignee && !editor.Assignees.Any(x => x.Id == currentAssignee))
+                                            || (!editor.Package.AssigneeId.HasValue && !string.IsNullOrWhiteSpace(editor.Package.Assignee)))
+                                        {
+                                            <option value="@editor.Package.AssigneeId">@editor.Package.Assignee</option>
+                                        }
+                                        <option value="0">Sin asignar</option>
+                                        @foreach (var person in editor.Assignees)
+                                        {
+                                            <option value="@person.Id">@person.Name</option>
+                                        }
+                                    </select>
+                                </div>
+                            }
+                            else if (selected is not null)
+                            {
+                                <div class="col-12 col-sm-6 col-lg-3"><span class="pp-field-label">Responsable</span>
+                                    <span class="pw-badge">@(selected.Assignee.Length == 0 ? "Sin asignar" : selected.Assignee)</span></div>
                             }
                             @if (editor.EditStart || editor.EditMilestoneDate)
                             {
@@ -171,6 +197,25 @@
                         </div>
                         <button type="submit" class="btn btn-primary mt-3">@(Model.NewPackage ? "Agregar paquete" : "Guardar cambios")</button>
                     </form>
+                    @if (Model.CanDelete)
+                    {
+                        <details class="pp-delete">
+                            <summary>Eliminar actividad</summary>
+                            <form method="post" asp-page-handler="Delete" asp-route-id="@project.Id" class="mt-2">
+                                <input type="hidden" name="revision" value="@Model.Workspace.Revision" />
+                                <input type="hidden" name="packageId" value="@selected?.Id" />
+                                <input type="hidden" name="lockVersion" value="@selected?.LockVersion" />
+                                <input type="hidden" name="view" value="@view" />
+                                <input type="hidden" name="Month" value="@Model.MonthKey" />
+                                <input type="hidden" name="pageNumber" value="@pageNumber" />
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" id="pp-confirm-delete" type="checkbox" name="confirmed" value="true" required />
+                                    <label class="form-check-label" for="pp-confirm-delete">Confirmo la eliminación de la actividad y sus registros de tiempo en OpenProject.</label>
+                                </div>
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Eliminar actividad</button>
+                            </form>
+                        </details>
+                    }
                 }
                 else if (selected is not null)
                 {
@@ -183,45 +228,65 @@
                     </dl>
                     @if (!string.IsNullOrWhiteSpace(selected.Description)) { <p class="pw-notes mb-0">@selected.Description</p> }
                 }
+                @if (selected is not null)
+                {
+                    <details class="pp-history">
+                        <summary><i class="bi bi-clock-history" aria-hidden="true"></i> Historial de cambios</summary>
+                        @if (Model.ActivityHistoryError is { } historyError)
+                        {
+                            <p class="text-muted mb-0 mt-2" role="status">@historyError</p>
+                        }
+                        else if (Model.RecentActivities.Count == 0)
+                        {
+                            <p class="text-muted mb-0 mt-2">OpenProject aún no muestra cambios para esta actividad.</p>
+                        }
+                        else
+                        {
+                            <ol class="pp-history-items">
+                                @foreach (var entry in Model.RecentActivities)
+                                {
+                                    <li>
+                                        <header>
+                                            <strong>@(string.IsNullOrWhiteSpace(entry.Author) ? "Autor no disponible" : entry.Author)</strong>
+                                            @if (entry.Version is > 0) { <span class="pw-badge">Versión @entry.Version</span> }
+                                            @if (entry.Internal) { <span class="pw-badge">Interna</span> }
+                                            @if (entry.CreatedAt is { } date)
+                                            {
+                                                <time datetime="@date.ToString("O")">@AppTime.ToMx(date.UtcDateTime).ToString("dd/MM/yyyy HH:mm")</time>
+                                            }
+                                        </header>
+                                        @if (!string.IsNullOrWhiteSpace(entry.Comment)) { <p>@entry.Comment</p> }
+                                        @if (entry.Changes.Count > 0)
+                                        {
+                                            <ul>
+                                                @foreach (var change in entry.Changes) { <li>@change</li> }
+                                            </ul>
+                                        }
+                                    </li>
+                                }
+                            </ol>
+                        }
+                    </details>
+                }
             </section>
         }
 
-        @if (schedule is not null)
+        @if (schedule is not null && Model.DatedView)
+        {
+            <partial name="_PlanAgenda" model="Model" />
+        }
+        else if (schedule is not null)
         {
             <section class="card pw-card" aria-labelledby="pp-packages">
                 <header class="pw-card-head">
-                    <span class="pw-icon"><i class="bi @(Model.Timeline ? "bi-calendar-range" : "bi-list-task")" aria-hidden="true"></i></span>
+                    <span class="pw-icon"><i class="bi bi-list-task" aria-hidden="true"></i></span>
                     <div>
-                        <h2 id="pp-packages">@(Model.Timeline ? "Cronograma" : "Paquetes de trabajo")</h2>
-                        @if (Model.TimelineStart is { } start && Model.TimelineEnd is { } end)
-                        {
-                            <p>@start.ToString("dd/MM/yyyy") al @end.ToString("dd/MM/yyyy")</p>
-                        }
+                        <h2 id="pp-packages">Paquetes de trabajo</h2>
                     </div>
                 </header>
                 @if (schedule.Items.Count == 0)
                 {
                     <p class="text-muted mb-0">No hay paquetes de trabajo en esta página.</p>
-                }
-                else if (Model.Timeline)
-                {
-                    @if (Model.TimelineActivities.Count == 0)
-                    {
-                        <p class="text-muted">Los paquetes de esta página aún no tienen fechas.</p>
-                    }
-                    @foreach (var activity in Model.TimelineActivities)
-                    {
-                        <div class="pp-timeline-row">
-                            <a asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view" asp-route-pageNumber="@pageNumber"
-                               asp-route-packageId="@activity.Package.Id" asp-fragment="paquete">@activity.Package.Subject</a>
-                            <div class="pp-track" aria-hidden="true"><span style="left:@activity.Offset;width:@activity.Width"></span></div>
-                            <span class="pp-date">@activity.Start.ToString("dd/MM/yyyy") – @activity.Due.ToString("dd/MM/yyyy")</span>
-                        </div>
-                    }
-                    @if (Model.Unscheduled > 0)
-                    {
-                        <p class="text-muted small mt-3 mb-0">Pendientes de programar en esta página: @Model.Unscheduled</p>
-                    }
                 }
                 else
                 {

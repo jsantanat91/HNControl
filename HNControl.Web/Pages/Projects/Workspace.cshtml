@@ -79,7 +79,10 @@
     <section class="card pw-card" id="acta" aria-labelledby="pw-acta-title">
         <div class="pw-card-head">
             <span class="pw-icon" aria-hidden="true"><i class="bi bi-file-earmark-text"></i></span>
-            <div><h2 id="pw-acta-title">Acta y definición</h2><p>Objetivo, trabajo acordado y criterios para recibirlo.</p></div>
+            <div><h2 id="pw-acta-title">Acta de inicio y definición</h2><p>Objetivo, trabajo acordado y criterios para recibirlo.</p></div>
+            <a asp-page="./Handover" asp-route-id="@project.Id" asp-route-kind="inicio" class="btn btn-sm btn-outline-primary ms-auto">
+                <i class="bi bi-pen" aria-hidden="true"></i> Acta de inicio y firmas
+            </a>
         </div>
         @if (Model.CanEdit)
         {
@@ -103,46 +106,7 @@
         }
     </section>
 
-    <section class="card pw-card" id="interesados" aria-labelledby="pw-interesados-title">
-        <div class="pw-card-head">
-            <span class="pw-icon" aria-hidden="true"><i class="bi bi-people"></i></span>
-            <div><h2 id="pw-interesados-title">Interesados</h2><p>Patrocinio, responsable técnico, contacto del cliente y aprobadores.</p></div>
-        </div>
-        @if (Model.Stakeholders.Count == 0) { <p class="text-muted">Todavía no hay interesados en el expediente.</p> }
-        else
-        {
-            <div class="table-responsive">
-                <table class="table align-middle">
-                    <thead><tr><th scope="col">Nombre</th><th scope="col">Participación</th><th scope="col">Correo</th>@if (Model.CanEdit) { <th scope="col">Acción</th> }</tr></thead>
-                    <tbody>
-                        @foreach (var person in Model.Stakeholders)
-                        {
-                            <tr><td class="fw-semibold">@person.Name</td><td>@person.Role</td><td>@person.Email</td>
-                                @if (Model.CanEdit)
-                                {
-                                    <td><form method="post" asp-page-handler="RemoveStakeholder" asp-route-id="@project.Id">
-                                        <input type="hidden" name="revision" value="@work.Revision" />
-                                        <input type="hidden" name="stakeholderId" value="@person.Id" />
-                                        <button class="btn btn-sm btn-outline-danger" aria-label="Retirar a @person.Name">Retirar</button>
-                                    </form></td>
-                                }
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-        @if (Model.CanEdit)
-        {
-            <form method="post" asp-page-handler="Stakeholder" asp-route-id="@project.Id" class="row g-2 align-items-end">
-                <input type="hidden" name="revision" value="@work.Revision" />
-                <div class="col-sm"><label class="form-label" for="person-name">Nombre</label><input class="form-control" id="person-name" name="input.Name" required maxlength="160" /></div>
-                <div class="col-sm"><label class="form-label" for="person-role">Participación</label><input class="form-control" id="person-role" name="input.Role" required maxlength="120" /></div>
-                <div class="col-sm"><label class="form-label" for="person-email">Correo opcional</label><input class="form-control" id="person-email" name="input.Email" type="email" maxlength="256" /></div>
-                <div class="col-sm-auto"><button class="btn btn-outline-primary">Agregar interesado</button></div>
-            </form>
-        }
-    </section>
+    <partial name="_ProjectStakeholders" model="Model" />
 
     <section class="card pw-card" id="cronograma" aria-labelledby="pw-cronograma-title">
         <div class="pw-card-head">
@@ -254,16 +218,25 @@
         </div>
         @if (work.GoLiveAt is DateTime wentLive)
         {
-            <p class="alert alert-success">Cerrado el @wentLive.ToString("dd/MM/yyyy HH:mm") UTC · @work.GoLiveBy</p>
+            <p class="alert alert-success">Cerrado el @HNControl.Web.Services.AppTime.ToMx(wentLive).ToString("dd/MM/yyyy HH:mm") · @work.GoLiveBy</p>
         }
         else if (project.Status == ProjectStatus.Closed)
         {
             <p class="alert alert-secondary">Este expediente se cerró antes de registrar un acta de Go Live.</p>
         }
+        else if (ready && Model.CanCloseWithHandover)
+        {
+            <p class="alert alert-success">Verificaciones completas y acta vigente firmada. Ya puedes confirmar el cierre.</p>
+        }
         else if (ready)
         {
-            <p class="alert alert-info">Verificaciones completas. Un administrador puede confirmar el cierre.</p>
+            <p class="alert alert-info">Verificaciones completas. Reúne las firmas de todos los interesados en el acta de entrega.</p>
         }
+        <div class="mb-3">
+            <a asp-page="./Handover" asp-route-id="@project.Id" class="btn btn-outline-primary">
+                <i class="bi bi-file-earmark-check" aria-hidden="true"></i> @(project.Status == ProjectStatus.Closed ? "Consultar acta de entrega" : "Acta de entrega y firmas")
+            </a>
+        </div>
 
         @if (Model.CanEdit)
         {
@@ -298,7 +271,7 @@
                 <textarea class="form-control" id="go-evidence" name="input.Evidence" rows="3" maxlength="2000" placeholder="Agrega folios, fechas de envío y notas que respalden cada verificación.">@live.Evidence</textarea>
                 <div class="d-flex flex-wrap gap-2 mt-3">
                     <button class="btn btn-outline-primary">Guardar verificaciones</button>
-                    @if (Model.IsAdmin) { <button class="btn btn-primary" type="submit" name="complete" value="true">Confirmar Go Live y cerrar</button> }
+                    @if (Model.IsAdmin) { <button class="btn btn-primary" type="submit" name="complete" value="true" disabled="@(!ready || !Model.CanCloseWithHandover)">Confirmar Go Live y cerrar</button> }
                 </div>
             </form>
         }

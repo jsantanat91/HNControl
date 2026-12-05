@@ -1,0 +1,72 @@
+@page "{token}"
+@model HNControl.Web.Pages.Public.ProjectHandoverSignModel
+@{
+    Layout = "_LayoutPublic";
+    var token = RouteData.Values["token"];
+    var act = Model.Act;
+    var title = ProjectHandoverService.Title(act.Kind);
+    var charter = act.Kind == ProjectHandoverService.Charter;
+    ViewData["Title"] = $"Firma · {title}";
+    var status = act.IsSuperseded ? "Revisión histórica" : act.IsComplete ? "Firmada por todas las partes" : act.Signed.HasValue ? "Firma registrada" : "Pendiente de tu firma";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/hn-document-signing.css" asp-append-version="true" />
+}
+
+<div class="hn-signing">
+    <header class="signing-brand">
+        <div class="signing-wordmark"><span class="signing-monogram" aria-hidden="true">HN</span><strong>HN Solutions</strong></div>
+        <span class="signing-private"><i class="bi bi-file-earmark-check" aria-hidden="true"></i> Portal de firma</span>
+    </header>
+    <section class="signing-hero" aria-labelledby="handover-title">
+        <h1 id="handover-title">@title</h1>
+        <div class="signing-hero-bottom">
+            <p>@act.Project · Revisión @act.Number.ToString("00")</p>
+            <span class="signing-status @(act.IsComplete ? "is-complete" : "")"><span aria-hidden="true"></span>@status</span>
+        </div>
+    </section>
+    @if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-danger signing-alert" role="alert">@Model.Error</div> }
+    <div class="signing-grid">
+        <aside class="signing-aside">
+            <section class="signing-panel signing-review">
+                <h2 class="h5">@(act.Signed.HasValue ? "Documentos" : "Revisa el acta")</h2>
+                <p>@(charter ? "Consulta los objetivos, el alcance y los criterios de aceptación de esta revisión." : "Consulta el alcance, los criterios y la constancia de entrega de esta revisión.")</p>
+                <a asp-page-handler="Pdf" asp-route-token="@token" class="btn signing-download"><i class="bi bi-download" aria-hidden="true"></i> Descargar PDF original</a>
+                @if (act.IsComplete)
+                {
+                    <a asp-page-handler="Pdf" asp-route-token="@token" asp-route-final="true" class="btn signing-download mt-2"><i class="bi bi-download" aria-hidden="true"></i> Descargar acta firmada</a>
+                }
+                <details class="small mt-3">
+                    <summary>Huella SHA-256 del PDF original</summary>
+                    <code class="d-block text-break mt-1">@act.OriginalSha256</code>
+                </details>
+            </section>
+        </aside>
+        @if (act.Signed is { } signed)
+        {
+            <section class="signing-panel signing-confirmation" aria-labelledby="record-title">
+                <span class="signing-success-icon"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
+                <h2 id="record-title">Recibimos tu firma</h2>
+                <p>@(act.IsComplete ? "Ya puedes descargar el acta con todas las firmas." : act.IsSuperseded ? "HN Solutions actualizará el acta. Tu firma queda registrada en esta revisión." : "Podrás descargar el acta desde esta liga cuando todos hayan firmado.")</p>
+                <dl class="signing-record">
+                    <div><dt>Firmante</dt><dd>@act.Name · @act.Role</dd><dd class="signing-record-date">@AppTime.ToMx(signed).ToString("dd/MM/yyyy · HH:mm")</dd></div>
+                </dl>
+            </section>
+        }
+        else
+        {
+            <form method="post" asp-page-handler="Sign" asp-route-token="@token" class="signing-panel signing-form" onsubmit="return captureSig()">
+                <div class="signing-form-head"><h2>Completa tu firma</h2><p>@act.Name · @act.Role</p></div>
+                <div class="signing-form-body">
+                    <partial name="_ProposalSignaturePad" model="@(charter ? ProjectHandoverService.CharterConsent : ProjectHandoverService.SignatureConsent)" />
+                </div>
+                <div class="signing-submit"><button type="submit" class="btn btn-primary"><span>Firmar documento</span><i class="bi bi-arrow-right" aria-hidden="true"></i></button></div>
+            </form>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/hn-document-signing.js" asp-append-version="true"></script>
+}
