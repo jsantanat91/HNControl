@@ -82,6 +82,30 @@
 .pp-history-items time { color: #455a71; font-size: .78rem; }
 .pp-history-items p { margin: .4rem 0 0; white-space: pre-wrap; }
 .pp-history-items ul { margin: .4rem 0 0; padding-inline-start: 1.15rem; }
+.pp-dependencies { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid #e5ecf5; }
+.pp-dependency-row { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .85rem; border-bottom: 1px solid #e5ecf5; padding-block: .6rem; }
+.pp-dependency-row > div { min-width: 12rem; overflow-wrap: anywhere; }
+.pp-dependency-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .4rem; }
+.pp-dependency-actions label { margin-bottom: 0; }
+.pp-dependency-lag { width: 5rem; }
+.pp-dependency-remove { color: #a02934; font-size: .83rem; }
+.pp-dependency-remove form { margin-top: .35rem; }
+.pp-baseline { padding: .8rem .9rem; margin-bottom: .8rem; border: 1px solid #dce7f1; border-radius: .7rem; background: #f4f7fb; }
+.pp-baseline-summary { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: .6rem; }
+.pp-baseline-approve { margin-top: .65rem; }
+.pp-baseline-approve summary { color: #215780; font-weight: 650; }
+.pp-comparison-legend { display: flex; gap: .6rem 1rem; flex-wrap: wrap; margin-bottom: .7rem; color: #455a71; font-size: .84rem; }
+.pp-comparison-key { display: inline-block; width: .85rem; height: .65rem; margin-right: .15rem; border-radius: .17rem; }
+.pp-key-baseline, .pp-baseline-bar { background: #b8c8db; box-shadow: inset 0 0 0 1px #7189a7; }
+.pp-key-current { background: #b4e4d8; box-shadow: inset 0 0 0 1px #86c8b9; }
+.pp-key-progress { background: #16796c; }
+.pp-key-actual, .pp-actual-bar { background: #7157a6; box-shadow: inset 0 0 0 1px #60478f; }
+.pp-actual-label { color: #593f86; }
+.pp-comparison-axis { grid-template-rows: repeat(var(--pp-tracks), minmax(.95rem, 1fr)); align-content: center; padding-block: .35rem; gap: .22rem 0; }
+.pp-comparison-axis .pp-gantt-bar { min-height: .8rem; max-height: .8rem; }
+.pp-comparison-axis .pp-baseline-bar { grid-row: 1; }
+.pp-comparison-marker { font-size: .76rem; font-weight: 650; color: #455a71; }
+.pp-comparison-delay { color: #a13b29; }
 @media (max-width: 680px) {
     .pp-calendar-day { min-height: 3.25rem; padding: .2rem; }
     .pp-calendar-day-head { font-size: .72rem; }

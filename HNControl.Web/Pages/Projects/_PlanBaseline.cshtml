@@ -1,0 +1,61 @@
+@using HNControl.Web.Services
+@model HNControl.Web.Pages.Projects.PlanModel
+@{
+    var active = Model.ActiveBaseline;
+    var month = Model.MonthKey;
+    var projectId = Model.Project.Id;
+}
+
+<div class="pp-baseline">
+    <div class="pp-baseline-summary">
+        <div>
+            <h3 class="h6 mb-1"><i class="bi bi-bookmark-check" aria-hidden="true"></i> Línea base aprobada</h3>
+            @if (active is not null)
+            {
+                <p class="small mb-1">Revisión @active.Revision · @AppTime.ToMx(active.CapturedAt).ToString("dd/MM/yyyy HH:mm") · @active.Actor</p>
+                <p class="small text-muted mb-0">@active.Reason</p>
+            }
+            else
+            {
+                <p class="small text-muted mb-0">Aún no hay una línea base para el cronograma de este vínculo.</p>
+            }
+        </div>
+        @if (Model.Baselines.Count > 1 || (Model.Baselines.Count > 0 && active is null))
+        {
+            <form method="get" class="pp-dependency-actions">
+                <input type="hidden" name="view" value="cronograma" />
+                <input type="hidden" name="month" value="@month" />
+                <label class="visually-hidden" for="pp-baseline-revision">Revisión aprobada</label>
+                <select name="baselineId" id="pp-baseline-revision" class="form-select form-select-sm">
+                    @foreach (var revision in Model.Baselines)
+                    {
+                        <option value="@revision.Id" selected="@(revision.Id == active?.Id)">Revisión @revision.Revision · @AppTime.ToMx(revision.CapturedAt).ToString("dd/MM/yyyy")</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-primary">Comparar</button>
+            </form>
+        }
+    </div>
+    @if (Model.BaselineError is { } error)
+    {
+        <p class="small mt-2 mb-0" role="status">@error</p>
+    }
+    @if (Model.CanCaptureBaseline)
+    {
+        <details class="pp-baseline-approve">
+            <summary>@(Model.Baselines.Count == 0 ? "Aprobar primera línea base" : "Aprobar nueva revisión")</summary>
+            <form method="post" asp-page-handler="Baseline" asp-route-id="@projectId" class="mt-2">
+                <input type="hidden" name="month" value="@month" />
+                <input type="hidden" name="revision" value="@Model.Workspace.Revision" />
+                <input type="hidden" name="requestId" value="@Model.BaselineRequestId" />
+                <label for="pp-baseline-reason" class="form-label small">Motivo de la aprobación</label>
+                <textarea name="reason" id="pp-baseline-reason" class="form-control form-control-sm mb-2" rows="2" maxlength="400" required></textarea>
+                <div class="form-check mb-2">
+                    <input id="pp-baseline-confirm" type="checkbox" name="confirmed" value="true" class="form-check-input" required />
+                    <label for="pp-baseline-confirm" class="form-check-label small">Apruebo las fechas actuales como línea base del proyecto.</label>
+                </div>
+                <button class="btn btn-primary btn-sm" type="submit">Aprobar revisión</button>
+            </form>
+        </details>
+    }
+</div>

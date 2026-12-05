@@ -70,6 +70,7 @@ public class DetailsModel : PageModel
     public bool CanViewProjectActivity { get; private set; }
     public bool CanViewProposals { get; private set; }
     public bool CanViewBilling { get; private set; }
+    public bool CanViewSupport => Client is { IsTemporaryLead: false } && SupportTicketsApi.IsAvailable(_cfg);
     public int ProjectCount { get; private set; }
     public int ProposalCount { get; private set; }
     public record ProjectRow(Guid Id, string Title, ProjectStatus Status);

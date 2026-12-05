@@ -53,7 +53,8 @@
                 <a class="btn btn-sm @(Model.DatedView ? "btn-outline-secondary" : "btn-primary")" asp-page="./Plan" asp-route-id="@project.Id"
                    asp-route-view="lista" aria-current="@(!Model.DatedView ? "page" : null)"><i class="bi bi-list-task" aria-hidden="true"></i> Lista</a>
                 <a class="btn btn-sm @(Model.Timeline ? "btn-primary" : "btn-outline-secondary")" asp-page="./Plan" asp-route-id="@project.Id"
-                   asp-route-view="cronograma" asp-route-month="@Model.MonthKey" aria-current="@(Model.Timeline ? "page" : null)"><i class="bi bi-bar-chart-steps" aria-hidden="true"></i> Cronograma</a>
+                   asp-route-view="cronograma" asp-route-month="@Model.MonthKey" asp-route-baselineId="@Model.BaselineId"
+                   aria-current="@(Model.Timeline ? "page" : null)"><i class="bi bi-bar-chart-steps" aria-hidden="true"></i> Cronograma</a>
                 <a class="btn btn-sm @(Model.Calendar ? "btn-primary" : "btn-outline-secondary")" asp-page="./Plan" asp-route-id="@project.Id"
                    asp-route-view="calendario" asp-route-month="@Model.MonthKey" aria-current="@(Model.Calendar ? "page" : null)"><i class="bi bi-calendar3" aria-hidden="true"></i> Calendario</a>
             </nav>
@@ -63,7 +64,8 @@
                 @if (Model.CanEdit && schedule is not null)
                 {
                     <a class="btn btn-primary" asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
-                       asp-route-pageNumber="@pageNumber" asp-route-month="@Model.MonthKey" asp-route-newPackage="true" asp-fragment="paquete">
+                       asp-route-pageNumber="@pageNumber" asp-route-month="@Model.MonthKey" asp-route-baselineId="@Model.BaselineId"
+                       asp-route-newPackage="true" asp-fragment="paquete">
                         <i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva tarea
                     </a>
                 }
@@ -84,7 +86,7 @@
                         @if (selected is not null) { <p>#@selected.Id · @selected.Type</p> }
                     </div>
                     <a class="btn btn-sm btn-outline-secondary ms-auto" asp-page="./Plan" asp-route-id="@project.Id" asp-route-view="@view"
-                       asp-route-pageNumber="@pageNumber" asp-route-month="@Model.MonthKey">Cerrar</a>
+                       asp-route-pageNumber="@pageNumber" asp-route-month="@Model.MonthKey" asp-route-baselineId="@Model.BaselineId">Cerrar</a>
                 </header>
                 @if (Model.EditorError is { } editorError)
                 {
@@ -112,6 +114,7 @@
                         <input type="hidden" name="view" value="@view" />
                         <input type="hidden" name="pageNumber" value="@pageNumber" />
                         <input type="hidden" name="Month" value="@Model.MonthKey" />
+                        <input type="hidden" name="BaselineId" value="@Model.BaselineId" />
                         @if (Model.NewPackage) { <input type="hidden" name="Input.TypeId" value="@editor.Package.TypeId" /> }
                         <div class="row g-3">
                             @if (editor.EditSubject)
@@ -157,6 +160,18 @@
                             {
                                 <div class="col-12 col-sm-6 col-lg-3"><span class="pp-field-label">Responsable</span>
                                     <span class="pw-badge">@(selected.Assignee.Length == 0 ? "Sin asignar" : selected.Assignee)</span></div>
+                            }
+                            @if (editor.EditScheduling && selected is not null)
+                            {
+                                <div class="col-12 col-sm-6 col-lg-3">
+                                    <label class="form-label" asp-for="Input.ScheduleManually">Programación</label>
+                                    <select class="form-select" asp-for="Input.ScheduleManually" aria-describedby="pp-scheduling-help">
+                                        @if (Model.Input.ScheduleManually is null) { <option value="">Modo actual de OpenProject</option> }
+                                        <option value="true">Manual</option>
+                                        <option value="false">Automática</option>
+                                    </select>
+                                    <div class="form-text" id="pp-scheduling-help">OpenProject calcula fechas automáticas con las predecesoras o hijas.</div>
+                                </div>
                             }
                             @if (editor.EditStart || editor.EditMilestoneDate)
                             {
@@ -230,6 +245,8 @@
                 }
                 @if (selected is not null)
                 {
+                    <partial name="_PlanExecution" model="Model" />
+                    <partial name="_PlanDependencies" model="Model" />
                     <details class="pp-history">
                         <summary><i class="bi bi-clock-history" aria-hidden="true"></i> Historial de cambios</summary>
                         @if (Model.ActivityHistoryError is { } historyError)
@@ -271,7 +288,7 @@
             </section>
         }
 
-        @if (schedule is not null && Model.DatedView)
+        @if (Model.DatedView && (schedule is not null || (Model.Timeline && (Model.Baselines.Count > 0 || Model.HasActualDates))))
         {
             <partial name="_PlanAgenda" model="Model" />
         }

@@ -1,0 +1,81 @@
+@model HNControl.Web.Pages.Projects.PlanModel
+@{
+    var package = Model.Selected!;
+    var predecessors = Model.Dependencies.Where(x => x.SuccessorId == package.Id).Select(x => x.PredecessorId).ToHashSet();
+    var options = Model.DependencyPackages.Values.Where(x => x.Id != package.Id && x.Id != package.ParentId && !predecessors.Contains(x.Id))
+        .OrderBy(x => x.Subject).ToList();
+}
+
+<section class="pp-dependencies" aria-labelledby="pp-dependency-heading">
+    <h3 class="h6" id="pp-dependency-heading"><i class="bi bi-diagram-3" aria-hidden="true"></i> Dependencias</h3>
+    @if (Model.DependencyError is { } error)
+    {
+        <p class="text-muted mb-0" role="status">@error</p>
+    }
+    else
+    {
+        @if (Model.Dependencies.Count == 0)
+        {
+            <p class="text-muted small mb-2">Esta actividad todavía no tiene dependencias en el proyecto.</p>
+        }
+        @foreach (var relation in Model.Dependencies)
+        {
+            var other = Model.DependencyPackages[relation.OtherPackage(package.Id)];
+            <div class="pp-dependency-row">
+                <div>
+                    <span class="pw-badge">@(relation.SuccessorId == package.Id ? "Predecesora" : "Sucesora")</span>
+                    <a asp-page="./Plan" asp-route-id="@Model.Project.Id" asp-route-view="@Model.View" asp-route-month="@Model.MonthKey"
+                       asp-route-pageNumber="@Model.CurrentPage" asp-route-baselineId="@Model.BaselineId" asp-route-packageId="@other.Id"
+                       asp-fragment="paquete">@other.Subject</a>
+                </div>
+                @if (Model.CanEdit && relation.CanEdit)
+                {
+                    <form method="post" asp-page-handler="Dependency" asp-route-id="@Model.Project.Id" asp-route-revision="@Model.Workspace.Revision"
+                          asp-route-packageId="@package.Id" asp-route-relationId="@relation.Id" asp-route-originalLag="@relation.Lag"
+                          asp-route-view="@Model.View" asp-route-month="@Model.MonthKey" asp-route-baselineId="@Model.BaselineId"
+                          asp-route-pageNumber="@Model.CurrentPage" class="pp-dependency-actions">
+                        <label class="small" for="pp-wait-@relation.Id">Días hábiles de espera</label>
+                        <input id="pp-wait-@relation.Id" class="form-control form-control-sm pp-dependency-lag" type="number" name="lag" min="0" step="1" value="@relation.Lag" required />
+                        <button class="btn btn-sm btn-outline-primary" name="operation" value="update" type="submit">Actualizar</button>
+                    </form>
+                }
+                else
+                {
+                    <span class="small text-muted">@relation.Lag @(relation.Lag == 1 ? "día hábil" : "días hábiles") de espera</span>
+                }
+                @if (Model.CanEdit && relation.CanRemove)
+                {
+                    <details class="pp-dependency-remove">
+                        <summary>Retirar vínculo</summary>
+                        <form method="post" asp-page-handler="Dependency" asp-route-id="@Model.Project.Id" asp-route-revision="@Model.Workspace.Revision"
+                              asp-route-packageId="@package.Id" asp-route-relationId="@relation.Id" asp-route-originalLag="@relation.Lag"
+                              asp-route-view="@Model.View" asp-route-month="@Model.MonthKey" asp-route-baselineId="@Model.BaselineId"
+                              asp-route-pageNumber="@Model.CurrentPage" class="pp-dependency-actions">
+                            <label class="small"><input class="form-check-input" type="checkbox" name="confirmed" value="true" required /> Confirmo retirar la dependencia</label>
+                            <button type="submit" name="operation" value="remove" class="btn btn-sm btn-outline-danger">Retirar</button>
+                        </form>
+                    </details>
+                }
+            </div>
+        }
+        @if (Model.CanEdit && package.CanAddRelation && options.Count > 0)
+        {
+            <form method="post" asp-page-handler="Dependency" asp-route-id="@Model.Project.Id" asp-route-revision="@Model.Workspace.Revision"
+                  asp-route-packageId="@package.Id" asp-route-view="@Model.View" asp-route-month="@Model.MonthKey"
+                  asp-route-baselineId="@Model.BaselineId" asp-route-pageNumber="@Model.CurrentPage" class="pp-dependency-actions mt-3">
+                <div>
+                    <label for="pp-predecessor" class="form-label small">Actividad predecesora</label>
+                    <select id="pp-predecessor" class="form-select form-select-sm" name="predecessorId" required>
+                        <option value="">Seleccionar actividad</option>
+                        @foreach (var item in options) { <option value="@item.Id">#@item.Id · @item.Subject</option> }
+                    </select>
+                </div>
+                <div>
+                    <label for="pp-new-lag" class="form-label small">Días hábiles de espera</label>
+                    <input id="pp-new-lag" type="number" class="form-control form-control-sm" name="lag" min="0" step="1" value="0" required />
+                </div>
+                <button type="submit" name="operation" value="add" class="btn btn-sm btn-primary">Vincular predecesora</button>
+            </form>
+        }
+    }
+</section>

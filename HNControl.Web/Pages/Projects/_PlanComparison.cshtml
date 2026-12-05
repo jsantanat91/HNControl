@@ -1,0 +1,100 @@
+@using System.Globalization
+@model HNControl.Web.Pages.Projects.PlanModel
+@{
+    string Short(DateOnly? date) => date?.ToString("dd/MM", CultureInfo.InvariantCulture) ?? "—";
+    string Delta(string label, int days) => days == 0
+        ? $"{label} sin desfase" : $"{label} {days:+0;-0} {(Math.Abs(days) == 1 ? "día" : "días")}";
+    var showBaseline = Model.HasBaselineComparison;
+    var showCurrent = Model.Schedule is not null;
+    var showActual = Model.HasActualDates;
+    var currentRow = showBaseline ? 2 : 1;
+    var actualRow = currentRow + (showCurrent ? 1 : 0);
+    var tracks = (showBaseline ? 1 : 0) + (showCurrent ? 1 : 0) + (showActual ? 1 : 0);
+}
+
+<div class="pp-comparison-legend">
+    @if (showBaseline) { <span><i class="pp-comparison-key pp-key-baseline" aria-hidden="true"></i> Línea base</span> }
+    @if (showCurrent)
+    {
+        <span><i class="pp-comparison-key pp-key-current" aria-hidden="true"></i> Cronograma vigente</span>
+        <span><i class="pp-comparison-key pp-key-progress" aria-hidden="true"></i> Avance registrado</span>
+    }
+    @if (showActual) { <span><i class="pp-comparison-key pp-key-actual" aria-hidden="true"></i> Ejecución real</span> }
+</div>
+
+@if (Model.Comparison.Count == 0)
+{
+    <p class="pp-empty">No hay fechas de comparación en este mes.</p>
+}
+else
+{
+    <div class="pp-gantt-scroll" role="region" tabindex="0" aria-label="Comparación de fechas del proyecto">
+        <div class="pp-gantt" style="--pp-days:@Model.MonthEnd.Day;--pp-tracks:@tracks">
+            <div class="pp-gantt-row pp-gantt-header">
+                <span class="pp-gantt-label">Actividad</span>
+                <div class="pp-gantt-axis">
+                    @for (var day = 1; day <= Model.MonthEnd.Day; day++)
+                    {
+                        <span class="text-center">@day</span>
+                    }
+                </div>
+            </div>
+            @foreach (var activity in Model.Comparison)
+            {
+                <div class="pp-gantt-row">
+                    <div class="pp-gantt-label">
+                        @if (activity.InCurrent)
+                        {
+                            <a asp-page="./Plan" asp-route-id="@Model.Project.Id" asp-route-view="cronograma" asp-route-month="@Model.MonthKey"
+                               asp-route-baselineId="@Model.BaselineId" asp-route-packageId="@activity.Id" asp-fragment="paquete">@activity.Subject</a>
+                        }
+                        else { <strong>@activity.Subject</strong> }
+                        @if (showBaseline) { <small class="pp-date">Base @Short(activity.BaselineStart) – @Short(activity.BaselineDue)</small> }
+                        @if (showCurrent) { <small class="pp-date">Vigente @Short(activity.CurrentStart) – @Short(activity.CurrentDue)</small> }
+                        @if (activity.ActualStart.HasValue || activity.ActualFinish.HasValue)
+                        {
+                            <small class="pp-date pp-actual-label">Real @Short(activity.ActualStart) – @Short(activity.ActualFinish)</small>
+                        }
+                        @if (showBaseline && !activity.InBaseline && activity.InCurrent) { <span class="pp-comparison-marker">Añadida después de aprobar</span> }
+                        else if (!activity.InCurrent && Model.HasCompleteSchedule) { <span class="pp-comparison-marker">Ausente del plan vigente</span> }
+                        else if (activity.EndDelta is { } delta)
+                        {
+                            <span class="pp-comparison-marker @(delta > 0 ? "pp-comparison-delay" : "")">
+                                @Delta("Fin vigente", delta)
+                            </span>
+                        }
+                        @if (activity.ActualStartDelta is { } startDelta)
+                        {
+                            <span class="pp-comparison-marker pp-actual-label">@Delta("Inicio real", startDelta)</span>
+                        }
+                        @if (activity.ActualFinishDelta is { } finishDelta)
+                        {
+                            <span class="pp-comparison-marker pp-actual-label">@Delta("Fin real", finishDelta)</span>
+                        }
+                    </div>
+                    <div class="pp-gantt-axis pp-comparison-axis">
+                        @if (showBaseline && activity.BaselineBar is { } baseline)
+                        {
+                            <span class="pp-gantt-bar pp-baseline-bar" style="grid-column:@baseline.StartColumn / span @baseline.Days"
+                                  aria-label="Línea base @Short(activity.BaselineStart) a @Short(activity.BaselineDue)"></span>
+                        }
+                        @if (activity.CurrentBar is { } current)
+                        {
+                            <a class="pp-gantt-bar" style="grid-column:@current.StartColumn / span @current.Days;grid-row:@currentRow"
+                               asp-page="./Plan" asp-route-id="@Model.Project.Id" asp-route-view="cronograma" asp-route-month="@Model.MonthKey"
+                               asp-route-baselineId="@Model.BaselineId" asp-route-packageId="@activity.Id" asp-fragment="paquete"
+                               aria-label="@activity.Subject · Vigente @Short(activity.CurrentStart) a @Short(activity.CurrentDue) @(activity.Progress is { } p ? $"· Avance {p} %" : "")">
+                                @if (activity.Progress is { } progress) { <span style="width:@(progress)%;" aria-hidden="true"></span> }
+                            </a>
+                        }
+                        @if (activity.ActualBar is { } actual)
+                        {
+                            <span class="pp-gantt-bar pp-actual-bar" style="grid-column:@actual.StartColumn / span @actual.Days;grid-row:@actualRow"
+                                  aria-label="Inicio real @Short(activity.ActualStart), fin real @Short(activity.ActualFinish)"></span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}

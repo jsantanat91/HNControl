@@ -115,6 +115,12 @@ builder.Services.AddAuthorization(options =>
 });
 builder.Services.AddControllers();
 builder.Services.AddScoped<SupportIntegrationAuth>();
+builder.Services.AddHttpClient<SupportTicketsApi>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(12);
+    client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+}).RedactLoggedHeaders([SupportTicketsApi.KeyHeader, "Idempotency-Key"])
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddScoped<LevantamientoIntegrationAuth>();
 builder.Services.AddScoped<LevantamientoSurveyService>();
 builder.Services.AddScoped<LevantamientoDecisionMailer>();
@@ -123,6 +129,8 @@ builder.Services.AddScoped<ProposalSigningService>();
 builder.Services.AddScoped<ProjectWorkspaceConnections>();
 builder.Services.AddScoped<ProjectWorkspaceProvisioner>();
 builder.Services.AddScoped<ProjectHandoverService>();
+builder.Services.AddScoped<ProjectReminderService>();
+builder.Services.AddHostedService<ProjectReminderWorker>();
 builder.Services.AddScoped<NextcloudProjectDocuments>();
 builder.Services.AddHttpClient(NextcloudProjectDocuments.ClientName).RedactLoggedHeaders(["Authorization"]).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
 {

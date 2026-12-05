@@ -227,15 +227,16 @@ internal static class ProjectWorkspaceTests
             "Project Plan reads editable fields, allowed statuses, and project-specific assignees from OpenProject");
 
         var changes = new ProjectWorkspaceConnections.PlanChanges("Visita", "## Revisión", new DateOnly(2026, 12, 5),
-            new DateOnly(2026, 12, 7), null, 5, 70, 9);
+            new DateOnly(2026, 12, 7), null, 5, 70, 9, false);
         var updated = await plan.SaveWorkPackageAsync(42, 19, 7, changes, CancellationToken.None);
         check(updated == 19 && fixture.PatchCount == 1 && fixture.PatchPayload.GetProperty("lockVersion").GetInt32() == 7
             && fixture.PatchPayload.GetProperty("startDate").GetString() == "2026-12-05"
             && fixture.PatchPayload.GetProperty("percentageDone").GetInt32() == 70
+            && fixture.PatchPayload.GetProperty("scheduleManually").ValueKind == JsonValueKind.False
             && fixture.PatchPayload.GetProperty("description").GetProperty("raw").GetString() == "## Revisión"
             && fixture.PatchPayload.GetProperty("_links").GetProperty("status").GetProperty("href").GetString() == "/api/v3/statuses/5"
             && fixture.PatchPayload.GetProperty("_links").GetProperty("assignee").GetProperty("href").GetString() == "/api/v3/users/9",
-            "Project Plan writes changed dates, progress, description, status, and assignee using the submitted lockVersion");
+            "Project Plan writes dates, progress, assignee, and scheduling mode using the submitted lockVersion");
 
         var blocked = false;
         try { await plan.SaveWorkPackageAsync(42, 19, 6, changes, CancellationToken.None); }
@@ -268,7 +269,9 @@ internal static class ProjectWorkspaceTests
         };
         db.AddRange(client, local, new ProjectWorkspace { ProjectId = local.Id, OpenProjectId = 42 });
         await db.SaveChangesAsync();
-        var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, AppRoles.SuperAdmin)], "test"));
+        var user = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.Role, AppRoles.SuperAdmin), new Claim(ClaimTypes.NameIdentifier, "admin-agenda"),
+                new Claim(ClaimTypes.Name, "Responsable del plan")], "test"));
         var http = new DefaultHttpContext { User = user };
         PlanModel Page() => new(db, new Actions(), plan)
         {
@@ -314,6 +317,109 @@ internal static class ProjectWorkspaceTests
         check(fixture.DeleteCount == 0, "Project Plan prevents stale deletion of a package");
         check(await Page().OnPostDeleteAsync(local.Id, 0, 19, 7, "lista", 1, true, CancellationToken.None) is RedirectToPageResult
             && fixture.DeleteCount == 1, "Project Plan deletes the confirmed leaf activity through its private project");
+
+        Task<IActionResult> AddDependency(PlanModel page, long predecessorId) =>
+            page.OnPostDependencyAsync(local.Id, 0, 19, "add", predecessorId, null, 2, null, false, "lista", 1, CancellationToken.None);
+        Task<IActionResult> UpdateDependency(PlanModel page, int originalLag, int lag) =>
+            page.OnPostDependencyAsync(local.Id, 0, 19, "update", null, 94, lag, originalLag, false, "lista", 1, CancellationToken.None);
+        await AddDependency(Page(), 20);
+        await AddDependency(Page(), 20);
+        check(fixture.RelationCreates == 1 && fixture.RelationLag == 2
+            && fixture.RelationPayload.GetProperty("type").GetString() == "follows"
+            && fixture.RelationPayload.GetProperty("_links").GetProperty("to").GetProperty("href").GetString() == "/api/v3/work_packages/20",
+            "Project Plan creates the predecessor in the official follows direction and suppresses duplicate submissions");
+        var related = Page();
+        check(await related.OnGetAsync(local.Id, "lista", 1, 19, false, null, CancellationToken.None) is PageResult
+            && related.Dependencies.Single() is { PredecessorId: 20, SuccessorId: 19, Lag: 2 },
+            "Project Plan reads and scopes OpenProject dependencies to the linked activity and project");
+        var parentDependency = Page();
+        await AddDependency(parentDependency, 21);
+        check(parentDependency.Error?.Contains("jerarquía") == true && fixture.RelationCreates == 1,
+            "Project Plan protects the parent and child hierarchy when creating dependencies");
+        var wrongProject = Page();
+        await AddDependency(wrongProject, 22);
+        check(wrongProject.Error?.Contains("no pertenece") == true && fixture.RelationCreates == 1,
+            "Project Plan rejects a predecessor belonging to another project");
+        var staleDependency = Page();
+        await UpdateDependency(staleDependency, 1, 4);
+        check(staleDependency.Error?.Contains("cambió") == true && fixture.RelationLag == 2,
+            "Project Plan rejects an outdated change to dependency lag");
+        await UpdateDependency(Page(), 2, 4);
+        check(fixture.RelationLag == 4, "Project Plan updates lag through the OpenProject relation API");
+        check(await assignedPage.OnPostDependencyAsync(local.Id, 0, 19, "remove", null, 94, null, 4, true, "lista", 1, CancellationToken.None) is ForbidResult
+            && fixture.RelationActive, "Project Plan preserves dependency permissions for assigned readers");
+        await Page().OnPostDependencyAsync(local.Id, 0, 19, "remove", null, 94, null, 4, true, "lista", 1, CancellationToken.None);
+        check(!fixture.RelationActive, "Project Plan removes a verified dependency without deleting either work package");
+
+        var approvalId = Guid.NewGuid();
+        await Page().OnPostBaselineAsync(local.Id, approvalId, 0, "Aprobación del equipo", true, CancellationToken.None);
+        check(!await db.Set<ProjectPlanBaseline>().AnyAsync(), "Project Gantt does not approve an incomplete remote plan");
+        fixture.SingleSchedulePage = true;
+        await Page().OnPostBaselineAsync(local.Id, approvalId, 0, "Aprobación del equipo", true, CancellationToken.None);
+        await Page().OnPostBaselineAsync(local.Id, approvalId, 0, "Aprobación del equipo", true, CancellationToken.None);
+        var baseline = await db.Set<ProjectPlanBaseline>().AsNoTracking().SingleAsync();
+        check(baseline.Id == approvalId && baseline.Revision == 1 && baseline.CapturedAt != default
+            && baseline.Actor == "Responsable del plan" && baseline.OpenProjectId == 42
+            && baseline.ReadActivities().Single(x => x.Id == 19).Due == new DateOnly(2026, 12, 6),
+            "Project Gantt saves one immutable and traceable baseline when approval is repeated");
+        fixture.VisitDue = "2026-12-09";
+        var comparison = Page();
+        await comparison.OnGetAsync(local.Id, "cronograma", 1, null, false, null, CancellationToken.None);
+        check(comparison.ActiveBaseline?.Id == approvalId
+            && comparison.Comparison.Single(x => x.Id == 19) is { EndDelta: 3, BaselineBar.Days: 3, CurrentBar.Days: 6, Progress: 20 }
+            && comparison.Comparison.Single(x => x.Id == 20) is { EndDelta: 0 },
+            "Project Gantt compares the approved and current dates with the actual recorded progress");
+        await Page().OnPostBaselineAsync(local.Id, Guid.NewGuid(), 1, "Revisión de visita", true, CancellationToken.None);
+        check(await db.Set<ProjectPlanBaseline>().CountAsync() == 2 && (await db.Set<ProjectPlanBaseline>()
+            .AsNoTracking().SingleAsync(x => x.Id == approvalId)).ReadActivities().Single(x => x.Id == 19).Due == new DateOnly(2026, 12, 6),
+            "Project Gantt keeps earlier revisions immutable after approval of a revised date");
+
+        var executionId = Guid.NewGuid();
+        var today = DateOnly.FromDateTime(AppTime.Today);
+        var exampleDate = new DateOnly(2026, 12, 5);
+        var started = today < exampleDate ? today : exampleDate;
+        var actualMonth = started.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        var startDeviation = started.DayNumber - new DateOnly(2026, 12, 4).DayNumber;
+        var finishDeviation = started.DayNumber - new DateOnly(2026, 12, 6).DayNumber;
+        Task<IActionResult> SaveExecution(PlanModel page, Guid request, int workspaceRevision, int executionRevision, long packageId,
+            DateOnly? start, DateOnly? finish) =>
+            page.OnPostExecutionAsync(local.Id, packageId, workspaceRevision, request, executionRevision, start, finish,
+                "Bitácora de visita", "cronograma", 1, CancellationToken.None);
+        check(await SaveExecution(assignedPage, executionId, 2, 0, 19, started, null) is ForbidResult,
+            "Project execution is read-only for the assigned viewer without edit permission");
+        await SaveExecution(Page(), executionId, 2, 0, 19, started, today.AddDays(1));
+        var foreignExecution = Page();
+        await SaveExecution(foreignExecution, executionId, 2, 0, 22, started, null);
+        check(!await db.Set<ProjectPlanExecution>().AnyAsync() && foreignExecution.Error?.Contains("no pertenece") == true,
+            "Project execution rejects future dates and work packages from another project");
+        await SaveExecution(Page(), executionId, 2, 0, 19, started, null);
+        await SaveExecution(Page(), executionId, 2, 0, 19, started, null);
+        var execution = await db.Set<ProjectPlanExecution>().AsNoTracking().SingleAsync();
+        check(execution is { Revision: 1, ActorUserId: "admin-agenda", Actor: "Responsable del plan", WorkPackageId: 19, ActualFinish: null }
+            && execution.ActualStart == started && execution.RecordedAt != default,
+            "Project execution stores optional real dates and the authenticated actor without duplicating a repeated save");
+        var executionGantt = Page();
+        executionGantt.Month = actualMonth;
+        executionGantt.BaselineId = approvalId;
+        await executionGantt.OnGetAsync(local.Id, "cronograma", 1, null, false, null, CancellationToken.None);
+        var startedRow = executionGantt.Comparison.Single(x => x.Id == 19);
+        check(startedRow is { EndDelta: 3, ActualFinishDelta: null, ActualBar.Days: 1 } && startedRow.ActualStartDelta == startDeviation
+            && executionGantt.Comparison.All(x => x.Id == 19 || x.ActualBar == null),
+            "Project Gantt renders real starts independently of scheduled shifts and leaves unknown finishes empty");
+        await SaveExecution(Page(), Guid.NewGuid(), 3, 1, 19, started, started);
+        var finished = Page();
+        finished.Month = actualMonth;
+        finished.BaselineId = approvalId;
+        await finished.OnGetAsync(local.Id, "cronograma", 1, null, false, null, CancellationToken.None);
+        var finishedRow = finished.Comparison.Single(x => x.Id == 19);
+        check(finishedRow.ActualStartDelta == startDeviation && finishedRow.ActualFinishDelta == finishDeviation,
+            "Project Gantt calculates real end deviation using the date captured in execution");
+        await SaveExecution(Page(), Guid.NewGuid(), 4, 2, 19, null, null);
+        var cleared = Page();
+        await cleared.OnGetAsync(local.Id, "cronograma", 1, null, false, null, CancellationToken.None);
+        check(!cleared.HasActualDates && await db.Set<ProjectPlanExecution>().CountAsync() == 3
+            && cleared.Comparison.Single(x => x.Id == 19).ActualBar == null,
+            "Project execution removes corrected dates from the Gantt while preserving earlier revisions");
     }
 
     private sealed class Actions : IActionAccessService
@@ -331,11 +437,12 @@ internal static class ProjectWorkspaceTests
     {
         private const string Package = """
             {
-              "id": 19, "lockVersion": 7, "subject": "Visita", "percentageDone": 20,
+              "id": 19, "lockVersion": 7, "subject": "Visita", "percentageDone": 20, "scheduleManually": true,
               "startDate": "2026-12-04", "dueDate": "2026-12-06", "description": { "raw": "" },
               "_links": { "project": { "href": "/api/v3/workspaces/42" }, "type": { "href": "/api/v3/types/2", "title": "Tarea" },
                           "status": { "href": "/api/v3/statuses/1", "title": "Nueva" },
                           "delete": { "href": "/api/v3/work_packages/19", "method": "delete" },
+                          "addRelation": { "href": "/api/v3/work_packages/19/relations", "method": "post" },
                           "children": [] }
             }
             """;
@@ -343,6 +450,7 @@ internal static class ProjectWorkspaceTests
             {
               "subject": { "writable": true }, "description": { "writable": true },
               "assignee": { "writable": true },
+              "scheduleManually": { "writable": true },
               "startDate": { "writable": true }, "dueDate": { "writable": true }, "percentageDone": { "writable": true },
               "type": { "writable": true, "_links": { "allowedValues": [{ "href": "/api/v3/types/2", "title": "Tarea" }] } },
               "status": { "writable": true, "_embedded": { "allowedValues": [{ "id": 1, "name": "Nueva" }, { "id": 5, "name": "Activa" }] } }
@@ -356,6 +464,12 @@ internal static class ProjectWorkspaceTests
         public int DeleteCount { get; private set; }
         public bool HasChildren { get; set; }
         public bool HistoryUnavailable { get; set; }
+        public bool SingleSchedulePage { get; set; }
+        public bool RelationActive { get; private set; }
+        public int RelationCreates { get; private set; }
+        public int RelationLag { get; private set; }
+        public JsonElement RelationPayload { get; private set; }
+        public string VisitDue { get; set; } = "2026-12-06";
         public JsonElement PatchPayload { get; private set; }
         public JsonElement CreatePayload { get; private set; }
 
@@ -397,6 +511,32 @@ internal static class ProjectWorkspaceTests
                 return Respond(""" { "_embedded": { "elements": [ { "id": 9, "firstName": "Ana", "lastName": "Luna", "_links": { "self": { "href": "/api/v3/users/9" } } } ] } } """);
             if (request.Method == HttpMethod.Get && path.EndsWith("/work_packages/19"))
                 return Respond(HasChildren ? Package.Replace("\"children\": []", """ "children": [{ "href": "/api/v3/work_packages/20" }] """) : Package);
+            if (request.Method == HttpMethod.Get && path.EndsWith("/work_packages/20"))
+                return Respond("""{ "id": 20, "_links": { "project": { "href": "/api/v3/workspaces/42" } } }""");
+            if (request.Method == HttpMethod.Get && path.EndsWith("/work_packages/21"))
+                return Respond("""{ "id": 21, "_links": { "project": { "href": "/api/v3/workspaces/42" }, "parent": { "href": "/api/v3/work_packages/19" } } }""");
+            if (request.Method == HttpMethod.Get && path.EndsWith("/work_packages/22"))
+                return Respond("""{ "id": 22, "_links": { "project": { "href": "/api/v3/workspaces/43" } } }""");
+            if (request.Method == HttpMethod.Get && path.EndsWith("/api/v3/relations"))
+                return Respond($$""" { "_embedded": { "elements": [{{(RelationActive ? Relation() : "")}}] } } """);
+            if (request.Method == HttpMethod.Post && path.EndsWith("/work_packages/19/relations"))
+            {
+                RelationActive = true;
+                RelationCreates++;
+                RelationLag = payload.GetProperty("lag").GetInt32();
+                RelationPayload = payload.Clone();
+                return Respond(Relation());
+            }
+            if (path.EndsWith("/api/v3/relations/94") && RelationActive)
+            {
+                if (request.Method == HttpMethod.Patch) RelationLag = payload.GetProperty("lag").GetInt32();
+                if (request.Method == HttpMethod.Delete)
+                {
+                    RelationActive = false;
+                    return new HttpResponseMessage(HttpStatusCode.NoContent);
+                }
+                return Respond(Relation());
+            }
             if (request.Method == HttpMethod.Get && path.EndsWith("/users/9"))
                 return Respond(""" { "id": 9, "firstName": "Ana", "lastName": "Luna" } """);
             if (request.Method == HttpMethod.Get && path.EndsWith("/work_packages/19/activities"))
@@ -426,7 +566,10 @@ internal static class ProjectWorkspaceTests
                     { "id": 20, "subject": "Cruza de mes", "startDate": "2026-11-25", "dueDate": "2026-12-04" },
                     { "id": 21, "subject": "Por programar" }
                     """;
-                var packages = uri.Query.Contains("offset=2") ? next : Package;
+                var current = Package.Replace("2026-12-06", VisitDue, StringComparison.Ordinal);
+                if (SingleSchedulePage)
+                    return Respond($$""" { "total": 3, "_embedded": { "elements": [{{current}}, {{next}}] } } """);
+                var packages = uri.Query.Contains("offset=2") ? next : current;
                 return Respond($$""" { "total": 51, "_embedded": { "elements": [{{packages}}] } } """);
             }
             if (request.Method == HttpMethod.Delete && path.EndsWith("/work_packages/19"))
@@ -451,6 +594,13 @@ internal static class ProjectWorkspaceTests
 
         private static HttpResponseMessage Respond(string json) =>
             new(HttpStatusCode.OK) { Content = new StringContent(json) };
+
+        private string Relation() => $$"""
+            { "id": 94, "type": "follows", "lag": {{RelationLag}}, "_links": {
+                "from": { "href": "/api/v3/work_packages/19" }, "to": { "href": "/api/v3/work_packages/20" },
+                "updateImmediately": { "href": "/api/v3/relations/94" }, "delete": { "href": "/api/v3/relations/94" }
+            } }
+            """;
     }
 
     private sealed class OpenProjectFixture : HttpMessageHandler

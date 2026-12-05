@@ -98,6 +98,7 @@
                             else if (signer.Attempted is { } attempted) { <span class="pw-badge">Envío sin confirmar · @Date(attempted)</span> }
                             else { <span class="pw-badge">Envío pendiente</span> }
                             @if (signer.Confirmed is { } confirmed) { <span class="pw-badge pw-badge-done">Copia enviada el @Date(confirmed)</span> }
+                            @if (signer.Signed == null && signer.ReminderSent is { } reminded) { <span class="pw-badge">Recordatorio enviado el @Date(reminded)</span> }
                         </div>
                         @if (canSend && signer.Signed == null && signer.Attempted != null)
                         {

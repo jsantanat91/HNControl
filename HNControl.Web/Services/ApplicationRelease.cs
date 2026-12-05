@@ -3,9 +3,15 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.14";
+    public const string Version = "2.6.15";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.15", new DateOnly(2026, 12, 5), "Soporte del cliente y seguimiento de proyectos", new[]
+        {
+            new ReleaseChange("Clientes", "Consulta o abre tickets de HN Support desde la ficha del cliente sincronizado."),
+            new ReleaseChange("Proyectos", "Dependencias de OpenProject y Gantt con línea base, cronograma vigente y fechas reales registradas."),
+            new ReleaseChange("Recordatorios", "Firmas pendientes y avisos de hitos con habilitación individual y registro de envío.")
+        }),
         new ReleaseNote("2.6.14", new DateOnly(2026, 12, 5), "Actas, firmas y planeación de proyectos", new[]
         {
             new ReleaseChange("Actas", "Actas de inicio y entrega en PDF, revisiones, firmas autógrafas por enlace individual y comprobación de integridad SHA-256."),

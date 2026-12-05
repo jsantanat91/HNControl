@@ -1,0 +1,184 @@
+@using HNControl.Web.Pages.Clients
+@using HNControl.Web.Services
+@model SupportModel
+@{
+    var id = Model.Client.Id;
+    var detail = Model.Detail;
+    var list = Model.List;
+    var title = Model.NewTicket ? "Nuevo ticket" : detail?.Ticket.Number ?? "Tickets de soporte";
+}
+<section class="hn-support-card" aria-labelledby="hn-support-heading">
+    <div class="hn-support-head">
+        <div>
+            <h2 id="hn-support-heading">@title</h2>
+            <p>@(detail?.Ticket.Subject ?? (Model.NewTicket ? "Registra la solicitud en HN Support." : "Historial del cliente en HN Support."))</p>
+        </div>
+        <div class="hn-support-actions">
+            @if (Model.NewTicket || detail is not null)
+            {
+                <a asp-page="/Clients/Support" asp-route-id="@id" data-support-nav class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i> Ver tickets
+                </a>
+            }
+            @if (Model.SupportUrl is { } supportUrl)
+            {
+                <a href="@supportUrl" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener noreferrer">
+                    Abrir en Support <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                </a>
+            }
+            @if (Model.Configured && Model.CanCreate && !Model.NewTicket)
+            {
+                <a asp-page="/Clients/Support" asp-route-id="@id" asp-route-newTicket="true" data-support-nav class="btn btn-sm btn-primary">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo ticket
+                </a>
+            }
+        </div>
+    </div>
+
+    @if (Model.SupportNotice is { } notice) { <div class="alert alert-success" role="status">@notice</div> }
+    @if (Model.Error is { } error) { <div class="alert alert-warning" role="alert">@error</div> }
+    @if (!Model.Configured)
+    {
+        <p class="text-muted mb-0">La conexión de tickets con HN Support está pendiente de configuración.</p>
+    }
+    else if (Model.NewTicket)
+    {
+        @if (Model.Contacts.Count == 0)
+        {
+            <p class="text-muted mb-2">Este cliente necesita un contacto con correo para recibir el folio.</p>
+            <a asp-page="/Clients/Details" asp-route-id="@id" asp-fragment="client-contacts" target="_top" class="btn btn-outline-primary">Ir a contactos</a>
+        }
+        else
+        {
+            <form method="post" asp-page="/Clients/Support" asp-page-handler="Create" asp-route-id="@id" data-support-post>
+                <input type="hidden" asp-for="Input.RequestId" />
+                <div asp-validation-summary="All" class="text-danger small" role="alert"></div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label" asp-for="Input.ContactId">Contacto que recibe el folio</label>
+                        <select asp-for="Input.ContactId" class="form-select" required>
+                            <option value="">Selecciona un contacto</option>
+                            @foreach (var contact in Model.Contacts)
+                            {
+                                <option value="@contact.Id">@contact.Name · @contact.Email</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" asp-for="Input.ServiceId">Servicio afectado</label>
+                        <select asp-for="Input.ServiceId" class="form-select">
+                            <option value="">Sin servicio asociado</option>
+                            @foreach (var item in Model.Services) { <option value="@item.Id">@item.Name</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" asp-for="Input.Category">Categoría</label>
+                        <select asp-for="Input.Category" class="form-select" required>
+                            @foreach (var category in SupportTicketsApi.Categories) { <option value="@category">@category</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" asp-for="Input.Priority">Prioridad</label>
+                        <select asp-for="Input.Priority" class="form-select" required>
+                            @foreach (var priority in SupportTicketsApi.Priorities) { <option value="@priority">@SupportModel.PriorityName(priority)</option> }
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label asp-for="Input.Subject" class="form-label">Asunto</label>
+                        <input asp-for="Input.Subject" class="form-control" maxlength="300" required />
+                    </div>
+                    <div class="col-12">
+                        <label asp-for="Input.Description" class="form-label">Descripción</label>
+                        <textarea asp-for="Input.Description" class="form-control" rows="5" maxlength="20000" required></textarea>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center flex-wrap gap-3 mt-3">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-send" aria-hidden="true"></i> Abrir ticket</button>
+                    <span class="text-muted small">Support enviará el folio al contacto seleccionado.</span>
+                </div>
+            </form>
+        }
+    }
+    else if (detail is not null)
+    {
+        var ticket = detail.Ticket;
+        <dl class="hn-support-facts">
+            <div><dt>Estado</dt><dd><span class="hn-ticket-pill @SupportModel.StatusStyle(ticket.Status)">@SupportModel.StatusName(ticket.Status)</span></dd></div>
+            <div><dt>Prioridad</dt><dd>@SupportModel.PriorityName(ticket.Priority)</dd></div>
+            <div><dt>Contacto</dt><dd>@(ticket.CustomerName ?? "—")</dd></div>
+            <div><dt>Servicio</dt><dd>@(ticket.ServiceName ?? "—")</dd></div>
+            <div><dt>Registrado</dt><dd>@SupportModel.DateTimeLabel(ticket.CreatedAt)</dd></div>
+            @if (!string.IsNullOrWhiteSpace(ticket.AssigneeName)) { <div><dt>Responsable</dt><dd>@ticket.AssigneeName</dd></div> }
+            @if (ticket.SiteVisitAt.HasValue) { <div><dt>Visita agendada</dt><dd>@SupportModel.DateTimeLabel(ticket.SiteVisitAt)</dd></div> }
+        </dl>
+        <h3 class="h6">Conversación</h3>
+        @if (detail.MessagesTruncated) { <p class="text-muted small">Consulta la conversación completa en HN Support.</p> }
+        @if (detail.Messages.Count == 0) { <p class="text-muted mb-0">Aún no hay mensajes en este ticket.</p> }
+        else
+        {
+            <ol class="hn-support-messages">
+                @foreach (var item in detail.Messages)
+                {
+                    <li>
+                        <div class="hn-support-message-head">
+                            <strong>@(string.IsNullOrWhiteSpace(item.AuthorName) ? "HN Support" : item.AuthorName)</strong>
+                            <span>@SupportModel.DateTimeLabel(item.CreatedAt)</span>
+                        </div>
+                        <p>@item.Body</p>
+                    </li>
+                }
+            </ol>
+        }
+    }
+    else if (list is not null)
+    {
+        <form method="get" asp-page="/Clients/Support" asp-route-id="@id" data-support-filter class="hn-support-filter">
+            <div>
+                <label asp-for="Status" class="form-label">Estado</label>
+                <select asp-for="Status" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    @foreach (var status in SupportTicketsApi.Statuses) { <option value="@status">@SupportModel.StatusName(status)</option> }
+                </select>
+            </div>
+            <button type="submit" class="btn btn-sm btn-outline-primary">Filtrar</button>
+        </form>
+        @if (list.Tickets.Count == 0)
+        {
+            <p class="text-muted mb-0">No se encontraron tickets para este cliente en la consulta.</p>
+        }
+        else
+        {
+            <ul class="hn-support-tickets">
+                @foreach (var ticket in list.Tickets)
+                {
+                    <li>
+                        <div><strong>@ticket.Subject</strong><div class="text-muted small">@ticket.Number · @SupportModel.DateTimeLabel(ticket.CreatedAt)</div></div>
+                        <div class="hn-support-actions">
+                            <span class="hn-ticket-pill @SupportModel.StatusStyle(ticket.Status)">@SupportModel.StatusName(ticket.Status)</span>
+                            @if (ticket.Priority is "HIGH" or "URGENT") { <span class="hn-ticket-pill hn-ticket-high">@SupportModel.PriorityName(ticket.Priority)</span> }
+                            <a asp-page="/Clients/Support" asp-route-id="@id" asp-route-ticketId="@ticket.Id" data-support-nav
+                               class="btn btn-sm btn-outline-primary" aria-label="Ver @ticket.Number">Ver ticket</a>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+        @if (list.Pagination.TotalPages > 1)
+        {
+            var currentPage = list.Pagination.Page;
+            <nav class="hn-support-actions mt-3" aria-label="Páginas de tickets">
+                @if (currentPage > 1)
+                {
+                    <a asp-page="/Clients/Support" asp-route-id="@id" asp-route-status="@Model.Status"
+                       asp-route-pageNumber="@(currentPage - 1)" data-support-nav class="btn btn-sm btn-outline-secondary">Anterior</a>
+                }
+                <span class="text-muted small">Página @currentPage de @list.Pagination.TotalPages</span>
+                @if (currentPage < list.Pagination.TotalPages && currentPage < 5000)
+                {
+                    <a asp-page="/Clients/Support" asp-route-id="@id" asp-route-status="@Model.Status"
+                       asp-route-pageNumber="@(currentPage + 1)" data-support-nav class="btn btn-sm btn-outline-secondary">Siguiente</a>
+                }
+            </nav>
+        }
+    }
+</section>

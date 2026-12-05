@@ -13,7 +13,7 @@ using static HNControl.Web.Services.ProjectWorkspaceConnections;
 
 namespace HNControl.Web.Pages.Projects;
 
-public sealed class PlanModel(ApplicationDbContext db, IActionAccessService actions, ProjectWorkspaceConnections connections) : PageModel
+public sealed partial class PlanModel(ApplicationDbContext db, IActionAccessService actions, ProjectWorkspaceConnections connections) : PageModel
 {
     public Project Project { get; private set; } = default!;
     public ProjectWorkspace Workspace { get; private set; } = default!;
@@ -49,6 +49,7 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
         public long? StatusId { get; set; }
         public long? TypeId { get; set; }
         public long? AssigneeId { get; set; }
+        public bool? ScheduleManually { get; set; }
     }
 
     public record TimelineActivity(ExternalWorkPackage Package, DateOnly Start, DateOnly Due, int FromColumn, int DayCount);
@@ -64,6 +65,10 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
     public IReadOnlyList<ExternalWorkPackage> Unscheduled { get; private set; } = [];
     public IReadOnlyList<PlanActivity> RecentActivities { get; private set; } = [];
     public string? ActivityHistoryError { get; private set; }
+    public IReadOnlyList<PlanDependency> Dependencies { get; private set; } = [];
+    public IReadOnlyDictionary<long, ExternalWorkPackage> DependencyPackages { get; private set; } =
+        new Dictionary<long, ExternalWorkPackage>();
+    public string? DependencyError { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(Guid id, string? view, int? pageNumber, long? packageId,
         bool newPackage, long? typeId, CancellationToken ct)
@@ -115,13 +120,13 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
             {
                 var activityId = await connections.SaveWorkPackageAsync(externalId, packageId, lockVersion,
                     new(input.Subject?.Trim() ?? "", input.Description ?? "", input.StartDate, input.DueDate,
-                        input.TypeId, input.StatusId, input.Progress, input.AssigneeId), ct);
+                        input.TypeId, input.StatusId, input.Progress, input.AssigneeId, input.ScheduleManually), ct);
                 Notice = packageId.HasValue ? "Paquete actualizado." : "Paquete agregado al plan.";
-                return RedirectToPage(null, new { id, view, pageNumber, month = Month, packageId = activityId });
+                return RedirectToPage(null, new { id, view, pageNumber, month = Month, baselineId = BaselineId, packageId = activityId });
             }
             catch (PlanRequestException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
             {
-                return Fail(id, ex.Message, new { id, view, pageNumber, month = Month, packageId });
+                return Fail(id, ex.Message, new { id, view, pageNumber, month = Month, baselineId = BaselineId, packageId });
             }
             catch (Exception ex) when (IsConnectionError(ex, ct))
             {
@@ -132,7 +137,7 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
         await LoadPlanAsync(view, pageNumber, packageId, !packageId.HasValue, input.TypeId, ct);
         if (packageId.HasValue && Selected is not null && Selected.LockVersion != lockVersion)
             return Fail(id, "El paquete cambió en OpenProject. Revisa la versión actual antes de volver a guardar.",
-                new { id, view, pageNumber, month = Month, packageId });
+                new { id, view, pageNumber, month = Month, baselineId = BaselineId, packageId });
         Input = input;
         EditorError = error;
         return Page();
@@ -160,6 +165,42 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
             return Fail(id, Message(ex), new { id, view, pageNumber, month = Month, packageId });
         }
         return RedirectToPage(null, route);
+    }
+
+    public async Task<IActionResult> OnPostDependencyAsync(Guid id, int revision, long packageId, string operation,
+        long? predecessorId, long? relationId, int? lag, int? originalLag, bool confirmed, string? view, int? pageNumber,
+        CancellationToken ct)
+    {
+        var result = await LoadAsync(id, ct);
+        if (result is not null) return result;
+        if (!CanEdit) return Forbid();
+        var route = new { id, view, pageNumber, month = Month, baselineId = BaselineId, packageId };
+        if (!IsConfigured || Workspace.OpenProjectId is not long externalId || revision != Workspace.Revision)
+            return Fail(id, "El vínculo del plan cambió. Carga el expediente de nuevo.", route);
+        if (!ModelState.IsValid || packageId <= 0)
+            return Fail(id, "Revisa la actividad y los días de espera.", route);
+        try
+        {
+            switch (operation)
+            {
+                case "add" when predecessorId is > 0 && lag is >= 0:
+                    await connections.CreateDependencyAsync(externalId, packageId, predecessorId.Value, lag.Value, ct);
+                    Notice = "Dependencia guardada.";
+                    break;
+                case "update" when relationId is > 0 && originalLag is >= 0 && lag is >= 0:
+                    await connections.ChangeDependencyAsync(externalId, packageId, relationId.Value, originalLag.Value, lag.Value, ct);
+                    Notice = "Días de espera actualizados.";
+                    break;
+                case "remove" when relationId is > 0 && originalLag is >= 0 && confirmed:
+                    await connections.ChangeDependencyAsync(externalId, packageId, relationId.Value, originalLag.Value, null, ct);
+                    Notice = "Dependencia retirada.";
+                    break;
+                default:
+                    return Fail(id, "Revisa la relación y confirma si deseas retirarla.", route);
+            }
+        }
+        catch (Exception ex) when (IsConnectionError(ex, ct)) { return Fail(id, Message(ex), route); }
+        return RedirectToPage(null, null, route, "paquete");
     }
 
     private async Task<IActionResult?> LoadAsync(Guid id, CancellationToken ct)
@@ -197,6 +238,11 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
         {
             ScheduleError = Message(ex);
         }
+        if (Timeline)
+        {
+            await LoadExecutionsAsync(externalId, ct);
+            await LoadBaselinesAsync(externalId, ct);
+        }
         if (packageId.HasValue)
         {
             try { Selected = await connections.GetPlanWorkPackageAsync(externalId, packageId.Value, ct); }
@@ -204,10 +250,23 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
         }
         if (Selected is not null)
         {
+            await LoadExecutionHistoryAsync(externalId, Selected.Id, ct);
             try { RecentActivities = await connections.GetRecentPlanActivitiesAsync(Selected, IsAdmin, ct); }
             catch (Exception ex) when (IsConnectionError(ex, ct))
             {
                 ActivityHistoryError = "No se pudo consultar el historial de esta actividad en OpenProject.";
+            }
+            try
+            {
+                var plan = Schedule != null && (DatedView || (CurrentPage == 1 && Schedule.Total <= 50))
+                    ? Schedule : await connections.GetScheduleForAgendaAsync(externalId, ct);
+                DependencyPackages = plan.Items.Where(x => x.Id > 0).DistinctBy(x => x.Id).ToDictionary(x => x.Id);
+                Dependencies = (await connections.GetPlanDependenciesAsync(Selected, ct))
+                    .Where(x => DependencyPackages.ContainsKey(x.OtherPackage(Selected.Id))).ToList();
+            }
+            catch (Exception ex) when (IsConnectionError(ex, ct))
+            {
+                DependencyError = "No se pudieron consultar las dependencias de esta actividad en OpenProject.";
             }
         }
         if (!CanEdit || !NewPackage && Selected is null) return;
@@ -220,7 +279,8 @@ public sealed class PlanModel(ApplicationDbContext db, IActionAccessService acti
             {
                 Subject = activity.Subject, Description = activity.Description, StartDate = activity.StartDate,
                 DueDate = activity.DueDate, TypeId = activity.TypeId, StatusId = activity.StatusId, Progress = activity.Progress,
-                AssigneeId = activity.AssigneeId ?? (string.IsNullOrWhiteSpace(activity.Assignee) ? 0 : null)
+                AssigneeId = activity.AssigneeId ?? (string.IsNullOrWhiteSpace(activity.Assignee) ? 0 : null),
+                ScheduleManually = activity.ScheduleManually
             };
             if (NewPackage && ScheduledDate.HasValue)
             {

@@ -22,7 +22,7 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, IEmailSender
     public static string Title(string kind) => kind == Charter ? "Acta de inicio" : "Acta de entrega";
     public sealed record ScopeCheck(string? Sha256, string? Error);
     public sealed record SignerRow(Guid Id, string Name, string Role, string Email, bool Provider, DateTime? Attempted, DateTime? Notified,
-        DateTime? Expires, DateTime? Signed, DateTime? Confirmed);
+        DateTime? Expires, DateTime? Signed, DateTime? Confirmed, DateTime? ReminderSent);
     public sealed record RevisionRow(Guid Id, int Number, string ScopeSha256, DateTime Issued, DateTime? Completed,
         DateTime? Superseded, string OriginalSha256, string? FinalSha256, List<SignerRow> Signers);
     public sealed record PublicSignature(Guid Id, int Number, string Kind, string Project, string Name, string Role,
@@ -33,7 +33,10 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, IEmailSender
         .Where(h => h.ProjectId == projectId && h.Kind == kind).OrderByDescending(h => h.Number)
         .Select(h => new RevisionRow(h.Id, h.Number, h.ScopeSha256, h.IssuedAt, h.CompletedAt, h.SupersededAt,
             h.OriginalPdfSha256, h.FinalPdfSha256, h.Signers.OrderByDescending(s => s.RepresentsProvider).ThenBy(s => s.Name)
-                .Select(s => new SignerRow(s.Id, s.Name, s.Role, s.Email, s.RepresentsProvider, s.InvitationAttemptedAt, s.InvitationSentAt, s.TokenExpiresAt, s.SignedAt, s.ConfirmationSentAt)).ToList()))
+                .Select(s => new SignerRow(s.Id, s.Name, s.Role, s.Email, s.RepresentsProvider, s.InvitationAttemptedAt, s.InvitationSentAt,
+                    s.TokenExpiresAt, s.SignedAt, s.ConfirmationSentAt,
+                    db.Set<ProjectReminderDispatch>().Where(d => d.Kind == ProjectReminderService.Signature && d.SubjectId == s.Id)
+                        .Max(d => d.SentAt))).ToList()))
         .ToListAsync(ct);
 
     public async Task<ScopeCheck> CurrentScopeAsync(Project project, CancellationToken ct, string kind = Handover)

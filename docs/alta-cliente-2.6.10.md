@@ -25,6 +25,12 @@ OpenProject y Nextcloud se alojan dentro del stack `hncontrol`. El alta del proy
 
 En **Documentos**, usa **Versiones** en la fila de un archivo para descargar una revisión, subir una nueva o recuperar una anterior. Los archivos se pueden subir con un tamaño de hasta 25 MB. Nextcloud aplica la política de retención del servidor. Las actas emitidas conservan sus revisiones en el expediente de Control.
 
+### Seguimiento
+
+- En **Plan de trabajo**, vincula predecesoras y captura la espera en días hábiles. OpenProject aplica el calendario y el modo de programación del paquete. En el **Cronograma**, aprueba una línea base con motivo y selecciona una revisión para comparar fechas. Registra el inicio y fin reales cuando se conozcan. Control guarda cada corrección como revisión y muestra el desfase respecto a la línea base. [Dependencias y programación de OpenProject](https://www.openproject.org/docs/user-guide/gantt-chart/scheduling/)
+- En Portainer, `HN_PROJECT_SIGNATURE_REMINDERS=true` habilita los recordatorios para firmantes que ya recibieron una liga válida. El correo dirige al firmante a su invitación original.
+- `HN_PROJECT_MILESTONE_REMINDERS=true` habilita los avisos de hitos al responsable activo. `HN_PROJECT_OPENPROJECT_MILESTONE_REMINDERS=true` incluye los hitos abiertos del plan vinculado. Para empezar por un grupo de expedientes usa `HN_PROJECT_REMINDER_PROJECT_IDS` con los UUID separados por comas. Los correos se procesan en días hábiles y horario de Ciudad de México.
+
 ## Actualización de Control
 
 Los cambios de esquema se ejecutan al iniciar. Si el usuario de la app no tiene permisos de DDL, aplica los scripts de `HNControl.Web/Sql` en el orden definido en `HNControl.Web/Services/OnboardingSchema.cs` con el usuario propietario. La versión de actas agrega `20261205_project_handovers.sql`. Las ligas utilizan la URL pública configurada para los demás documentos de HN Control.

@@ -1,5 +1,11 @@
 # HN Control — notas de versión
 
+## Web 2.6.15 · 5 de diciembre de 2026
+
+- Pestaña **Soporte** por cliente para consultar y abrir tickets con folio único en HN Support.
+- Dependencias en OpenProject, revisiones aprobadas de la línea base y registro de fechas reales en el Gantt.
+- Recordatorios de firmas pendientes e hitos por vencer o vencidos, habilitables por separado.
+
 ## Web 2.6.14 · 5 de diciembre de 2026
 
 - Actas de proyecto y entrega en PDF. Emisión por revisión, invitación individual y registro de cada firma autógrafa con SHA-256. El cierre exige el acta de entrega vigente completa.

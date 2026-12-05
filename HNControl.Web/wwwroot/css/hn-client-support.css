@@ -1,0 +1,28 @@
+.hn-support-page { max-width: 64rem; margin: 0 auto; }
+.hn-support-card { padding: clamp(.85rem, 3vw, 1.55rem); border: 1px solid #dce5f1; border-radius: 1rem; background: #fff; }
+.hn-support-head, .hn-support-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.hn-support-head { justify-content: space-between; align-items: flex-start; padding-bottom: .9rem; border-bottom: 1px solid #edf1f6; margin-bottom: 1rem; }
+.hn-support-head > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.hn-support-head h2 { font-size: 1.1rem; font-weight: 720; margin: 0; }
+.hn-support-head p { margin: .2rem 0 0; color: #4f657f; font-size: .87rem; }
+.hn-support-filter { display: flex; gap: .55rem; align-items: end; margin-bottom: 1rem; }
+.hn-support-filter > div { min-width: min(12rem, 100%); }
+.hn-support-filter label { font-size: .8rem; margin-bottom: .25rem; }
+.hn-support-tickets, .hn-support-messages { padding: 0; margin: 0; list-style: none; display: grid; gap: .55rem; }
+.hn-support-tickets > li, .hn-support-messages > li { min-width: 0; padding: .7rem .8rem; border: 1px solid #e1e9f4; border-radius: .7rem; overflow-wrap: anywhere; }
+.hn-support-tickets > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem; }
+.hn-ticket-pill { padding: .25rem .55rem; border-radius: 1rem; white-space: nowrap; font-size: .75rem; font-weight: 650; }
+.hn-ticket-open { color: #205797; background: #eaf2fe; }
+.hn-ticket-ok { color: #126359; background: #e4f4ed; }
+.hn-ticket-wait { color: #785300; background: #fff3d6; }
+.hn-ticket-high { color: #9e3134; background: #ffeaeb; }
+.hn-support-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .8rem; padding: .8rem; border-radius: .7rem; background: #f4f7fb; margin-bottom: 1rem; }
+.hn-support-facts dt { color: #4f657f; font-size: .75rem; font-weight: 650; }
+.hn-support-facts dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.hn-support-message-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem; }
+.hn-support-message-head span { color: #4f657f; font-size: .8rem; }
+.hn-support-messages p { margin: .45rem 0 0; white-space: pre-wrap; }
+@media (max-width: 540px) {
+    .hn-support-tickets > li { align-items: flex-start; flex-direction: column; }
+    .hn-support-filter > div { flex: 1; min-width: 0; }
+}

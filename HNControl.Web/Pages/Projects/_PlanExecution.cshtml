@@ -1,0 +1,62 @@
+@using System.Globalization
+@using HNControl.Web.Services
+@model HNControl.Web.Pages.Projects.PlanModel
+@{
+    var latest = Model.ExecutionHistory.FirstOrDefault();
+    string DateInput(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    string DateLabel(DateOnly? date) => date?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "Sin registrar";
+}
+
+<section class="pp-dependencies" id="ejecucion" aria-labelledby="pp-execution-heading">
+    <h3 class="h6" id="pp-execution-heading"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Ejecución real</h3>
+    @if (Model.CanEdit)
+    {
+        <form method="post" asp-page-handler="Execution" asp-route-id="@Model.Project.Id" asp-route-view="@Model.View"
+              asp-route-pageNumber="@Model.CurrentPage" asp-route-month="@Model.MonthKey" asp-route-baselineId="@Model.BaselineId"
+              class="row g-2 align-items-end">
+            <input type="hidden" name="packageId" value="@Model.Selected!.Id" />
+            <input type="hidden" name="revision" value="@Model.Workspace.Revision" />
+            <input type="hidden" name="executionRevision" value="@(latest?.Revision ?? 0)" />
+            <input type="hidden" name="requestId" value="@Model.ExecutionRequestId" />
+            <div class="col-sm-6 col-xl-3">
+                <label class="form-label" for="pp-execution-start">Inicio real</label>
+                <input class="form-control" id="pp-execution-start" type="date" name="actualStart" value="@DateInput(latest?.ActualStart)" max="@Model.ActualDateLimit" />
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <label class="form-label" for="pp-execution-finish">Fin real</label>
+                <input class="form-control" id="pp-execution-finish" type="date" name="actualFinish" value="@DateInput(latest?.ActualFinish)" max="@Model.ActualDateLimit" />
+            </div>
+            <div class="col-sm col-xl">
+                <label class="form-label" for="pp-execution-note">Nota de registro o corrección</label>
+                <input class="form-control" id="pp-execution-note" name="note" maxlength="400" />
+            </div>
+            <div class="col-auto"><button type="submit" class="btn btn-primary">Guardar ejecución</button></div>
+        </form>
+    }
+    else
+    {
+        <dl class="pp-read">
+            <div><dt>Inicio real</dt><dd>@DateLabel(latest?.ActualStart)</dd></div>
+            <div><dt>Fin real</dt><dd>@DateLabel(latest?.ActualFinish)</dd></div>
+        </dl>
+    }
+    @if (latest is not null)
+    {
+        <details class="pp-history">
+            <summary>Últimas revisiones de ejecución</summary>
+            <ol class="pp-history-items">
+                @foreach (var record in Model.ExecutionHistory)
+                {
+                    <li>
+                        <header>
+                            <strong>@record.Actor</strong><span class="pw-badge">Revisión @record.Revision</span>
+                            <time datetime="@record.RecordedAt.ToString("O")">@AppTime.ToMx(record.RecordedAt).ToString("dd/MM/yyyy HH:mm")</time>
+                        </header>
+                        <p>Inicio real @DateLabel(record.ActualStart) · Fin real @DateLabel(record.ActualFinish)</p>
+                        @if (!string.IsNullOrWhiteSpace(record.Note)) { <p class="small text-muted">@record.Note</p> }
+                    </li>
+                }
+            </ol>
+        </details>
+    }
+</section>

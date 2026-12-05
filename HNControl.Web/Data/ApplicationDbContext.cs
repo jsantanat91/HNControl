@@ -173,6 +173,19 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             .HasForeignKey<ProjectWorkspace>(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<ProjectWorkspaceEvent>().HasOne(x => x.Project).WithMany()
             .HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<ProjectPlanBaseline>(e =>
+        {
+            e.HasIndex(x => new { x.ProjectId, x.Revision }).IsUnique();
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<ProjectPlanExecution>(e =>
+        {
+            e.HasIndex(x => new { x.ProjectId, x.OpenProjectId, x.WorkPackageId, x.Revision }).IsUnique()
+                .HasDatabaseName("IX_ProjectPlanExecutions_Scope_Revision");
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<ProjectReminderDispatch>().HasOne(x => x.Project).WithMany()
+            .HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<ProjectHandover>(e =>
         {
             e.HasOne(x => x.Project).WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);

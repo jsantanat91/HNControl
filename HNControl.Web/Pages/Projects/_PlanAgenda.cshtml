@@ -14,26 +14,33 @@
             <span class="pw-icon"><i class="bi @(Model.Calendar ? "bi-calendar3" : "bi-bar-chart-steps")" aria-hidden="true"></i></span>
             <div>
                 <h2 id="pp-month-heading">@(Model.Calendar ? "Calendario" : "Cronograma Gantt")</h2>
-                <p class="pp-month-label">@Model.MonthStart.ToString("MMMM yyyy", culture) · @Model.TimelineActivities.Count @(Model.TimelineActivities.Count == 1 ? "actividad" : "actividades")</p>
+                <p class="pp-month-label">
+                    @Model.MonthStart.ToString("MMMM yyyy", culture)
+                    @if (Model.Schedule is not null)
+                    {
+                        <span>· @Model.TimelineActivities.Count @(Model.TimelineActivities.Count == 1 ? "actividad" : "actividades")</span>
+                    }
+                </p>
             </div>
         </div>
         <div class="pp-month-nav">
             <nav class="btn-group" aria-label="Navegación del mes">
                 <a class="btn btn-sm btn-outline-secondary @(Model.PreviousMonth is null ? "disabled" : "")" asp-page="./Plan"
-                   asp-route-id="@project.Id" asp-route-view="@view" asp-route-month="@Model.PreviousMonth" aria-label="Mes anterior"
+                   asp-route-id="@project.Id" asp-route-view="@view" asp-route-month="@Model.PreviousMonth" asp-route-baselineId="@Model.BaselineId" aria-label="Mes anterior"
                    aria-disabled="@(Model.PreviousMonth is null ? "true" : null)" tabindex="@(Model.PreviousMonth is null ? "-1" : null)">
                     <i class="bi bi-chevron-left" aria-hidden="true"></i>
                 </a>
                 <a class="btn btn-sm btn-outline-secondary" asp-page="./Plan" asp-route-id="@project.Id"
-                   asp-route-view="@view" asp-route-month="@Model.TodayMonth">Hoy</a>
+                   asp-route-view="@view" asp-route-month="@Model.TodayMonth" asp-route-baselineId="@Model.BaselineId">Hoy</a>
                 <a class="btn btn-sm btn-outline-secondary @(Model.NextMonth is null ? "disabled" : "")" asp-page="./Plan"
-                   asp-route-id="@project.Id" asp-route-view="@view" asp-route-month="@Model.NextMonth" aria-label="Mes siguiente"
+                   asp-route-id="@project.Id" asp-route-view="@view" asp-route-month="@Model.NextMonth" asp-route-baselineId="@Model.BaselineId" aria-label="Mes siguiente"
                    aria-disabled="@(Model.NextMonth is null ? "true" : null)" tabindex="@(Model.NextMonth is null ? "-1" : null)">
                     <i class="bi bi-chevron-right" aria-hidden="true"></i>
                 </a>
             </nav>
             <form method="get" class="pp-jump-month">
                 <input type="hidden" name="view" value="@view" />
+                <input type="hidden" name="baselineId" value="@Model.BaselineId" />
                 <label for="pp-month-input" class="visually-hidden">Mes y año</label>
                 <input type="month" name="month" id="pp-month-input" value="@month" class="form-control form-control-sm" required />
                 <button type="submit" class="btn btn-sm btn-outline-primary">Ir</button>
@@ -41,6 +48,13 @@
         </div>
     </header>
 
+    @if (Model.Timeline)
+    {
+        <partial name="_PlanBaseline" model="Model" />
+    }
+    @{
+        var hasComparison = Model.Timeline && Model.HasComparison;
+    }
     @if (Model.Calendar)
     {
         <div class="pp-calendar">
@@ -107,6 +121,10 @@
             </div>
         }
     }
+    else if (hasComparison)
+    {
+        <partial name="_PlanComparison" model="Model" />
+    }
     else if (Model.TimelineActivities.Count > 0)
     {
         <div class="pp-gantt-scroll" role="region" tabindex="0" aria-label="Cronograma desplazable">
@@ -150,7 +168,7 @@
             </div>
         </div>
     }
-    @if (Model.TimelineActivities.Count == 0)
+    @if (!hasComparison && Model.TimelineActivities.Count == 0)
     {
         <p class="pp-empty">No hay actividades programadas en este mes.</p>
     }

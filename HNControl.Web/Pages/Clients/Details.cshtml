@@ -8,6 +8,7 @@
 }
 @if (Model.Client == null) { <div class="alert alert-warning">Cliente no encontrado.</div> return; }
 <link rel="stylesheet" href="~/css/hn-clients.css" asp-append-version="true" />
+@if (Model.CanViewSupport) { <link rel="stylesheet" href="~/css/hn-client-support.css" asp-append-version="true" /> }
 <div class="hn-clients hn-client-profile @(inPanel ? "is-embedded" : "")" data-client-id="@Model.Client.Id">
     @if (!inPanel)
     {
@@ -56,6 +57,10 @@
         @if (Model.CanViewProjectActivity || Model.CanViewProposals)
         {
             <button class="btn" id="client-activity-tab" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#client-activity" aria-controls="client-activity" aria-selected="false">Actividad</button>
+        }
+        @if (Model.CanViewSupport)
+        {
+            <button class="btn" id="client-support-tab" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#client-support" aria-controls="client-support" aria-selected="false">Soporte</button>
         }
         @if (Model.IsSuperAdmin)
         {
@@ -317,6 +322,16 @@
                 </div>
             </section>
         }
+        @if (Model.CanViewSupport)
+        {
+            <section class="tab-pane fade" id="client-support" role="tabpanel" aria-labelledby="client-support-tab" tabindex="0"
+                     data-support-portal="@Url.Page("/Clients/Support", new { id = Model.Client.Id })">
+                <div data-support-content>
+                    <a asp-page="/Clients/Support" asp-route-id="@Model.Client.Id" class="btn btn-outline-primary">Ver tickets de soporte</a>
+                </div>
+                <p class="small text-muted mt-2 mb-0" data-support-progress role="status" aria-live="polite" hidden></p>
+            </section>
+        }
         @if (Model.IsSuperAdmin)
         {
             <section class="tab-pane fade" id="client-access" role="tabpanel" aria-labelledby="client-access-tab" tabindex="0">
@@ -379,6 +394,7 @@
 
 @section Scripts {
     <script src="~/js/hn-clients.js" asp-append-version="true"></script>
+    @if (Model.CanViewSupport) { <script src="~/js/hn-client-support.js" asp-append-version="true" defer></script> }
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const openLinkedSection = () => {

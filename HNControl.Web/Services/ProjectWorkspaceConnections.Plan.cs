@@ -119,7 +119,7 @@ public sealed partial class ProjectWorkspaceConnections
         IReadOnlyList<PlanOption> assignees = canAssign ? await GetAvailableAssigneesAsync(projectId, package?.Id, ct) : [];
         return new PlanForm(current, types, statuses, CanWrite(schema, "subject"), CanWrite(schema, "description"),
             CanWrite(schema, "startDate"), CanWrite(schema, "dueDate"), CanWrite(schema, "date"),
-            CanWrite(schema, "percentageDone"), CanWrite(schema, "status"), canAssign, assignees);
+            CanWrite(schema, "percentageDone"), CanWrite(schema, "status"), canAssign, assignees, CanWrite(schema, "scheduleManually"));
     }
 
     public async Task<long> SaveWorkPackageAsync(long projectId, long? packageId, int? lockVersion, PlanChanges changes,
@@ -156,6 +156,8 @@ public sealed partial class ProjectWorkspaceConnections
             links["assignee"] = new { href = assignee?.Href };
         }
         if (links.Count > 0) payload["_links"] = links;
+        if (form.EditScheduling && changes.ScheduleManually.HasValue && changes.ScheduleManually != original.ScheduleManually)
+            payload["scheduleManually"] = changes.ScheduleManually.Value;
 
         if (form.EditMilestoneDate)
             AddChangedDate(payload, "date", changes.StartDate, original.StartDate);
@@ -346,6 +348,7 @@ public sealed partial class ProjectWorkspaceConnections
                 "date" => "fecha",
                 "status" => "estado",
                 "assignee" => "responsable",
+                "scheduleManually" => "modo de programación",
                 "type" => "tipo",
                 "percentageDone" => "avance",
                 _ => "campo requerido en OpenProject"
@@ -413,7 +416,10 @@ public sealed partial class ProjectWorkspaceConnections
             LinkedId(LinkHref(item, "status"), "statuses"), LinkTitle(item, "status"),
             LinkTitle(item, "assignee"), Percentage(item), AssigneeId(AssigneeHref(LinkHref(item, "assignee"))),
             id > 0 && LinkedId(LinkHref(item, "delete"), "work_packages") == id,
-            Property(Property(item, "_links"), "children") is { ValueKind: JsonValueKind.Array } children && children.GetArrayLength() > 0);
+            Property(Property(item, "_links"), "children") is { ValueKind: JsonValueKind.Array } children && children.GetArrayLength() > 0,
+            LinkedId(LinkHref(item, "parent"), "work_packages"),
+            id > 0 && LinkHref(item, "addRelation").EndsWith($"/api/v3/work_packages/{Number(id)}/relations", StringComparison.Ordinal),
+            Property(item, "scheduleManually").ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null });
     }
 
     private static PlanRequestException Changed() =>
@@ -426,10 +432,11 @@ public sealed partial class ProjectWorkspaceConnections
         IReadOnlyList<string> Changes, bool Internal);
     public sealed record PlanWorkPackage(long Id, long ProjectId, int? LockVersion, string Subject, string Description,
         DateOnly? StartDate, DateOnly? DueDate, long? TypeId, string Type, long? StatusId, string Status,
-        string Assignee, int? Progress, long? AssigneeId, bool CanDelete, bool HasChildren);
+        string Assignee, int? Progress, long? AssigneeId, bool CanDelete, bool HasChildren, long? ParentId,
+        bool CanAddRelation, bool? ScheduleManually);
     public sealed record PlanForm(PlanWorkPackage Package, IReadOnlyList<PlanOption> Types, IReadOnlyList<PlanOption> Statuses,
         bool EditSubject, bool EditDescription, bool EditStart, bool EditDue, bool EditMilestoneDate, bool EditProgress, bool EditStatus,
-        bool EditAssignee, IReadOnlyList<PlanOption> Assignees);
+        bool EditAssignee, IReadOnlyList<PlanOption> Assignees, bool EditScheduling);
     public sealed record PlanChanges(string Subject, string Description, DateOnly? StartDate, DateOnly? DueDate,
-        long? TypeId, long? StatusId, int? Progress, long? AssigneeId = null);
+        long? TypeId, long? StatusId, int? Progress, long? AssigneeId = null, bool? ScheduleManually = null);
 }
