@@ -1,13 +1,20 @@
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
+using HNControl.Web.Pages.Sales;
 using HNControl.Web.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Caching.Memory;
+using BillingIndexModel = HNControl.Web.Pages.Billing.IndexModel;
 
 internal static class ZohoEstimateDeliveryTests
 {
@@ -59,26 +66,28 @@ internal static class ZohoEstimateDeliveryTests
         }).Build());
         var workflow = new SolutionProposalWorkflow(db, zoho);
         var first = await SurveyAsync();
-        var parties = await workflow.ListZohoCustomersAsync(first, "", ct);
+        Task<(Guid? Id, string? Error)> CreateForSurveyAsync(Guid surveyId, ZohoEstimateDraft draft) =>
+            workflow.CreateAsync(client.Id, surveyId, Guid.NewGuid(), draft, "vendedor", ct);
+        var parties = await workflow.ListZohoCustomersAsync(client.Id, "", ct);
         check(parties is [{ Id: "101", Name: "Nombre comercial en Zoho", CurrencyCode: "MXN", Email: "cuenta@cliente.test" }]
             && fixture.ContactReads > 0,
             "Zoho: el RFC identifica la cuenta con otro nombre y rechaza la homónima con el mismo correo y otro RFC");
-        var byId = await workflow.ListZohoCustomersAsync(first, "101", ct);
+        var byId = await workflow.ListZohoCustomersAsync(client.Id, "101", ct);
         check(byId is [{ Id: "101" }], "Zoho: la búsqueda por ID directo comprueba el RFC de la cuenta en el detalle");
         var wrongIdBlocked = false;
-        try { await workflow.ListZohoCustomersAsync(first, "102", ct); }
+        try { await workflow.ListZohoCustomersAsync(client.Id, "102", ct); }
         catch (InvalidOperationException ex) { wrongIdBlocked = ex.Message.Contains("RFC", StringComparison.OrdinalIgnoreCase); }
         check(wrongIdBlocked, "Zoho: escribir un ID directo tampoco permite elegir una cuenta con otro RFC");
 
         fixture.HasDuplicate = true;
-        var duplicateMatches = await workflow.ListZohoCustomersAsync(first, "", ct);
+        var duplicateMatches = await workflow.ListZohoCustomersAsync(client.Id, "", ct);
         check(duplicateMatches.Select(x => x.Id).ToHashSet().SetEquals(["101", "103"]) && fixture.Creates == 0,
             "Zoho: cuando el RFC coincide con dos cuentas existentes, el formulario puede pedir selección explícita");
         fixture.HasDuplicate = false;
 
         var wrongAccount = Draft();
         wrongAccount.CustomerId = "102";
-        var badRfc = await workflow.CreateAsync(first, wrongAccount, "vendedor", ct);
+        var badRfc = await CreateForSurveyAsync(first, wrongAccount);
         check(badRfc is (null, not null) && fixture.Creates == 0,
             "Zoho: bloquea la cuenta enviada por el formulario cuando su RFC no coincide aunque compartan nombre y correo");
 
@@ -87,18 +96,18 @@ internal static class ZohoEstimateDeliveryTests
             client.Rfc = invalidRfc;
             await db.SaveChangesAsync(ct);
             var readsBefore = fixture.ContactReads;
-            var result = await workflow.CreateAsync(first, Draft(), "vendedor", ct);
+            var result = await CreateForSurveyAsync(first, Draft());
             check(result is (null, not null) && fixture.Creates == 0 && fixture.ContactReads == readsBefore,
                 $"Zoho: se requiere un RFC identificable antes de crear estimación ({invalidRfc ?? "sin RFC"})");
         }
         client.Rfc = ClientRfc;
         await db.SaveChangesAsync(ct);
 
-        var foreignCopy = await workflow.CreateAsync(first, Draft(wrongCopy.Id), "vendedor", ct);
+        var foreignCopy = await CreateForSurveyAsync(first, Draft(wrongCopy.Id));
         check(foreignCopy is (null, not null) && fixture.Creates == 0,
             "Zoho: rechaza contactos que no pertenecen a la cuenta seleccionada antes de crear el borrador");
 
-        var (id, error) = await workflow.CreateAsync(first, Draft(copy.Id), "vendedor", ct);
+        var (id, error) = await CreateForSurveyAsync(first, Draft(copy.Id));
         if (!id.HasValue || error != null) throw new InvalidOperationException(error ?? "No se creó el expediente de prueba.");
         var p = await db.SolutionProposals.FindAsync([id.Value], ct);
         using var payload = JsonDocument.Parse(fixture.CreatePayload);
@@ -110,7 +119,7 @@ internal static class ZohoEstimateDeliveryTests
             && lines[0].GetProperty("item_id").GetString() == "402" && !lines[0].TryGetProperty("tax_id", out _)
             && lines[1].GetProperty("tax_id").GetString() == "303" && fixture.CreateQuery.Contains("send=false"),
             "Zoho: crea borrador con cuenta, moneda, referencia, conceptos e impuesto explícito, luego descarga el PDF");
-        check((await workflow.CreateAsync(first, Draft(), "vendedor", ct)).Id == id && fixture.Creates == 1,
+        check((await CreateForSurveyAsync(first, Draft())).Id == id && fixture.Creates == 1,
             "Zoho: otra solicitud para la misma factibilidad recupera el expediente sin duplicar la estimación");
 
         var routes = await workflow.GetZohoRecipientsAsync(id.Value, ct);
@@ -130,17 +139,17 @@ internal static class ZohoEstimateDeliveryTests
 
         var second = await SurveyAsync();
         fixture.PrimaryDiscoverable = false;
-        var previousAccount = await workflow.ListZohoCustomersAsync(second, "", ct);
+        var previousAccount = await workflow.ListZohoCustomersAsync(client.Id, "", ct);
         check(previousAccount is [{ Id: "101" }],
             "Zoho: reutiliza el ID verificado de una propuesta anterior aunque el nombre de la cuenta ya no aparezca en la búsqueda");
         fixture.PrimaryDiscoverable = true;
         fixture.LoseCreateResponse = true;
-        var pending = await workflow.CreateAsync(second, Draft(), "vendedor", ct);
+        var pending = await CreateForSurveyAsync(second, Draft());
         var pendingId = pending.Id!.Value;
         var unconfirmed = await db.SolutionProposals.FindAsync([pendingId], ct);
         check(!unconfirmed!.HasZohoEstimate && unconfirmed.ZohoStatus == "creating" && pending.Error != null
             && await workflow.VoidAsync(pendingId, "Intento duplicado", "vendedor", ct) != null
-            && (await workflow.CreateAsync(second, Draft(), "vendedor", ct)).Id == pendingId && fixture.Creates == 2,
+            && (await CreateForSurveyAsync(second, Draft())).Id == pendingId && fixture.Creates == 2,
             "Zoho: tras perder la respuesta de alta el segundo intento no vuelve a enviar POST");
         var recovery = await workflow.SyncAsync(pendingId, ct);
         check(recovery == null && unconfirmed.HasZohoEstimate && unconfirmed.PdfBytes?.Length > 0
@@ -158,8 +167,8 @@ internal static class ZohoEstimateDeliveryTests
 
         var third = await SurveyAsync();
         fixture.RejectCreate = true;
-        var rejected = await workflow.CreateAsync(third, Draft(), "vendedor", ct);
-        var retried = await workflow.CreateAsync(third, Draft(), "vendedor", ct);
+        var rejected = await CreateForSurveyAsync(third, Draft());
+        var retried = await CreateForSurveyAsync(third, Draft());
         check(rejected is (null, not null) && await db.SolutionProposals.AnyAsync(x => x.SurveyId == third && x.VoidedAt.HasValue)
             && retried is (not null, null),
             "Zoho: un rechazo expreso queda auditado y permite corregir y crear el borrador");
@@ -171,8 +180,110 @@ internal static class ZohoEstimateDeliveryTests
         check(rejectedEmail != null && retryable?.ZohoEmailAttemptedAt == null
             && await workflow.SendAsync(retryId, "vendedor", ct) == null && fixture.Emails == 4,
             "Zoho: un rechazo explícito de correo permite reintentar después de corregir su causa");
+        var originalCreates = fixture.Creates;
+        var requestId = Guid.NewGuid();
+        var standalone = await workflow.CreateAsync(client.Id, null, requestId, Draft(copy.Id), "vendedor", ct);
+        var duplicateRequest = await workflow.CreateAsync(client.Id, null, requestId, Draft(), "vendedor", ct);
+        var reusedByOther = await workflow.CreateAsync(client.Id, null, requestId, Draft(), "otro", ct);
+        var storedDirect = await db.SolutionProposals.FindAsync([requestId], ct);
+        check(standalone == (requestId, null) && duplicateRequest == standalone && reusedByOther is (null, not null)
+            && storedDirect is { SurveyId: null, HasZohoEstimate: true } && fixture.Creates == originalCreates + 1,
+            "Zoho: una estimación directa usa el mismo RFC y repetir el formulario no crea otro borrador");
+
+        var secondRequest = Guid.NewGuid();
+        fixture.LoseCreateResponse = true;
+        var uncertainDirect = await workflow.CreateAsync(client.Id, null, secondRequest, Draft(), "vendedor", ct);
+        var retriedDirect = await workflow.CreateAsync(client.Id, null, secondRequest, Draft(), "vendedor", ct);
+        var catalog = await zoho.ListEstimatesAsync("EST", "draft", new DateOnly(2026, 12, 1), null, 2, "101", ct);
+        var fromCatalog = catalog.Rows.Single(x => x.Reference == $"HN-{secondRequest:N}");
+        var recoveredByLink = await workflow.LinkAsync(client.Id, null, fromCatalog.Id, "vendedor", ct);
+        var query = QueryHelpers.ParseQuery(fixture.FindQuery);
+        check(uncertainDirect is (not null, not null) && retriedDirect is (not null, not null)
+            && catalog.HasMore && fromCatalog is { CustomerId: "101", Currency: "MXN", Total: 3200m }
+            && query.ContainsKey("reference_number") && recoveredByLink == (secondRequest, null)
+            && await db.SolutionProposals.CountAsync(x => x.ClientId == client.Id && x.SurveyId == null, ct) == 2
+            && fixture.Creates == originalCreates + 2,
+            "Zoho: el listado conserva los folios y vincular un alta incierta recupera su reserva en vez de duplicarla");
+        check(fixture.ListQuery.Contains("page=2") && fixture.ListQuery.Contains("search_text=EST")
+            && fixture.ListQuery.Contains("status=draft") && fixture.ListQuery.Contains("date_start=2026-12-01")
+            && fixture.ListQuery.Contains("customer_id=101"),
+            "Zoho: pagina y filtra estimaciones existentes usando sus campos oficiales");
+        var externalId = fixture.AddExternalEstimate();
+        fixture.PrimaryTaxRegNo = OtherRfc;
+        var externalWrongRfc = await workflow.LinkAsync(client.Id, null, externalId, "vendedor", ct);
+        fixture.PrimaryTaxRegNo = ClientRfc;
+        var external = await workflow.LinkAsync(client.Id, null, externalId, "vendedor", ct);
+        var repeatedLink = await workflow.LinkAsync(client.Id, null, externalId, "vendedor", ct);
+        check(externalWrongRfc is (null, not null) && external is (not null, null) && repeatedLink == external
+            && await db.SolutionProposals.AnyAsync(x => x.Id == external.Id && x.ClientId == client.Id && x.SurveyId == null, ct),
+            "Zoho: importa una estimación existente a un expediente sin factibilidad solo si su RFC coincide");
+        check((await workflow.CreateAsync(Guid.NewGuid(), first, Guid.NewGuid(), Draft(), "vendedor", ct)) is (null, not null),
+            "Zoho: una estimación que selecciona factibilidad verifica que pertenezca al cliente indicado");
         check(fixture.ContactWrites == 0 && await db.Clients.CountAsync(ct) == 1,
             "Zoho: el flujo completo reutiliza contactos existentes y nunca crea ni modifica clientes");
+        await VerifyClientLinksAsync(db, fixture, zoho, client, externalId, external.Id!.Value, check, ct);
+    }
+
+    private static async Task VerifyClientLinksAsync(ApplicationDbContext db, ZohoFixture fixture, ZohoBooksEstimates zoho,
+        Client verified, string estimateId, Guid proposalId, Action<bool, string> check, CancellationToken ct)
+    {
+        const string duplicateRfc = "PQR010101AB4";
+        var homonym = new Client { Name = "Nombre comercial en Zoho", ClientCode = "HN-0030", Rfc = "DEF010101AB3" };
+        var nameOnly = new Client { Name = "Redes, Sierra & Peña", ClientCode = "HN-0031", OwnerUserId = "comercial" };
+        db.Clients.AddRange(homonym, nameOnly,
+            new Client { Name = "Dos compañías", ClientCode = "HN-0032" },
+            new Client { Name = "Dos companias", ClientCode = "HN-0033" },
+            new Client { Name = "RFC compartido", ClientCode = "HN-0034", Rfc = duplicateRfc },
+            new Client { Name = "Otro cliente con el mismo RFC", ClientCode = "HN-0035", Rfc = duplicateRfc });
+        await db.SaveChangesAsync(ct);
+        fixture.AdditionalContacts["104"] = ("REDES SIERRA & PENA", "");
+        fixture.AdditionalContacts["105"] = ("DOS COMPAÑÍAS", "");
+        fixture.AdditionalContacts["106"] = ("RFC compartido", duplicateRfc);
+
+        var admin = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, AppRoles.SuperAdmin)], "test"));
+        var access = new Actions();
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var links = new ZohoClientInvoiceLinks(db, access, zoho, cache);
+        var ids = new[] { "101", "102", "104", "105", "106", "entrada-inválida" };
+        var matched = await links.MatchAsync(admin, ids, ct);
+        check(matched.TryGetValue("101", out var fiscal) && fiscal.Id == verified.Id && fiscal.RfcVerified,
+            "Documentos Zoho: un RFC único prevalece sobre el nombre coincidente de otro cliente");
+        check(matched.TryGetValue("104", out var probable) && probable.Id == nameOnly.Id && !probable.RfcVerified,
+            "Documentos Zoho: nombre único admite acentos y puntuación para consultar, sin autorizar una mutación");
+        check(!matched.ContainsKey("102") && !matched.ContainsKey("105") && !matched.ContainsKey("106"),
+            "Documentos Zoho: rechaza RFC contradictorio, nombre ambiguo y RFC duplicado");
+
+        var owner = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "comercial")], "test"));
+        var limited = new ZohoClientInvoiceLinks(db, new Actions(AppActions.ClientsViewOwn), zoho, cache);
+        var ownMatches = await limited.MatchAsync(owner, ids, ct);
+        check(ownMatches.Keys.SequenceEqual(["104"]) && await limited.FindAccountsAsync(owner, verified.Id, "101", ct) is null,
+            "Documentos Zoho: el permiso de cartera propia protege los enlaces a fichas ajenas");
+
+        PageContext Context() => new() { HttpContext = new DefaultHttpContext { User = admin } };
+        var billing = new BillingIndexModel(access, zoho, links) { PageContext = Context() };
+        check(await billing.OnGetAsync(ct) is PageResult && billing.Invoices?.Rows.Count == 3
+            && billing.ClientLinks.Count == 2 && billing.ClientLinks["101"].Id == verified.Id,
+            "Facturación Zoho: el índice une los folios con sus fichas de Control y conserva visibles los documentos sin enlace");
+        var scoped = new BillingIndexModel(access, zoho, links) { PageContext = Context(), AccountId = "101", ClientId = verified.Id };
+        check(await scoped.OnGetAsync(ct) is PageResult && scoped.Invoices?.Rows.Count == 1
+            && scoped.Invoices.Rows.Single().CustomerId == "101" && fixture.InvoiceListQuery.Contains("customer_id=101"),
+            "Facturación Zoho: el filtro de una ficha valida la cuenta y conserva solo sus facturas");
+        var forged = new BillingIndexModel(access, zoho, links) { PageContext = Context(), AccountId = "104", ClientId = verified.Id };
+        check(await forged.OnGetAsync(ct) is PageResult && forged.Error != null && forged.Invoices == null,
+            "Facturación Zoho: rechaza el ID de una cuenta ajena en una ficha de cliente");
+
+        var catalog = new ZohoEstimatesModel(db, access, zoho, links) { PageContext = Context(), Status = "accepted" };
+        var catalogResult = await catalog.OnGetAsync(ct);
+        var estimate = catalog.Estimates?.Rows.SingleOrDefault(x => x.Id == estimateId);
+        check(catalogResult is PageResult && catalog.CanCreateInvoice && estimate != null
+            && catalog.Clients[estimate.CustomerId].RfcVerified && catalog.ProposalId(estimate) == proposalId,
+            "Estimaciones Zoho: el catálogo enlaza el expediente existente y valida por RFC el cliente de la conversión");
+    }
+
+    private sealed class Actions(params string[] allowed) : IActionAccessService
+    {
+        public Task<HashSet<string>> GetAllowedActionsAsync(ClaimsPrincipal user) => Task.FromResult(allowed.ToHashSet());
+        public Task<bool> HasActionAsync(ClaimsPrincipal user, string actionKey) => Task.FromResult(allowed.Contains(actionKey));
     }
 
     private sealed class ZohoFixture : HttpMessageHandler, IHttpClientFactory
@@ -194,6 +305,15 @@ internal static class ZohoEstimateDeliveryTests
         public bool HasDuplicate { get; set; }
         public bool PrimaryDiscoverable { get; set; } = true;
         public string FindQuery { get; private set; } = "";
+        public string ListQuery { get; private set; } = "";
+        public string InvoiceListQuery { get; private set; } = "";
+        public Dictionary<string, (string Name, string Rfc)> AdditionalContacts { get; } = [];
+
+        public string AddExternalEstimate()
+        {
+            _estimates.Add(new Estimate("802", "EXTERNA-802", "accepted"));
+            return "802";
+        }
 
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 
@@ -238,6 +358,9 @@ internal static class ZohoEstimateDeliveryTests
                     return Json(new { code = 0, contacts = rows, page_context = new { has_more_page = false } });
                 }
                 ContactReads++;
+                var id = path.Split('/')[^1];
+                if (AdditionalContacts.TryGetValue(id, out var additional))
+                    return Json(new { code = 0, contact = Customer(id, additional.Name, "", additional.Rfc) });
                 return path switch
                 {
                     "/books/v3/contacts/101" => Json(new { code = 0, contact = Customer("101", "Nombre comercial en Zoho", "cuenta@cliente.test", PrimaryTaxRegNo) }),
@@ -246,10 +369,22 @@ internal static class ZohoEstimateDeliveryTests
                     _ => Json(new { code = 1002, message = "No encontrado" }, HttpStatusCode.NotFound)
                 };
             }
+            if (path == "/books/v3/invoices" && request.Method == HttpMethod.Get)
+            {
+                InvoiceListQuery = uri.Query;
+                return Json(new { code = 0, invoices = new[] { Invoice("501", "101"), Invoice("502", "104"), Invoice("503", "105") } });
+            }
             if (path == "/books/v3/estimates" && request.Method == HttpMethod.Get)
             {
+                var parameters = QueryHelpers.ParseQuery(uri.Query);
+                if (!parameters.TryGetValue("reference_number", out var reference))
+                {
+                    ListQuery = uri.Query;
+                    return Json(new { code = 0, estimates = _estimates.Where(e => e.Status == parameters["status"]).Select(ToJson).ToArray(),
+                        page_context = new { has_more_page = true } });
+                }
                 FindQuery = uri.Query;
-                return Json(new { code = 0, estimates = _estimates.Where(e => uri.Query.Contains($"reference_number={e.Reference}")).Select(ToJson).ToArray() });
+                return Json(new { code = 0, estimates = _estimates.Where(e => e.Reference == reference).Select(ToJson).ToArray() });
             }
             if (path == "/books/v3/estimates" && request.Method == HttpMethod.Post)
             {
@@ -309,7 +444,14 @@ internal static class ZohoEstimateDeliveryTests
         private static object ToJson(Estimate estimate) => new
         {
             estimate_id = estimate.Id, estimate_number = "EST-" + estimate.Id, status = estimate.Status,
-            customer_name = "Cuenta de prueba", customer_id = "101", reference_number = estimate.Reference
+            customer_name = "Cuenta de prueba", customer_id = "101", reference_number = estimate.Reference,
+            date = "2026-12-04", expiry_date = "2026-12-24", currency_code = "MXN", total = 3200m
+        };
+
+        private static object Invoice(string id, string customerId) => new
+        {
+            invoice_id = id, invoice_number = $"F-{id}", customer_id = customerId, customer_name = "Nombre comercial",
+            status = "sent", date = "2026-12-01", due_date = "2026-12-15", total = 2500m, currency_code = "MXN"
         };
 
         private static HttpResponseMessage Json(object body, HttpStatusCode status = HttpStatusCode.OK) =>

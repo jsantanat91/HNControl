@@ -6,7 +6,7 @@ namespace HNControl.Web.Models;
 public sealed partial class SolutionProposal
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid SurveyId { get; set; }
+    public Guid? SurveyId { get; set; }
     public LevantamientoSurvey? Survey { get; set; }
     public Guid ClientId { get; set; }
     public Client? Client { get; set; }

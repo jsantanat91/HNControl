@@ -130,6 +130,10 @@ builder.Services.AddHttpClient(NextcloudProjectDocuments.ClientName).RedactLogge
 });
 builder.Services.AddScoped<ZohoBooksConnectionSettings>();
 builder.Services.AddSingleton<ZohoBooksEstimates>();
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<ZohoClientInvoiceLinks>();
+builder.Services.AddScoped<ZohoInvoiceDraftWorkflow>();
+builder.Services.AddScoped<ZohoInvoiceDispatch>();
 builder.Services.AddHttpClient(ZohoBooksEstimates.ClientName).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
 {
     AllowAutoRedirect = false,
@@ -212,7 +216,7 @@ builder.Services.AddRazorPages(options =>
     var onboardingPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "/Sales/Feasibility", "/Sales/FeasibilityDetail", "/Sales/Proposals", "/Sales/ProposalCreate",
-        "/Sales/ProposalDetail", "/Sales/ProposalSigning"
+        "/Sales/ProposalDetail", "/Sales/ProposalSigning", "/Sales/ZohoEstimates"
     };
     options.Conventions.AddFolderRouteModelConvention("/Sales", page =>
     {

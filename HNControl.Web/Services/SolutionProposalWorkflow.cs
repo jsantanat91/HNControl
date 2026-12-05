@@ -22,33 +22,59 @@ public sealed partial class SolutionProposalWorkflow(ApplicationDbContext db, Zo
         && LevantamientoSurveyService.IsViable(survey.Status)
         && survey.ServiceOrderId == null && survey.Client is { IsActive: true, IsTemporaryLead: false };
 
-    public async Task<(Guid? Id, string? Error)> LinkAsync(Guid surveyId, string estimateId, string? actor, CancellationToken ct)
+    public async Task<(Guid? Id, string? Error)> LinkAsync(Guid? clientId, Guid? surveyId, string estimateId,
+        string? actor, CancellationToken ct)
     {
         estimateId = estimateId.Trim();
         if (estimateId.Length is < 1 or > 32 || !estimateId.All(char.IsAsciiDigit))
             return (null, "Introduce el ID numérico de la estimación en Zoho Books.");
-        var survey = await db.LevantamientoSurveys.Include(x => x.Client).FirstOrDefaultAsync(x => x.Id == surveyId, ct);
-        if (survey == null || !CanStart(survey))
-            return (null, "Se necesita una factibilidad viable con cliente activo y sin orden histórica.");
-        var existing = await db.SolutionProposals.Where(x => x.SurveyId == surveyId && x.VoidedAt == null)
-            .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
-        if (existing.HasValue) return (existing, null);
-        if (await db.SolutionProposals.AnyAsync(x => x.ZohoEstimateId == estimateId && x.VoidedAt == null, ct))
-            return (null, "La estimación ya está ligada a otra propuesta vigente.");
+        LevantamientoSurvey? survey = null;
+        Client? client;
+        if (surveyId is { } linkedSurveyId)
+        {
+            survey = await db.LevantamientoSurveys.Include(x => x.Client).FirstOrDefaultAsync(x => x.Id == linkedSurveyId, ct);
+            if (survey == null || !CanStart(survey) || (clientId.HasValue && clientId != survey.ClientId))
+                return (null, "Selecciona una factibilidad viable del mismo cliente, sin orden histórica.");
+            client = survey.Client;
+            if (await GetActiveForSurveyAsync(linkedSurveyId, ct) is { } activeId) return (activeId, null);
+        }
+        else
+        {
+            client = await db.Clients.AsNoTracking().SingleOrDefaultAsync(x => x.Id == clientId, ct);
+        }
+        if (client is not { IsActive: true, IsTemporaryLead: false })
+            return (null, "Selecciona un cliente activo de HN Control.");
+
+        if (await GetExistingLinkAsync(estimateId, client.Id, surveyId, ct) is { } existing) return existing;
 
         ZohoEstimateSnapshot snapshot;
         try
         {
-            ZohoBooksEstimates.RequireUniqueRfc(survey.Client!.Rfc);
+            ZohoBooksEstimates.RequireUniqueRfc(client.Rfc);
             snapshot = await zoho.GetAsync(estimateId, ct);
-            await zoho.GetVerifiedCustomerAsync(snapshot.CustomerId, survey.Client.Rfc, snapshot.OrganizationId,
+            await zoho.GetVerifiedCustomerAsync(snapshot.CustomerId, client.Rfc, snapshot.OrganizationId,
                 snapshot.DataCenter, ct);
         }
         catch (InvalidOperationException ex) { return (null, ex.Message); }
+        if (snapshot.ReferenceNumber.StartsWith("HN-", StringComparison.Ordinal)
+            && Guid.TryParseExact(snapshot.ReferenceNumber.AsSpan(3), "N", out var reservationId))
+        {
+            var reservation = await db.SolutionProposals.AsNoTracking()
+                .Where(p => p.Id == reservationId && p.VoidedAt == null && p.ZohoEstimateId == snapshot.ReferenceNumber
+                    && p.ZohoOrganizationId == snapshot.OrganizationId && p.ZohoDataCenter == snapshot.DataCenter
+                    && p.ZohoCustomerId == snapshot.CustomerId)
+                .Select(p => new { p.ClientId, p.SurveyId }).SingleOrDefaultAsync(ct);
+            if (reservation != null)
+            {
+                if (reservation.ClientId != client.Id || (surveyId.HasValue && surveyId != reservation.SurveyId))
+                    return (null, "La estimación corresponde a otro expediente pendiente de sincronizar.");
+                return (reservationId, await SyncAsync(reservationId, ct));
+            }
+        }
         var proposal = new SolutionProposal
         {
             SurveyId = surveyId,
-            ClientId = survey.ClientId!.Value,
+            ClientId = client.Id,
             ZohoEstimateId = estimateId,
             ZohoCustomerId = snapshot.CustomerId,
             ZohoOrganizationId = snapshot.OrganizationId,
@@ -57,14 +83,32 @@ public sealed partial class SolutionProposalWorkflow(ApplicationDbContext db, Zo
         };
         ApplySnapshot(proposal, snapshot);
         // The survey concurrency check also serializes linking against a new feasibility decision/reopening.
-        survey.UpdatedAt = DateTime.UtcNow;
-        survey.UpdatedByUserId = actor;
+        if (survey != null)
+        {
+            survey.UpdatedAt = DateTime.UtcNow;
+            survey.UpdatedByUserId = actor;
+        }
         db.SolutionProposals.Add(proposal);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return (null, "Cambió la factibilidad mientras se ligaba la propuesta. Actualiza y revisa su estado."); }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        { return (null, "Ya existe una propuesta vigente o esa estimación acaba de ligarse. Actualiza la página."); }
+        catch (DbUpdateException ex)
+        {
+            if (await GetExistingLinkAsync(estimateId, client.Id, surveyId, ct) is { } concurrent) return concurrent;
+            if (ex.InnerException is not PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }) throw;
+            return (null, "Ya existe una propuesta vigente. Actualiza la página.");
+        }
         return (proposal.Id, null);
+    }
+
+    private async Task<(Guid? Id, string? Error)?> GetExistingLinkAsync(string estimateId, Guid clientId, Guid? surveyId,
+        CancellationToken ct)
+    {
+        var existing = await db.SolutionProposals.AsNoTracking()
+            .Where(x => x.ZohoEstimateId == estimateId && x.VoidedAt == null)
+            .Select(x => new { x.Id, x.ClientId, x.SurveyId }).SingleOrDefaultAsync(ct);
+        if (existing is null) return null;
+        return existing.ClientId == clientId && (!surveyId.HasValue || existing.SurveyId == surveyId)
+            ? (existing.Id, null) : (null, "La estimación ya está ligada a otra propuesta vigente.");
     }
 
     public async Task<string?> SyncAsync(Guid id, CancellationToken ct)

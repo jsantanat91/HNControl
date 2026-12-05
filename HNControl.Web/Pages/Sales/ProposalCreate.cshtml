@@ -3,14 +3,18 @@
 @using HNControl.Web.Services
 @{
     ViewData["Title"] = "Nueva estimación";
-    var selected = Model.Survey;
+    var survey = Model.Survey;
+    var client = Model.Customer;
 }
 
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
     <div>
         <a asp-page="./Proposals" asp-route-clientId="@Model.ClientId" class="small text-decoration-none"><i class="bi bi-arrow-left" aria-hidden="true"></i> Propuestas</a>
         <h1 class="h3 fw-bold mt-2 mb-1">Nueva estimación</h1>
-        @if (selected is not null) { <p class="text-muted mb-0">@selected.Client?.Name · @selected.ExternalId</p> }
+        @if (client is not null)
+        {
+            <p class="text-muted mb-0">@client.Name · @(survey?.ExternalId ?? "Estimación directa")</p>
+        }
     </div>
 </div>
 
@@ -25,20 +29,49 @@
     </div>
 }
 
-@if (selected is null)
+@if (Model.ProposalCreateError is { } error)
 {
-    <section class="card shadow-soft">
+    <div class="alert alert-warning" role="alert">@error</div>
+}
+
+@if (client is null)
+{
+    <section class="card shadow-soft mb-3">
         <div class="card-body p-4">
-            <h2 class="h5">Factibilidad aprobada</h2>
-            @if (Model.Intakes.Count == 0)
+            <h2 class="h5">Estimación directa</h2>
+            @if (Model.Clients.Count == 0)
             {
-                <p class="text-muted">Aquí aparecerán las factibilidades viables con un cliente activo y una propuesta pendiente de crear.</p>
-                <a class="btn btn-outline-primary" asp-page="./Feasibility">Ir a Factibilidad</a>
+                <p class="text-muted mb-0">Registra un cliente activo en HN Control para preparar una estimación.</p>
             }
             else
             {
                 <form method="get" class="row align-items-end g-3">
-                    @if (Model.ClientId.HasValue) { <input type="hidden" name="clientId" value="@Model.ClientId" /> }
+                    <div class="col-sm">
+                        <label class="form-label" for="estimate-client">Cliente de HN Control</label>
+                        <select class="form-select" id="estimate-client" name="clientId" required>
+                            <option value="">Seleccionar cliente</option>
+                            @foreach (var item in Model.Clients)
+                            {
+                                <option value="@item.Id">@item.Name (@item.Code)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-auto"><button class="btn btn-primary" type="submit">Continuar <i class="bi bi-arrow-right" aria-hidden="true"></i></button></div>
+                </form>
+            }
+        </div>
+    </section>
+    <details class="card shadow-soft p-4">
+        <summary class="fw-semibold">Crear desde una factibilidad aprobada</summary>
+        <div>
+            @if (Model.Intakes.Count == 0)
+            {
+                <p class="text-muted mt-3">Aquí aparecerán las factibilidades viables listas para cotizar.</p>
+                <a class="btn btn-outline-primary" asp-page="./Feasibility">Ir a Factibilidad</a>
+            }
+            else
+            {
+                <form method="get" class="row align-items-end g-3 mt-1">
                     <div class="col">
                         <label class="form-label" for="intake">Selecciona la factibilidad</label>
                         <select class="form-select" id="intake" name="surveyId" required>
@@ -53,7 +86,7 @@
                 </form>
             }
         </div>
-    </section>
+    </details>
 }
 else
 {
@@ -62,22 +95,34 @@ else
         <div class="card-body p-4">
             <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
                 <div>
-                    <h2 class="h5 mb-1">Cliente y servicio</h2>
-                    <p class="mb-1">@selected.Services</p>
-                    <p class="text-muted small mb-0">RFC de HN Control · @(selected.Client?.Rfc ?? "Pendiente de capturar")</p>
+                    <h2 class="h5 mb-1">@(survey is null ? "Cliente" : "Cliente y servicio")</h2>
+                    <p class="mb-1">@(survey?.Services ?? client.Name)</p>
+                    <p class="text-muted small mb-0">RFC de HN Control · @(client.Rfc ?? "Pendiente de capturar")</p>
                 </div>
                 <div class="d-flex gap-2 flex-wrap">
-                    <a asp-page="./FeasibilityDetail" asp-route-id="@selected.Id" class="btn btn-sm btn-outline-secondary">Ver factibilidad</a>
-                    @if (Model.ZohoConfigured)
+                    @if (survey is not null)
                     {
-                        <a asp-page="./ProposalDetail" asp-route-surveyId="@selected.Id" class="btn btn-sm btn-outline-secondary">Vincular una estimación existente</a>
+                        <a asp-page="./FeasibilityDetail" asp-route-id="@survey.Id" class="btn btn-sm btn-outline-secondary">Ver factibilidad</a>
+                        @if (Model.ZohoConfigured)
+                        {
+                            <a asp-page="./ProposalDetail" asp-route-surveyId="@survey.Id" class="btn btn-sm btn-outline-secondary">Vincular una estimación existente</a>
+                        }
+                    }
+                    else
+                    {
+                        <a asp-page="./ProposalCreate" class="btn btn-sm btn-outline-secondary">Cambiar cliente</a>
+                        @if (Model.ZohoConfigured)
+                        {
+                            <a asp-page="./ProposalDetail" asp-route-clientId="@client.Id" class="btn btn-sm btn-outline-secondary">Vincular una estimación existente</a>
+                        }
                     }
                 </div>
             </div>
             @if (Model.ZohoConfigured)
             {
                 <form method="get" class="row g-2 align-items-end mt-3">
-                    <input type="hidden" name="surveyId" value="@selected.Id" />
+                    <input type="hidden" asp-for="ClientId" />
+                    @if (survey is not null) { <input type="hidden" asp-for="SurveyId" /> }
                     <div class="col">
                         <label class="form-label small" for="zoho-customer-search">Buscar una cuenta existente de Zoho Books</label>
                         <input type="search" id="zoho-customer-search" class="form-control" name="customerSearch" maxlength="100"
@@ -92,7 +137,9 @@ else
     @if (Model.ZohoConfigured && Model.ZohoCustomers.Count > 0)
     {
         <form method="post" data-estimate-form>
-            <input type="hidden" name="SurveyId" value="@selected.Id" />
+            <input type="hidden" asp-for="ClientId" id="estimate-form-client" />
+            @if (survey is not null) { <input type="hidden" asp-for="SurveyId" id="estimate-form-survey" /> }
+            <input type="hidden" asp-for="RequestId" />
             <input type="hidden" asp-for="CustomerSearch" />
             <section class="card shadow-soft mb-3">
                 <div class="card-body p-4">
@@ -117,7 +164,7 @@ else
                             <input asp-for="Draft.ExpiryDate" type="date" class="form-control" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
                         </div>
                     </div>
-                    <partial name="_ClientContactSelector" model='@(new ContactSelectorModel(selected.ClientId!.Value, Model.Draft.Contacts, "Draft.Contacts"))' />
+                    <partial name="_ClientContactSelector" model='@(new ContactSelectorModel(client.Id, Model.Draft.Contacts, "Draft.Contacts"))' />
                     <p class="form-text mb-0">Verifica que el contacto principal y las copias también estén registrados en la cuenta elegida en Zoho Books.</p>
                 </div>
             </section>
@@ -164,7 +211,7 @@ else
                 </div>
             </section>
             <div class="d-flex justify-content-end flex-wrap gap-2">
-                <a asp-page="./Proposals" class="btn btn-outline-secondary">Cancelar</a>
+                <a asp-page="./Proposals" asp-route-clientId="@client.Id" class="btn btn-outline-secondary">Cancelar</a>
                 <button class="btn btn-primary" type="submit"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i> Crear estimación en Zoho</button>
             </div>
         </form>

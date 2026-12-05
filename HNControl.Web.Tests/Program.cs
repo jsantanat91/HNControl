@@ -13,6 +13,14 @@ if (args.FirstOrDefault() == "--project-documents")
     return;
 }
 
+if (args.FirstOrDefault() == "--zoho-recurring")
+{
+    var checks = 0;
+    await ZohoRecurringInvoiceTests.RunAsync((ok, label) => { if (!ok) throw new Exception("FAIL: " + label); checks++; Console.WriteLine("PASS: " + label); });
+    Console.WriteLine($"All {checks} Zoho recurring invoice checks passed.");
+    return;
+}
+
 if (args.FirstOrDefault() == "--zoho-invoices")
 {
     var checks = 0;
@@ -186,6 +194,8 @@ await RelatedFormDataTests.RunAsync(Check);
 await ProjectWorkspaceTests.RunAsync(Check);
 await NextcloudProjectDocumentsTests.RunAsync(Check);
 await ZohoBooksInvoiceTests.RunAsync(Check);
+await ZohoInvoiceDispatchTests.RunAsync(Check);
+await ZohoRecurringInvoiceTests.RunAsync(Check);
 await SolutionProposalSigningTests.RunAsync(Check);
 await ServiceOrderEditBindingTests.RunAsync(Check);
 await ServiceOrderReportTests.RunAsync(root, Check);

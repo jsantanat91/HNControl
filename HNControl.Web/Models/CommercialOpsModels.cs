@@ -298,7 +298,7 @@ public static class AppActions
         SalesWorkflowAssign => "Workflow: asignar propietario",
         BillingViewOwn => "Facturacion: ver propia",
         BillingViewAll => "Facturacion: ver todo",
-        BillingManage => "Facturacion: crear/editar planes",
+        BillingManage => "Facturación: crear facturas, timbrar y enviar",
         BillingSend => "Facturacion: enviar comprobantes",
         SalesQuotesView => "Ventas/Cotizaciones: ver",
         SalesQuotesManage => "Ventas/Cotizaciones: gestionar",

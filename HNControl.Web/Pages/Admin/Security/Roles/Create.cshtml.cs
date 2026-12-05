@@ -215,7 +215,7 @@ public class CreateModel : PageModel
             new() { Area = "Proyectos", Label = "Proyectos base", ViewKey = AppActions.ProjectsView, CreateKey = AppActions.ProjectsEdit, EditKey = AppActions.ProjectsEdit },
             new() { Area = "Proyectos", Label = "Formato de entrega", ViewKey = AppActions.ProjectsDeliveryView, CreateKey = AppActions.ProjectsDeliveryEdit, EditKey = AppActions.ProjectsDeliveryEdit },
             new() { Area = "Factibilidad y propuestas", Label = "Factibilidad y acceso a propuestas", ViewKey = AppActions.SalesFeasibilityView, EditKey = AppActions.SalesFeasibilityManage },
-            new() { Area = "Facturacion", Label = "Consultar facturas de Zoho Books", ViewKey = AppActions.BillingViewAll },
+            new() { Area = "Facturacion", Label = "Facturas y CFDI en Zoho Books", ViewKey = AppActions.BillingViewAll, CreateKey = AppActions.BillingManage },
             new() { Area = "Capital Humano", Label = "Organigrama", ViewKey = AppActions.EmployeesOrgChartView, EditKey = AppActions.EmployeesOrgChartEdit, ApproveKey = AppActions.EmployeesOrgChartExport },
             new() { Area = "Inventario", Label = "Stock y movimientos", ViewKey = AppActions.InventoryView, CreateKey = AppActions.InventoryManage, EditKey = AppActions.InventoryManage, ApproveKey = AppActions.InventoryApprove },
             new() { Area = "Tickets", Label = "Tickets", ViewKey = AppActions.TicketsView, CreateKey = AppActions.TicketsManage, EditKey = AppActions.TicketsManage, ApproveKey = AppActions.TicketsClose },

@@ -1,0 +1,281 @@
+@page "/Facturacion/Recurrente"
+@model HNControl.Web.Pages.Billing.RecurringModel
+@{
+    ViewData["Title"] = "Factura recurrente";
+}
+
+<link rel="stylesheet" href="~/css/zoho-billing.css" asp-append-version="true" />
+<div class="zoho-billing">
+    <div>
+        <a asp-page="./Index" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left" aria-hidden="true"></i> Facturas</a>
+        @if (Model.InvoiceId is { } id)
+        {
+            <a asp-page="./Details" asp-route-invoiceId="@id" class="btn btn-sm btn-outline-secondary">Factura base</a>
+        }
+    </div>
+    <header class="zb-hero">
+        <div>
+            <h1>Factura recurrente</h1>
+            <p>Programa una factura mensual en Zoho Books.</p>
+        </div>
+        <span class="zb-pill"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Mensual</span>
+    </header>
+
+    @if (Model.Error is { } error)
+    {
+        <div class="alert alert-warning mb-0" role="alert">@error</div>
+    }
+
+    @if (Model.Profile is { } profile)
+    {
+        <section class="zb-card p-4" aria-labelledby="recurring-profile">
+            <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+                <div>
+                    <h2 id="recurring-profile">@profile.Name</h2>
+                    <div class="text-secondary">@profile.CustomerName</div>
+                </div>
+                <span class="zb-pill @(profile.Status == "active" ? "zb-pill-ok" : "")">@RecurringModel.StatusLabel(profile.Status)</span>
+            </div>
+            <dl class="zb-facts mb-3">
+                <div><dt>Inicio</dt><dd>@IndexModel.Date(profile.Start)</dd></div>
+                <div><dt>Fin</dt><dd>@IndexModel.Date(profile.End)</dd></div>
+                <div><dt>Próxima factura</dt><dd>@IndexModel.Date(profile.NextInvoice)</dd></div>
+                <div><dt>Último envío informado por Zoho</dt><dd>@IndexModel.Date(profile.LastSent)</dd></div>
+            </dl>
+            <a href="@profile.BooksUrl" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Abrir perfil en Zoho Books <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+            <a asp-page="./Recurring" class="btn btn-outline-secondary">Nuevo perfil</a>
+        </section>
+        <section class="zb-card p-4" aria-labelledby="recurring-delivery">
+            <h2 id="recurring-delivery">Envío mensual por correo</h2>
+            <p class="mb-2">Abre el perfil en Zoho Books, edítalo y elige <strong>Crear y enviar facturas</strong> en sus preferencias. Si tu organización usa aprobaciones, elige <strong>Crear, aprobar automáticamente y enviar facturas</strong>.</p>
+            <p class="text-secondary mb-0">HN Control puede consultar el calendario y el último envío informado. El modo de envío y la configuración fiscal se revisan en Zoho.</p>
+        </section>
+    }
+    else if (Model.Operation is { } operation)
+    {
+        <section class="zb-card p-4" aria-labelledby="recurring-review">
+            <span class="zb-pill zb-pill-wait mb-2">Por verificar</span>
+            <h2 id="recurring-review">@operation.ProfileName</h2>
+            <p>Zoho Books aún no devuelve un resultado verificable para esta solicitud. Consulta nuevamente o busca el perfil por su nombre en Zoho Books.</p>
+            <a asp-page="./Recurring" asp-route-key="@operation.RequestKey" class="btn btn-primary"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Consultar perfil</a>
+        </section>
+    }
+    else
+    {
+        @if (Model.Clients.Count == 0 && Model.Error is null)
+        {
+            <section class="zb-card p-4">
+                <h2>Selecciona un cliente activo</h2>
+                <p class="text-secondary mb-0">Agrega un cliente con sus datos fiscales en HN Control para programar una factura mensual.</p>
+            </section>
+        }
+        @if (Model.Clients.Count > 0 && !Model.Ready)
+        {
+            <section class="zb-card p-4" aria-labelledby="recurring-client">
+                <h2 id="recurring-client">Cliente de facturación</h2>
+                @if (Model.SourceNumber is { } sourceNumber)
+                {
+                    <p class="text-secondary mb-3">Factura base @sourceNumber</p>
+                }
+                <form method="get" class="row g-2 align-items-end">
+                    <input type="hidden" name="invoiceId" value="@Model.InvoiceId" />
+                    <div class="col-lg-5">
+                        <label for="recurring-client-id" class="form-label">Cliente de HN Control</label>
+                        <select id="recurring-client-id" name="clientId" class="form-select" required>
+                            <option value="">Selecciona un cliente</option>
+                            @foreach (var client in Model.Clients)
+                            {
+                                <option value="@client.Id" selected="@(client.Id == Model.ClientId)">@client.Name · @client.ClientCode</option>
+                            }
+                        </select>
+                    </div>
+                    @if (Model.InvoiceId is null)
+                    {
+                        <div class="col-lg-5">
+                            <label for="recurring-search" class="form-label">Buscar en Zoho Books (opcional)</label>
+                            <input id="recurring-search" name="search" value="@Model.Search" class="form-control" maxlength="100" placeholder="Nombre, correo o ID de Zoho" />
+                        </div>
+                    }
+                    <div class="col-auto"><button type="submit" class="btn btn-primary">Verificar cliente</button></div>
+                </form>
+                @if (Model.CustomerMatches.Count > 0)
+                {
+                    <h3 class="h6 mt-4 mb-2">Coincidencias por RFC</h3>
+                    <ul class="list-group list-group-flush">
+                        @foreach (var customer in Model.CustomerMatches)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 px-0">
+                                <span><strong>@customer.Name</strong> <span class="small text-secondary">@customer.Email</span></span>
+                                <a asp-page="./Recurring" asp-route-clientId="@Model.ClientId" asp-route-customerId="@customer.Id" class="btn btn-outline-primary btn-sm">Usar esta cuenta</a>
+                            </li>
+                        }
+                    </ul>
+                }
+                else if (Model.ClientId.HasValue && Model.Customer is null && Model.Error is null)
+                {
+                    <p class="text-secondary mt-3 mb-0">No hay coincidencias con ese RFC. Intenta con el nombre, correo o ID exacto de la cuenta existente en Zoho Books.</p>
+                }
+            </section>
+        }
+
+        @if (Model.Ready && Model.Customer is { } account)
+        {
+            <form method="post" class="d-grid gap-3">
+                <input type="hidden" name="clientId" value="@Model.ClientId" />
+                <input type="hidden" name="invoiceId" value="@Model.InvoiceId" />
+                <input type="hidden" name="customerId" value="@account.Id" />
+                <input asp-for="Input.OrganizationId" type="hidden" />
+                <input asp-for="Input.DataCenter" type="hidden" />
+                <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+                <section class="zb-card p-4" aria-labelledby="recurring-schedule">
+                    <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+                        <div>
+                            <h2 id="recurring-schedule">Calendario y datos fiscales</h2>
+                            <p class="text-secondary mb-0">@account.Name · RFC @Model.SelectedClient?.Rfc · @account.CurrencyCode</p>
+                            @if (Model.SourceNumber is { } baseNumber)
+                            {
+                                <p class="text-secondary small mb-0">Conceptos de la factura @baseNumber</p>
+                            }
+                        </div>
+                        @if (Model.InvoiceId is null)
+                        {
+                            <a asp-page="./Recurring" class="btn btn-outline-secondary btn-sm">Cambiar cliente</a>
+                        }
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label asp-for="Input.Name" class="form-label">Nombre del perfil</label>
+                            <input asp-for="Input.Name" class="form-control" maxlength="72" placeholder="Internet dedicado mensual" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="Input.Recipient" class="form-label">Correo de facturación en Zoho</label>
+                            <select asp-for="Input.Recipient" class="form-select" required>
+                                <option value="">Selecciona un contacto</option>
+                                @foreach (var recipient in Model.Recipients)
+                                {
+                                    <option value="@recipient">@recipient</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-sm-6 col-lg-4">
+                            <label asp-for="Input.Start" class="form-label">Primera emisión</label>
+                            <input asp-for="Input.Start" type="date" min="@Model.MinimumStart.ToString("yyyy-MM-dd")" class="form-control" required />
+                        </div>
+                        <div class="col-sm-6 col-lg-4">
+                            <label asp-for="Input.End" class="form-label">Fin de la recurrencia (opcional)</label>
+                            <input asp-for="Input.End" type="date" class="form-control" />
+                        </div>
+                        <div class="col-sm-6 col-lg-4">
+                            <label asp-for="Input.PaymentTerms" class="form-label">Días para el pago</label>
+                            <input asp-for="Input.PaymentTerms" type="number" min="0" max="365" step="1" class="form-control" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="Input.CfdiUse" class="form-label">Uso de CFDI</label>
+                            <select asp-for="Input.CfdiUse" class="form-select" required>
+                                <option value="">Selecciona el uso solicitado</option>
+                                @foreach (var usage in RecurringModel.CfdiUses)
+                                {
+                                    <option value="@usage.Key">@usage.Key · @usage.Value.Label</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="Input.AllowPartialPayments" class="form-label">Método de pago CFDI</label>
+                            <select asp-for="Input.AllowPartialPayments" class="form-select" required>
+                                <option value="">Selecciona el método acordado</option>
+                                <option value="false">PUE · Pago en una sola exhibición</option>
+                                <option value="true">PPD · Pago en parcialidades o diferido</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="zb-card p-4" aria-labelledby="recurring-items">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                        <h2 id="recurring-items" class="mb-0">Conceptos de cada factura</h2>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="recurring-add-line"><i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar concepto</button>
+                    </div>
+                    <div class="d-grid gap-2" id="recurring-lines">
+                        @for (var i = 0; i < Model.Input.Lines.Count; i++)
+                        {
+                            <fieldset class="rounded-3 border p-3" data-recurring-line>
+                                <div class="d-flex justify-content-between align-items-center mb-2 gap-3">
+                                    <span class="small fw-semibold" data-line-title>Concepto @(i + 1)</span>
+                                    <button class="btn btn-sm btn-outline-danger" type="button" data-remove-recurring-line>Quitar</button>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-md-7">
+                                        <label asp-for="Input.Lines[i].Name" class="form-label">Nombre</label>
+                                        <input asp-for="Input.Lines[i].Name" class="form-control" maxlength="160" required />
+                                    </div>
+                                    <div class="col-6 col-md-2">
+                                        <label asp-for="Input.Lines[i].Quantity" class="form-label">Cantidad</label>
+                                        <input asp-for="Input.Lines[i].Quantity" type="number" inputmode="decimal" min="0.000001" max="1000000" step="0.000001" class="form-control" required />
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <label asp-for="Input.Lines[i].Rate" class="form-label">Precio sin impuestos</label>
+                                        <input asp-for="Input.Lines[i].Rate" type="number" inputmode="decimal" min="0" max="100000000" step="0.000001" class="form-control" required />
+                                    </div>
+                                    <div class="col-sm-6 col-lg-3">
+                                        <label asp-for="Input.Lines[i].SatProductCode" class="form-label">Clave producto SAT</label>
+                                        <input asp-for="Input.Lines[i].SatProductCode" inputmode="numeric" pattern="[0-9]{8}" class="form-control" maxlength="8" required />
+                                    </div>
+                                    <div class="col-sm-6 col-lg-3">
+                                        <label asp-for="Input.Lines[i].SatUnitCode" class="form-label">Clave unidad SAT</label>
+                                        <input asp-for="Input.Lines[i].SatUnitCode" class="form-control" maxlength="3" required />
+                                    </div>
+                                    <div class="col-lg-6">
+                                        <label asp-for="Input.Lines[i].TaxId" class="form-label">Impuesto</label>
+                                        <select asp-for="Input.Lines[i].TaxId" class="form-select" required>
+                                            <option value="">Selecciona un impuesto</option>
+                                            <option value="none">Sin impuesto</option>
+                                            @foreach (var tax in Model.Taxes)
+                                            {
+                                                <option value="@tax.Id">@tax.Name (@tax.Rate.ToString("0.####") %)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="col-12">
+                                        <label asp-for="Input.Lines[i].Description" class="form-label">Descripción (opcional)</label>
+                                        <textarea asp-for="Input.Lines[i].Description" class="form-control" maxlength="500" rows="2"></textarea>
+                                    </div>
+                                </div>
+                            </fieldset>
+                        }
+                    </div>
+                </section>
+
+                <section class="zb-card p-4">
+                    <h2>Confirmar programación</h2>
+                    <p class="text-secondary">Después de crear el perfil, abre sus preferencias en Zoho y elige <strong>Crear y enviar facturas</strong> para enviar cada emisión por correo.</p>
+                    <div class="form-check mb-3">
+                        <input asp-for="Input.Confirm" class="form-check-input" required />
+                        <label asp-for="Input.Confirm" class="form-check-label">Revisé el cliente, los importes y las fechas. Autorizo programar estas facturas mensuales en Zoho Books.</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-calendar-check" aria-hidden="true"></i> Programar en Zoho Books</button>
+                </section>
+            </form>
+        }
+
+        @if (Model.RecentProfiles.Count > 0)
+        {
+            <section class="zb-card p-4" aria-labelledby="recent-recurring">
+                <h2 id="recent-recurring">Perfiles recientes de HN Control</h2>
+                <ul class="list-group list-group-flush">
+                    @foreach (var recent in Model.RecentProfiles)
+                    {
+                        <li class="list-group-item d-flex align-items-center justify-content-between flex-wrap gap-2 px-0">
+                            <span>@recent.ProfileName</span>
+                            <a asp-page="./Recurring" asp-route-key="@recent.RequestKey" class="btn btn-sm btn-outline-primary">Ver perfil</a>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    }
+</div>
+
+@if (Model.Ready)
+{
+    <script src="~/js/zoho-recurring.js" asp-append-version="true" defer></script>
+}

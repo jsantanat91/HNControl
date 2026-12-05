@@ -63,6 +63,9 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public DbSet<EmployeeOrgChartNode> EmployeeOrgChartNodes => Set<EmployeeOrgChartNode>();
     public DbSet<SystemConfiguration> SystemConfigurations => Set<SystemConfiguration>();
     public DbSet<ZohoBooksConnection> ZohoBooksConnections => Set<ZohoBooksConnection>();
+    public DbSet<ZohoInvoiceDraftOperation> ZohoInvoiceDraftOperations => Set<ZohoInvoiceDraftOperation>();
+    public DbSet<ZohoRecurringInvoiceOperation> ZohoRecurringInvoiceOperations => Set<ZohoRecurringInvoiceOperation>();
+    public DbSet<ZohoInvoiceAction> ZohoInvoiceActions => Set<ZohoInvoiceAction>();
 
     // --------------------
     // Carrier (Internet)
@@ -156,7 +159,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
         });
         b.Entity<SolutionProposal>(e =>
         {
-            e.HasIndex(x => x.SurveyId).IsUnique().HasFilter("\"VoidedAt\" IS NULL");
+            e.HasIndex(x => x.SurveyId).IsUnique().HasFilter("\"SurveyId\" IS NOT NULL AND \"VoidedAt\" IS NULL");
             e.HasIndex(x => x.ZohoEstimateId).IsUnique().HasFilter("\"VoidedAt\" IS NULL");
             e.HasIndex(x => x.ClientServiceContractId).IsUnique();
             e.HasIndex(x => x.ProjectId).IsUnique();

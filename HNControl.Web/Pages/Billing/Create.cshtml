@@ -1,0 +1,272 @@
+@page "/Facturacion/Nueva"
+@model HNControl.Web.Pages.Billing.CreateModel
+@using HNControl.Web.Models
+@using HNControl.Web.Services
+@using System.Globalization
+@{
+    ViewData["Title"] = Model.HasEstimate ? "Facturar estimación" : "Nueva factura";
+    var client = Model.Client;
+}
+
+<link rel="stylesheet" href="~/css/zoho-billing.css" asp-append-version="true" />
+<div class="zoho-billing">
+    <header class="zb-hero">
+        <div>
+            <h1>@ViewData["Title"]</h1>
+            <p>Prepara un borrador en Zoho Books para revisar los datos antes de emitirlo.</p>
+        </div>
+        <a asp-page="./Index" class="btn btn-light"><i class="bi bi-arrow-left" aria-hidden="true"></i> Facturación</a>
+    </header>
+
+    @if (!Model.Configured)
+    {
+        <div class="alert alert-warning" role="status">Conecta Zoho Books antes de preparar una factura.</div>
+    }
+    @if (Model.InvoiceDraftWarning is { } notice)
+    {
+        <div class="alert alert-warning" role="status">@notice</div>
+    }
+    <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
+
+    @if (client == null)
+    {
+        <section class="zb-card p-4">
+            <h2 class="h5">Seleccionar cliente</h2>
+            <form method="get" class="row g-2 align-items-end mb-3">
+                <div class="col-sm">
+                    <label asp-for="ClientSearch" class="form-label">Buscar en HN Control</label>
+                    <input asp-for="ClientSearch" type="search" class="form-control" placeholder="Nombre, RFC o código" maxlength="100" />
+                </div>
+                <div class="col-sm-auto"><button class="btn btn-outline-primary" type="submit">Buscar</button></div>
+            </form>
+            @if (Model.ClientOptions.Count > 0)
+            {
+                <form method="get" class="row g-2 align-items-end">
+                    <div class="col-sm">
+                        <label asp-for="ClientId" class="form-label">Cliente de HN Control</label>
+                        <select asp-for="ClientId" class="form-select" required>
+                            <option value="">Seleccionar cliente</option>
+                            @foreach (var item in Model.ClientOptions)
+                            {
+                                <option value="@item.Id">@item.Name · @(item.Rfc ?? item.Code)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-auto"><button type="submit" class="btn btn-primary">Continuar <i class="bi bi-arrow-right" aria-hidden="true"></i></button></div>
+                </form>
+            }
+            else
+            {
+                <p class="text-secondary mb-0">No se encontraron clientes activos para continuar.</p>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="zb-card p-4 mb-3">
+            <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+                <div>
+                    <h2 class="h5 mb-1">@client.Name</h2>
+                    <p class="text-secondary mb-0">RFC @(client.Rfc ?? "pendiente") · CP fiscal @(client.FiscalZipCode ?? "pendiente") · Régimen @(client.FiscalRegimeCode ?? "pendiente")</p>
+                </div>
+                @if (Model.EstimateNumber != null)
+                {
+                    <span class="badge rounded-pill text-bg-light">Estimación @Model.EstimateNumber · @Model.EstimateAmount</span>
+                }
+                else if (!Model.HasEstimate)
+                {
+                    <a asp-page="./Create" class="btn btn-outline-secondary btn-sm">Cambiar cliente</a>
+                }
+            </div>
+            @if (!Model.HasEstimate && Model.Configured && !Model.IsViewingAttempt)
+            {
+                <form method="get" class="row g-2 align-items-end mt-2">
+                    <input type="hidden" name="clientId" value="@client.Id" />
+                    <div class="col-sm">
+                        <label asp-for="CustomerSearch" class="form-label">Buscar cuenta en Zoho Books</label>
+                        <input asp-for="CustomerSearch" type="search" class="form-control" maxlength="100" placeholder="Nombre, correo o ID de Zoho" />
+                    </div>
+                    <div class="col-sm-auto"><button class="btn btn-outline-primary" type="submit">Verificar RFC</button></div>
+                </form>
+                @if (Model.CustomerOptions.Count == 0)
+                {
+                    <p class="small text-secondary mt-2 mb-0">Selecciona una cuenta activa de Zoho Books con el mismo RFC para continuar.</p>
+                }
+            }
+        </section>
+
+        @if (Model.Ready)
+        {
+            <form method="post" asp-page="./Create" class="zb-card p-4 mb-3" data-invoice-draft>
+                <input type="hidden" asp-for="ClientId" />
+                <input type="hidden" asp-for="ProposalId" />
+                <input type="hidden" asp-for="EstimateId" />
+                <input type="hidden" asp-for="CustomerSearch" />
+                <input type="hidden" asp-for="OperationId" />
+                <h2 class="h5 mb-3">Datos de la factura</h2>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label asp-for="Draft.CustomerId" class="form-label">Cuenta verificada en Zoho Books</label>
+                        <select asp-for="Draft.CustomerId" class="form-select" required>
+                            <option value="">Seleccionar cuenta</option>
+                            @foreach (var option in Model.CustomerOptions)
+                            {
+                                <option value="@option.Id">@option.Name · @option.CurrencyCode · @option.Id</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Draft.CfdiUseCode" class="form-label">Uso CFDI</label>
+                        <select asp-for="Draft.CfdiUseCode" class="form-select" required>
+                            <option value="">Seleccionar uso confirmado por el cliente</option>
+                            @foreach (var (code, usage) in Model.CfdiUses)
+                            {
+                                <option value="@code">@code · @usage.Label</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-6 col-lg-4">
+                        <label asp-for="Draft.IssueDate" class="form-label">Emisión</label>
+                        <input asp-for="Draft.IssueDate" type="date" class="form-control" required />
+                    </div>
+                    <div class="col-sm-6 col-lg-4">
+                        <label asp-for="Draft.DueDate" class="form-label">Vencimiento (opcional)</label>
+                        <input asp-for="Draft.DueDate" type="date" class="form-control" />
+                    </div>
+                    <div class="col-lg-4 align-self-end">
+                        @if (Model.HasEstimate)
+                        {
+                            <input type="hidden" name="Draft.IncludesTax" value="@(Model.Draft.IncludesTax ? "true" : "false")" />
+                            <p class="small text-secondary mb-2">@(Model.Draft.IncludesTax ? "Precios de la estimación con impuestos incluidos." : "Precios de la estimación antes de impuestos.")</p>
+                        }
+                        else
+                        {
+                            <div class="form-check mb-2">
+                                <input asp-for="Draft.IncludesTax" class="form-check-input" />
+                                <label asp-for="Draft.IncludesTax" class="form-check-label">Los precios incluyen impuestos</label>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                    <h2 class="h5 mb-0">Conceptos</h2>
+                    @if (!Model.HasEstimate)
+                    {
+                        <button type="button" class="btn btn-outline-primary btn-sm" data-add-invoice-line><i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar concepto</button>
+                    }
+                </div>
+                <div class="d-grid gap-3 mb-3" data-invoice-lines>
+                    @for (var i = 0; i < Model.Draft.Lines.Count; i++)
+                    {
+                        <fieldset class="rounded-3 border p-3" data-invoice-line>
+                            <legend class="float-none w-auto px-1 fs-6 fw-semibold" data-line-heading>Concepto @(i + 1)</legend>
+                            <div class="row g-3">
+                                @if (!Model.HasEstimate && Model.Catalog.Count > 0)
+                                {
+                                    <div class="col-12">
+                                        <label asp-for="Draft.Lines[i].ItemId" class="form-label" data-line-label="ItemId">Catálogo de Zoho Books</label>
+                                        <select asp-for="Draft.Lines[i].ItemId" class="form-select" data-line-input="ItemId">
+                                            <option value="">Capturar concepto manualmente</option>
+                                            @foreach (var item in Model.Catalog)
+                                            {
+                                                <option value="@item.Id" data-item-name="@item.Name" data-item-rate="@item.Rate?.ToString(CultureInfo.InvariantCulture)"
+                                                        data-item-product="@item.ProductCode" data-item-unit="@item.UnitCode" data-item-tax="@item.TaxId">@item.Name</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
+                                <div class="col-12 col-md-6">
+                                    <label asp-for="Draft.Lines[i].Name" class="form-label" data-line-label="Name">Concepto</label>
+                                    <input asp-for="Draft.Lines[i].Name" class="form-control" required maxlength="160" readonly="@Model.HasEstimate" data-line-input="Name" />
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label asp-for="Draft.Lines[i].Quantity" class="form-label" data-line-label="Quantity">Cantidad</label>
+                                    <input asp-for="Draft.Lines[i].Quantity" class="form-control" type="number" min="0.000001" max="1000000" step="0.000001" required readonly="@Model.HasEstimate" data-line-input="Quantity" />
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label asp-for="Draft.Lines[i].Rate" class="form-label" data-line-label="Rate">Precio unitario</label>
+                                    <input asp-for="Draft.Lines[i].Rate" class="form-control" type="number" min="0" max="100000000" step="0.000001" required readonly="@Model.HasEstimate" data-line-input="Rate" />
+                                </div>
+                                <div class="col-6 col-md-4">
+                                    <label asp-for="Draft.Lines[i].SatProductCode" class="form-label" data-line-label="SatProductCode">Clave de producto SAT</label>
+                                    <input asp-for="Draft.Lines[i].SatProductCode" class="form-control" required inputmode="numeric" maxlength="8" pattern="[0-9]{8}" data-line-input="SatProductCode" />
+                                </div>
+                                <div class="col-6 col-md-4">
+                                    <label asp-for="Draft.Lines[i].SatUnitCode" class="form-label" data-line-label="SatUnitCode">Clave de unidad SAT</label>
+                                    <input asp-for="Draft.Lines[i].SatUnitCode" class="form-control" required maxlength="3" pattern="[A-Za-z0-9]{2,3}" data-line-input="SatUnitCode" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label asp-for="Draft.Lines[i].TaxId" class="form-label" data-line-label="TaxId">Impuesto</label>
+                                    <select asp-for="Draft.Lines[i].TaxId" class="form-select" required data-line-input="TaxId">
+                                        <option value="">Seleccionar impuesto</option>
+                                        @foreach (var tax in Model.Taxes)
+                                        {
+                                            <option value="@tax.Id">@tax.Name (@tax.Rate%)</option>
+                                        }
+                                        <option value="none">Sin impuesto aplicable</option>
+                                    </select>
+                                </div>
+                                <div class="col-12">
+                                    <label asp-for="Draft.Lines[i].Description" class="form-label" data-line-label="Description">Descripción (opcional)</label>
+                                    <textarea asp-for="Draft.Lines[i].Description" class="form-control" rows="2" maxlength="500" readonly="@Model.HasEstimate" data-line-input="Description"></textarea>
+                                </div>
+                            </div>
+                            @if (!Model.HasEstimate)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-danger mt-3" data-remove-invoice-line>Quitar concepto</button>
+                            }
+                        </fieldset>
+                    }
+                </div>
+                <label asp-for="Draft.Notes" class="form-label">Notas (opcional)</label>
+                <textarea asp-for="Draft.Notes" class="form-control mb-3" rows="2" maxlength="2000"></textarea>
+                <footer class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-top pt-3">
+                    <p class="small text-secondary mb-0">Zoho Books asignará el folio.</p>
+                    <button class="btn btn-primary" type="submit" data-save-invoice><i class="bi bi-file-earmark-check" aria-hidden="true"></i> Guardar borrador</button>
+                </footer>
+            </form>
+        }
+
+        @if (Model.History.Count > 0)
+        {
+            <section class="zb-card p-4 mb-3" aria-labelledby="invoice-draft-history">
+                <h2 id="invoice-draft-history" class="h5">Solicitudes recientes de este cliente</h2>
+                <ul class="list-group list-group-flush">
+                    @foreach (var operation in Model.History)
+                    {
+                        <li class="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div>
+                                <strong class="d-block text-break">@(operation.InvoiceNumber ?? operation.Reference)</strong>
+                                <span class="small text-secondary">@AppTime.ToMx(operation.CreatedAt).ToString("dd/MM/yyyy HH:mm")</span>
+                                @if (operation.Error is { } error)
+                                {
+                                    <p class="small text-secondary mb-0">@error</p>
+                                }
+                            </div>
+                            @if (operation.InvoiceId is { } invoiceId)
+                            {
+                                <a asp-page="./Details" asp-route-invoiceId="@invoiceId" class="btn btn-outline-primary btn-sm">Ver factura</a>
+                            }
+                            else if (operation.Status == ZohoInvoiceDraftOperation.Submitted)
+                            {
+                                <form method="post" asp-page="./Create" asp-page-handler="Reconcile" asp-route-operationId="@operation.Id" class="d-flex align-items-center flex-wrap gap-2">
+                                    <span class="badge text-bg-warning">Por confirmar</span>
+                                    <button class="btn btn-outline-primary btn-sm" type="submit">Consultar en Zoho</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-light">Rechazada</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/zoho-invoice-create.js" asp-append-version="true"></script>
+}

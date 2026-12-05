@@ -20,13 +20,12 @@ internal static class SolutionProposalSigningTests
         var client = new Client { Name = "Empresa de prueba", ClientCode = "HN-PR", LegalRepresentative = "Representante", Email = "cliente@example.test" };
         var signer = new ClientContact { Client = client, Name = "Persona firmante", Email = "contacto@example.test" };
         var copy = new ClientContact { Client = client, Name = "Copia", Email = "copia@example.test" };
-        var survey = new LevantamientoSurvey { Client = client, ExternalId = "prueba-firma", Status = LevantamientoSurveyStatus.Feasible, DecidedAt = DateTime.UtcNow };
         using var source = new PdfDocument();
         source.AddPage();
         using var sourceStream = new MemoryStream();
         source.Save(sourceStream, false);
         var sourcePdf = sourceStream.ToArray();
-        var proposal = new SolutionProposal { Survey = survey, Client = client, ZohoEstimateId = "9876", EstimateNumber = "EST-0001",
+        var proposal = new SolutionProposal { Client = client, ZohoEstimateId = "9876", EstimateNumber = "EST-0001",
             ZohoStatus = "draft", PdfBytes = sourcePdf, PdfSha256 = Convert.ToHexString(SHA256.HashData(sourcePdf)), SyncedAt = DateTime.UtcNow };
         var provider = new ApplicationUser { Id = "hn-demo", UserName = "Firma HN", Email = "hn@example.test" };
         db.AddRange(signer, copy, provider, proposal, new SystemConfiguration { DocumentNotificationEmails = "operaciones@example.test" });
@@ -62,7 +61,7 @@ internal static class SolutionProposalSigningTests
         var signedPdf = await signing.FinalPdfAsync(proposal);
         using var result = PdfReader.Open(new MemoryStream(signedPdf), PdfDocumentOpenMode.Import);
         check(ProposalSigningService.CanCreateContract(proposal) && result.PageCount >= 2 && proposal.PdfBytes!.SequenceEqual(sourcePdf),
-            "Propuestas: doble firma conserva el PDF original y genera el respaldo con hoja de firmas");
+            "Propuestas: una estimación directa con doble firma conserva el PDF original y genera la hoja de firmas");
         mail.Fail = true;
         try { await signing.SendConfirmationAsync(proposal.Id); check(false, "Debe informar error SMTP"); }
         catch (InvalidOperationException) { check(proposal.IsFullySigned && proposal.SigningConfirmationSentAt == null, "Propuestas: el correo fallido no revierte la firma ni su PDF"); }

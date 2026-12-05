@@ -6,15 +6,18 @@
     ViewData["Title"] = "Propuesta de solución";
     var p = Model.Proposal;
     var survey = Model.Survey;
-    var client = survey.Client;
+    var client = Model.Customer;
 }
 
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
-    <div><a class="small text-decoration-none" asp-page="/Sales/Proposals"><i class="bi bi-arrow-left"></i> Propuestas</a>
+    <div><a class="small text-decoration-none" asp-page="/Sales/Proposals" asp-route-clientId="@client?.Id"><i class="bi bi-arrow-left"></i> Propuestas</a>
         <h1 class="h4 mb-1 mt-1">@(p is null ? "Vincular propuesta de solución" : $"Propuesta {p.EstimateNumber}")</h1>
-        <p class="small text-muted mb-0">@(client?.Name ?? survey.Company) · @survey.Services</p>
+        <p class="small text-muted mb-0">@(client?.Name ?? survey?.Company) · @(survey?.Services ?? "Estimación directa")</p>
     </div>
-    <a class="btn btn-outline-primary" asp-page="/Sales/FeasibilityDetail" asp-route-id="@survey.Id"><i class="bi bi-pin-map"></i> Factibilidad</a>
+    @if (survey is not null)
+    {
+        <a class="btn btn-outline-primary" asp-page="/Sales/FeasibilityDetail" asp-route-id="@survey.Id"><i class="bi bi-pin-map"></i> Factibilidad</a>
+    }
 </div>
 
 @if (Model.Error != null) { <div class="alert alert-danger" role="alert">@Model.Error</div> }
@@ -27,7 +30,7 @@
     <section class="card shadow-soft border-0 mb-3">
         <div class="card-header fw-semibold">Estimación en Zoho Books</div>
         <div class="card-body">
-            @if (!SolutionProposalWorkflow.CanStart(survey))
+            @if (survey is not null && !SolutionProposalWorkflow.CanStart(survey))
             {
                 <p class="mb-0">Para ligar una propuesta, emite el dictamen viable y vincula un cliente activo. Las factibilidades con orden histórica conservan su expediente.</p>
             }
@@ -37,20 +40,21 @@
             }
             else if (!Model.ZohoConfigured)
             {
-                <p class="mb-0">Conecta Zoho Books para trabajar con las estimaciones de esta factibilidad.</p>
+                <p class="mb-0">Conecta Zoho Books para consultar y vincular estimaciones.</p>
                 @if (Model.CanStartProject) { <a class="btn btn-outline-primary mt-2" asp-page="/Admin/System/Configuration" asp-route-tab="zoho">Configurar Zoho Books</a> }
             }
             else
             {
                 <p class="text-muted">Para una estimación que ya existe en Zoho Books, registra su ID para consultar el estado y descargar el PDF.</p>
                 <form method="post" asp-page-handler="Link">
-                    <input type="hidden" name="surveyId" value="@survey.Id" />
+                    @if (survey is not null) { <input type="hidden" name="surveyId" value="@survey.Id" /> }
+                    <input type="hidden" name="clientId" value="@client?.Id" />
                     <div class="row g-2 align-items-end">
                         <div class="col-sm-6"><label class="form-label" asp-for="EstimateId">ID de la estimación</label><input class="form-control" asp-for="EstimateId" required inputmode="numeric" pattern="[0-9]{1,32}" maxlength="32" /></div>
                         <div class="col-sm-auto"><button type="submit" class="btn btn-primary"><i class="bi bi-link-45deg"></i> Vincular y descargar</button></div>
                     </div>
                 </form>
-                <a class="btn btn-outline-secondary mt-3" asp-page="./ProposalCreate" asp-route-surveyId="@survey.Id">Crear una nueva estimación</a>
+                <a class="btn btn-outline-secondary mt-3" asp-page="./ProposalCreate" asp-route-surveyId="@survey?.Id" asp-route-clientId="@client?.Id">Crear una nueva estimación</a>
             }
         </div>
     </section>
@@ -67,6 +71,10 @@ else
                     @if (p.SigningIssuedAt.HasValue) { <p class="small text-muted">La revisión enviada a firma está guardada con su huella SHA-256. La sincronización consulta el estado comercial.</p> }
                     <div class="d-flex gap-2 flex-wrap">
                         @if (p.PdfBytes is { Length: > 0 }) { <a class="btn btn-outline-primary" asp-page-handler="Pdf" asp-route-id="@p.Id"><i class="bi bi-file-earmark-pdf"></i> Descargar PDF de Zoho</a> }
+                        @if (Model.CanCreateInvoice)
+                        {
+                            <a class="btn btn-primary" asp-page="/Billing/Create" asp-route-proposalId="@p.Id"><i class="bi bi-receipt" aria-hidden="true"></i> Convertir a factura</a>
+                        }
                         @if (!archived && Model.CanManage && Model.ZohoConfigured)
                         {
                             <form method="post" asp-page-handler="Sync" asp-route-id="@p.Id"><button type="submit" class="btn btn-outline-secondary"><i class="bi bi-arrow-repeat"></i> Sincronizar</button></form>
@@ -124,7 +132,14 @@ else
                     @if (archived)
                     {
                         <p class="text-muted mb-2">Revisión archivada. @p.VoidReason</p>
-                        <a class="btn btn-outline-primary" asp-page="/Sales/ProposalDetail" asp-route-id="" asp-route-surveyId="@survey.Id">Ver propuesta vigente o vincular revisión</a>
+                        @if (survey is not null)
+                        {
+                            <a class="btn btn-outline-primary" asp-page="/Sales/ProposalDetail" asp-route-id="" asp-route-surveyId="@survey.Id">Ver propuesta vigente o vincular revisión</a>
+                        }
+                        else if (Model.CanManage)
+                        {
+                            <a class="btn btn-outline-primary" asp-page="./ProposalCreate" asp-route-clientId="@p.ClientId">Nueva estimación</a>
+                        }
                     }
                     else
                     {

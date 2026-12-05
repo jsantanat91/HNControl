@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
@@ -17,7 +18,7 @@ public sealed partial class ZohoBooksEstimates
         status is null or "" or "draft" or "sent" or "overdue" or "paid" or "unpaid" or "partially_paid" or "viewed" or "void";
 
     public async Task<InvoicePage> ListInvoicesAsync(string? search, string? status, DateOnly? start, DateOnly? end, int page,
-        CancellationToken ct)
+        CancellationToken ct, string? customerId = null)
     {
         var settings = await RequireConnectionAsync(ct);
         search = search?.Trim();
@@ -33,6 +34,11 @@ public sealed partial class ZohoBooksEstimates
         };
         if (!string.IsNullOrEmpty(search)) query["search_text"] = search;
         if (!string.IsNullOrEmpty(status)) query["status"] = status;
+        if (customerId is not null)
+        {
+            if (!ZohoBooksCredentials.IsNumericId(customerId)) throw new ArgumentException("La cuenta de Zoho Books no es válida.");
+            query["customer_id"] = customerId;
+        }
         if (start.HasValue) query["date_start"] = start.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         if (end.HasValue) query["date_end"] = end.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -40,7 +46,7 @@ public sealed partial class ZohoBooksEstimates
         if (!root.TryGetProperty("invoices", out var invoices) || invoices.ValueKind != JsonValueKind.Array)
             throw new InvalidOperationException("Zoho Books no devolvió el listado de facturas.");
         var items = invoices.EnumerateArray().Where(x => ZohoBooksCredentials.IsNumericId(ReadValue(x, "invoice_id")))
-            .Select(ReadInvoiceSummary).ToList();
+            .Select(ReadInvoiceSummary).Where(x => customerId is null || x.CustomerId == customerId).ToList();
         var hasMore = root.TryGetProperty("page_context", out var pagination) && pagination.ValueKind == JsonValueKind.Object
             && pagination.TryGetProperty("has_more_page", out var flag) && flag.ValueKind == JsonValueKind.True;
         return new InvoicePage(items, hasMore);
@@ -97,10 +103,12 @@ public sealed partial class ZohoBooksEstimates
             throw new InvalidOperationException("Zoho Books no devolvió la factura solicitada.");
         var summary = ReadInvoiceSummary(invoice);
         Guid? fiscalUuid = null;
+        invoice.TryGetProperty("einvoice_details", out var fiscal);
+        var fiscalStatus = ReadValue(fiscal, "status").Trim().ToLowerInvariant();
+        var rawUuid = ReadValue(fiscal, "uuid").Trim();
         if (summary.Status is not ("void" or "cancelled" or "canceled")
-            && invoice.TryGetProperty("einvoice_details", out var fiscal)
-            && ReadValue(fiscal, "status").Equals("pushed", StringComparison.OrdinalIgnoreCase)
-            && Guid.TryParseExact(ReadValue(fiscal, "uuid"), "D", out var stamped) && stamped != Guid.Empty)
+            && fiscalStatus == "pushed"
+            && Guid.TryParseExact(rawUuid, "D", out var stamped) && stamped != Guid.Empty)
             fiscalUuid = stamped;
 
         var lines = invoice.TryGetProperty("line_items", out var lineItems) && lineItems.ValueKind == JsonValueKind.Array
@@ -109,14 +117,31 @@ public sealed partial class ZohoBooksEstimates
             : [];
         return new InvoiceDetail(summary, ReadValue(invoice, "reference_number"), InvoiceNumber(invoice, "sub_total"),
             InvoiceNumber(invoice, "tax_total"), InvoiceNumber(invoice, "payment_made"), InvoiceNumber(invoice, "credits_applied"),
-            InvoiceDate(invoice, "last_payment_date"), fiscalUuid, lines);
+            InvoiceDate(invoice, "last_payment_date"), fiscalUuid, lines)
+        {
+            DataCenter = settings.DataCenter,
+            Organization = settings.OrganizationId,
+            FiscalStatus = fiscalStatus,
+            FiscalUuidPresent = rawUuid.Length > 0,
+            WasEmailed = ReadInvoiceFlag(invoice, "is_emailed") ?? summary.Status is "sent" or "viewed",
+            CanBeEmailed = ReadInvoiceFlag(invoice, "can_send_in_mail") is not false,
+            CfdiUse = ReadValue(invoice, "cfdi_usage"),
+            PaymentForm = ReadValue(invoice, "payment_form"),
+            ActionToken = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                settings.OrganizationId, settings.DataCenter, summary, fiscalStatus, rawUuid, lines,
+                modified = ReadValue(invoice, "last_modified_time"), paymentForm = ReadValue(invoice, "payment_form"),
+                cfdiUse = ReadValue(invoice, "cfdi_usage")
+            })))
+        };
     }
 
     private static InvoiceSummary ReadInvoiceSummary(JsonElement invoice) => new(
         ReadValue(invoice, "invoice_id"), ReadValue(invoice, "invoice_number"), ReadValue(invoice, "customer_name"),
         ReadValue(invoice, "status").ToLowerInvariant(), ReadValue(invoice, "currency_code"),
         InvoiceDate(invoice, "date"), InvoiceDate(invoice, "due_date"),
-        InvoiceNumber(invoice, "total"), InvoiceNumber(invoice, "balance"));
+        InvoiceNumber(invoice, "total"), InvoiceNumber(invoice, "balance"))
+        { CustomerId = ReadValue(invoice, "customer_id") };
 
     private async Task<byte[]> GetInvoicePdfAsync(HttpClient client, ZohoBooksCredentials settings, Uri endpoint, CancellationToken ct)
     {
@@ -190,11 +215,33 @@ public sealed partial class ZohoBooksEstimates
     private static decimal? InvoiceNumber(JsonElement row, string name) =>
         decimal.TryParse(ReadValue(row, name), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
 
+    private static bool? ReadInvoiceFlag(JsonElement row, string name)
+    {
+        if (row.ValueKind != JsonValueKind.Object || !row.TryGetProperty(name, out var value)) return null;
+        if (value.ValueKind == JsonValueKind.True) return true;
+        if (value.ValueKind == JsonValueKind.False) return false;
+        return bool.TryParse(ReadValue(row, name), out var flag) ? flag : null;
+    }
+
     public sealed record InvoiceSummary(string Id, string Number, string Customer, string Status, string Currency,
-        DateOnly? Date, DateOnly? DueDate, decimal? Total, decimal? Balance);
+        DateOnly? Date, DateOnly? DueDate, decimal? Total, decimal? Balance)
+    {
+        public string CustomerId { get; init; } = "";
+    }
     public sealed record InvoicePage(IReadOnlyList<InvoiceSummary> Rows, bool HasMore);
     public sealed record InvoiceLine(string Name, string Description, decimal? Quantity, decimal? Rate, decimal? Total);
     public sealed record InvoiceDetail(InvoiceSummary Invoice, string Reference, decimal? Subtotal, decimal? Tax,
-        decimal? Payment, decimal? Credits, DateOnly? LastPayment, Guid? FiscalUuid, IReadOnlyList<InvoiceLine> Lines);
+        decimal? Payment, decimal? Credits, DateOnly? LastPayment, Guid? FiscalUuid, IReadOnlyList<InvoiceLine> Lines)
+    {
+        public string Organization { get; init; } = "";
+        public string DataCenter { get; init; } = "";
+        public string FiscalStatus { get; init; } = "";
+        public bool FiscalUuidPresent { get; init; }
+        public bool WasEmailed { get; init; }
+        public bool CanBeEmailed { get; init; }
+        public string ActionToken { get; init; } = "";
+        public string CfdiUse { get; init; } = "";
+        public string PaymentForm { get; init; } = "";
+    }
     public sealed record InvoiceDownload(byte[] Bytes, string ContentType, string FileName);
 }

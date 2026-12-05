@@ -153,7 +153,7 @@ internal static class LevantamientoIntegrationTests
         }).Build());
         var proposals = new SolutionProposalWorkflow(db, zoho);
         const string estimateId = "90072000000009901";
-        var (sinCliente, sinClienteError) = await proposals.LinkAsync(nuevoId, estimateId, "u1", default);
+        var (sinCliente, sinClienteError) = await proposals.LinkAsync(null, nuevoId, estimateId, "u1", default);
         check(!nuevo.GetProperty("clientLinked").GetBoolean() && sinCliente==null && sinClienteError!.Contains("cliente") && zohoFixture.Requests == 0,
             "Factibilidades: no consulta Zoho ni crea propuesta sin cliente y dictamen viable");
         var (alta, _) = await surveys.CreateClientAsync(nuevoId, "u1");
@@ -167,7 +167,7 @@ internal static class LevantamientoIntegrationTests
         check(otraVez==null && otraVezError!=null && await db.Clients.CountAsync(x => x.Rfc=="NUE010101AB2")==1,
             "Factibilidades: no duplica el cliente si ya está ligado");
         // ---------- Dictamen de viabilidad (2.6.3) ----------
-        var (sinDictamen, _) = await proposals.LinkAsync(nuevoId, estimateId, "u1", default);
+        var (sinDictamen, _) = await proposals.LinkAsync(null, nuevoId, estimateId, "u1", default);
         check(sinDictamen==null && !await db.ServiceOrders.AnyAsync(),
             "Dictamen: sin dictamen viable no se crea la propuesta aunque haya cliente");
         var todosSi = LevantamientoReview.Checks.ToDictionary(c => c.Key, c => (string?)LevantamientoReview.Yes);
@@ -181,7 +181,7 @@ internal static class LevantamientoIntegrationTests
         var causa = "Sin capacidad en el nodo <Norte> hasta enero.";
         check(await surveys.DecideAsync(nuevoId, false, conNo, causa, "u1") == null, "Dictamen: registra no viable con su causa");
         var noViable = await db.LevantamientoSurveys.AsNoTracking().SingleAsync(x => x.Id == nuevoId);
-        var (noViableProposal, _) = await proposals.LinkAsync(nuevoId, estimateId, "u1", default);
+        var (noViableProposal, _) = await proposals.LinkAsync(null, nuevoId, estimateId, "u1", default);
         var cuerpoNo = LevantamientoReview.EmailBody(noViable, 2, true);
         check(noViable.Status==LevantamientoSurveyStatus.NotFeasible && noViable.DecidedByUserId=="u1"
             && LevantamientoReview.Parse(noViable.ReviewChecksJson).Count==LevantamientoReview.Checks.Count
@@ -208,19 +208,19 @@ internal static class LevantamientoIntegrationTests
             "Dictamen: reapertura conserva decisión y envío anteriores, y admite un dictamen nuevo");
 
         zohoFixture.CustomerRfc = "ABC010101XY1";
-        var (wrongProposalId, wrongLinkError) = await proposals.LinkAsync(nuevoId, estimateId, "u1", default);
+        var (wrongProposalId, wrongLinkError) = await proposals.LinkAsync(null, nuevoId, estimateId, "u1", default);
         check(wrongProposalId == null && wrongLinkError != null && zohoFixture.ContactReads == 1
             && !await db.SolutionProposals.AnyAsync(x => x.SurveyId == nuevoId),
             "Propuestas: una estimación existente con RFC de otro cliente de Zoho no se vincula");
         zohoFixture.CustomerRfc = "nue010101ab2";
-        var (proposalId, linkError) = await proposals.LinkAsync(nuevoId, estimateId, "u1", default);
+        var (proposalId, linkError) = await proposals.LinkAsync(null, nuevoId, estimateId, "u1", default);
         check(proposalId.HasValue && linkError==null && !await db.ServiceOrders.AnyAsync() && zohoFixture.ContactReads == 2
             && zohoFixture.TokenRequests == 1,
             "Propuestas: la factibilidad viable confirma el RFC, recupera estimación y PDF y conserva el token OAuth");
         var proposal = await db.SolutionProposals.SingleAsync(x => x.Id == proposalId);
         var requestsAfterLink = zohoFixture.Requests;
         check(proposal.EstimateNumber == "EST-100" && proposal.ClientId == alta.Id && proposal.PdfSha256?.Length == 64
-            && (await proposals.LinkAsync(nuevoId, estimateId, "u1", default)).Id == proposalId && zohoFixture.Requests == requestsAfterLink,
+            && (await proposals.LinkAsync(null, nuevoId, estimateId, "u1", default)).Id == proposalId && zohoFixture.Requests == requestsAfterLink,
             "Propuestas: registra cliente, PDF y hash e impide duplicar al volver a vincular");
         var originalPdf = proposal.PdfBytes!.ToArray();
         proposal.SigningIssuedAt = DateTime.UtcNow;
@@ -236,7 +236,7 @@ internal static class LevantamientoIntegrationTests
             && await surveys.LinkClientAsync(hermano, client.Id, "u1")==null,
             "Factibilidades: conserva cliente con propuestas y bloquea reapertura mientras una propuesta esté vigente");
         check(await proposals.VoidAsync(proposal.Id, "Se ajustó el alcance.", "u2", default) == null
-              && (await proposals.LinkAsync(nuevoId, estimateId, "u2", default)).Id is { } revisedId && revisedId != proposal.Id,
+              && (await proposals.LinkAsync(null, nuevoId, estimateId, "u2", default)).Id is { } revisedId && revisedId != proposal.Id,
             "Propuestas: archiva la revisión y permite ligar una nueva sin borrar las evidencias previas");
         var mismoRfc = Json(await controller.Survey(Input("lev-9","Empresa Lev SA de CV",rfc:"ABC010101XY1"), default)).GetProperty("id").GetGuid();
         await db.LevantamientoSurveys.Where(x => x.Id == mismoRfc).ExecuteUpdateAsync(x => x.SetProperty(s => s.ClientId, (Guid?)null));

@@ -20,6 +20,12 @@
         @if (detail is not null && invoice is not null)
         {
             <div class="d-flex flex-wrap gap-2">
+                @if (Model.CanManage && invoice.Status is not ("void" or "cancelled" or "canceled"))
+                {
+                    <a asp-page="./Recurring" asp-route-invoiceId="@invoice.Id" asp-route-clientId="@Model.ClientLink?.Id" class="btn btn-light">
+                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Hacer recurrente
+                    </a>
+                }
                 <a asp-page-handler="Download" asp-route-invoiceId="@invoice.Id" asp-route-format="pdf" class="btn btn-light">
                     <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> PDF de Zoho
                 </a>
@@ -32,9 +38,13 @@
             </div>
         }
     </header>
-    @if ((Model.Error ?? Model.DownloadError) is { } error)
+    @if ((Model.Error ?? Model.DownloadError ?? Model.InvoiceDraftWarning) is { } error)
     {
         <div class="alert alert-warning" role="alert">@error</div>
+    }
+    @if ((Model.DispatchMessage ?? Model.InvoiceDraftMessage) is { } message)
+    {
+        <div class="alert alert-success" role="status">@message</div>
     }
     @if (detail is not null && invoice is not null)
     {
@@ -50,6 +60,11 @@
                 <div><dt>Emisión</dt><dd>@IndexModel.Date(invoice.Date)</dd></div>
                 <div><dt>Vencimiento</dt><dd>@IndexModel.Date(invoice.DueDate)</dd></div>
                 <div><dt>Último pago</dt><dd>@IndexModel.Date(detail.LastPayment)</dd></div>
+                @if (Model.ClientLink is { } client)
+                {
+                    <div><dt>Cliente en HN Control</dt><dd><a asp-page="/Clients/Details" asp-route-id="@client.Id">@client.Name</a></dd></div>
+                    <div><dt>Historial</dt><dd><a asp-page="./Index" asp-route-clientId="@client.Id" asp-route-accountId="@invoice.CustomerId">Ver facturas de esta cuenta</a></dd></div>
+                }
                 @if (!string.IsNullOrWhiteSpace(detail.Reference))
                 {
                     <div><dt>Referencia</dt><dd>@detail.Reference</dd></div>
@@ -64,6 +79,76 @@
                 }
             </dl>
         </section>
+
+        @if (Model.CanManage)
+        {
+            <section class="zb-card p-4" aria-labelledby="invoice-actions">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                    <h2 id="invoice-actions" class="mb-0">Timbrado y envío</h2>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="@($"https://books.zoho.{detail.DataCenter}/app/{detail.Organization}#/invoices/{invoice.Id}")"
+                           target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary">Abrir en Zoho</a>
+                        <a asp-page="./Details" asp-route-invoiceId="@invoice.Id" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualizar estado
+                        </a>
+                    </div>
+                </div>
+                @if (Model.EstimateTotalMismatch)
+                {
+                    <p class="alert alert-warning small">El total o la moneda difiere de la estimación de origen. Revisa el borrador en Zoho antes de continuar.</p>
+                }
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div class="h-100 rounded-3 border p-3">
+                            <h3 class="h6">CFDI</h3>
+                            @if (Model.CanStamp)
+                            {
+                                <form method="post" asp-page-handler="Stamp" asp-route-invoiceId="@invoice.Id">
+                                    <input type="hidden" name="ConfirmationToken" value="@detail.ActionToken" />
+                                    <label class="form-check mb-3">
+                                        <input class="form-check-input" type="checkbox" name="Confirmed" value="true" required />
+                                        <span class="form-check-label small">Revisé los datos fiscales y autorizo timbrar el folio @invoice.Number.</span>
+                                    </label>
+                                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-patch-check" aria-hidden="true"></i> Timbrar CFDI</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <p class="small text-secondary mb-2">@(detail.FiscalUuid.HasValue ? "Zoho confirmó el UUID fiscal." : Model.StampAttempt is not null ? "Solicitud registrada. Actualiza para consultar el UUID en Zoho." : "El estado de esta factura no permite timbrarla aquí.")</p>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled>@(detail.FiscalUuid.HasValue ? "Timbrada" : "Timbrar CFDI")</button>
+                            }
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="h-100 rounded-3 border p-3">
+                            <h3 class="h6">Correo al cliente</h3>
+                            @if (Model.EmailPreview is { } email)
+                            {
+                                <p class="small text-break mb-1"><strong>Destinatarios</strong> @string.Join(", ", email.To)</p>
+                                @if (email.Copies.Count > 0)
+                                {
+                                    <p class="small text-break mb-1"><strong>Copias</strong> @string.Join(", ", email.Copies)</p>
+                                }
+                                <form method="post" asp-page-handler="Email" asp-route-invoiceId="@invoice.Id">
+                                    <input type="hidden" name="ConfirmationToken" value="@email.Confirmation" />
+                                    <label class="form-check mb-3">
+                                        <input class="form-check-input" type="checkbox" name="Confirmed" value="true" required />
+                                        <span class="form-check-label small">Confirmo el envío de la factura timbrada a estos destinatarios de Zoho.</span>
+                                    </label>
+                                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-envelope" aria-hidden="true"></i> Enviar factura</button>
+                                </form>
+                            }
+                            else
+                            {
+                                var sendStatus = Model.EmailError ?? (detail.WasEmailed ? "Zoho registra esta factura como enviada." : Model.EmailAttempt?.AcceptedAt is not null ? "Zoho aceptó el envío. Consulta la entrega en su historial." : Model.EmailAttempt is not null ? "Envío pendiente de confirmar en Zoho." : detail.FiscalUuid is null ? "El envío se habilita cuando Zoho confirma el timbrado." : "El correo no está disponible para esta factura.");
+                                <p class="small text-secondary mb-2">@sendStatus</p>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled>@(detail.WasEmailed ? "Enviada" : "Enviar factura")</button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </section>
+        }
 
         @if (detail.Lines.Count > 0)
         {

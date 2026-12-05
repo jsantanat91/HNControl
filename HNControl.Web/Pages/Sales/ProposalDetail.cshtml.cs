@@ -16,13 +16,15 @@ public sealed class ProposalDetailModel(ApplicationDbContext db, IActionAccessSe
     SolutionProposalWorkflow workflow, ZohoBooksEstimates zoho) : PageModel
 {
     public SolutionProposal? Proposal { get; set; }
-    public LevantamientoSurvey Survey { get; set; } = default!;
+    public LevantamientoSurvey? Survey { get; private set; }
+    public Client? Customer { get; private set; }
     public bool CanManage { get; set; }
+    public bool CanCreateInvoice { get; private set; }
     public bool ZohoConfigured { get; private set; }
     public bool ContractSigned { get; set; }
     public bool CanStartProject => AppRoles.IsGlobalAdmin(User);
     public List<Revision> Revisions { get; set; } = [];
-    [BindProperty, MaxLength(32)] public string EstimateId { get; set; } = "";
+    [BindProperty(SupportsGet = true), MaxLength(32)] public string? EstimateId { get; set; }
     [TempData] public string? Message { get; set; }
     [TempData] public string? Error { get; set; }
     [TempData] public string? ProposalCreateMessage { get; set; }
@@ -31,7 +33,7 @@ public sealed class ProposalDetailModel(ApplicationDbContext db, IActionAccessSe
 
     public sealed record Revision(Guid Id, string Number, DateTime Date, string? Reason);
 
-    public async Task<IActionResult> OnGetAsync(Guid? id, Guid? surveyId, CancellationToken ct)
+    public async Task<IActionResult> OnGetAsync(Guid? id, Guid? surveyId, Guid? clientId, CancellationToken ct)
     {
         if (!await SolutionProposalWorkflow.CanViewAsync(User, actions)) return Forbid();
         CanManage = await SolutionProposalWorkflow.CanManageAsync(User, actions);
@@ -39,14 +41,19 @@ public sealed class ProposalDetailModel(ApplicationDbContext db, IActionAccessSe
         if (id.HasValue)
         {
             Proposal = await db.SolutionProposals.AsNoTracking()
-                .Include(x => x.Survey).ThenInclude(x => x!.Client).SingleOrDefaultAsync(x => x.Id == id, ct);
-            if (Proposal?.Survey == null) return NotFound();
+                .Include(x => x.Survey).Include(x => x.Client).SingleOrDefaultAsync(x => x.Id == id, ct);
+            if (Proposal == null) return NotFound();
             Survey = Proposal.Survey;
+            Customer = Proposal.Client;
+            CanCreateInvoice = Proposal.HasZohoEstimate && Proposal.ZohoStatus == "accepted" && Proposal.VoidedAt == null
+                && Customer is { IsActive: true, IsTemporaryLead: false }
+                && (CanStartProject || (await actions.HasActionAsync(User, AppActions.BillingViewAll)
+                    && await actions.HasActionAsync(User, AppActions.BillingManage)));
             ContractSigned = await ProposalSigningService.HasSignedContractAsync(db, Proposal);
             if (CanManage && Proposal.VoidedAt == null)
                 EstimateRecipients = await workflow.GetZohoRecipientsAsync(Proposal.Id, ct);
         }
-        else
+        else if (surveyId.HasValue)
         {
             var survey = await db.LevantamientoSurveys.AsNoTracking().Include(x => x.Client).FirstOrDefaultAsync(x => x.Id == surveyId, ct);
             if (survey == null) return NotFound();
@@ -54,9 +61,21 @@ public sealed class ProposalDetailModel(ApplicationDbContext db, IActionAccessSe
                 .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
             if (active.HasValue) return RedirectToPage(new { id = active });
             Survey = survey;
+            Customer = survey.Client;
         }
-        Revisions = await db.SolutionProposals.AsNoTracking().Where(x => x.SurveyId == Survey.Id && x.VoidedAt.HasValue)
-            .OrderByDescending(x => x.VoidedAt).Select(x => new Revision(x.Id, x.EstimateNumber, x.VoidedAt!.Value, x.VoidReason)).ToListAsync(ct);
+        else if (clientId.HasValue && CanManage)
+        {
+            Customer = await db.Clients.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.Id == clientId && x.IsActive && !x.IsTemporaryLead, ct);
+            if (Customer == null) return NotFound();
+        }
+        else return NotFound();
+
+        if (Survey != null)
+            Revisions = await db.SolutionProposals.AsNoTracking()
+                .Where(x => x.SurveyId == Survey.Id && x.VoidedAt.HasValue)
+                .OrderByDescending(x => x.VoidedAt)
+                .Select(x => new Revision(x.Id, x.EstimateNumber, x.VoidedAt!.Value, x.VoidReason)).ToListAsync(ct);
         return Page();
     }
 
@@ -70,13 +89,14 @@ public sealed class ProposalDetailModel(ApplicationDbContext db, IActionAccessSe
         return File(pdf.PdfBytes, "application/pdf", $"Estimacion-Zoho-{number}.pdf");
     }
 
-    public async Task<IActionResult> OnPostLinkAsync(Guid surveyId, CancellationToken ct)
+    public async Task<IActionResult> OnPostLinkAsync(Guid? surveyId, Guid? clientId, CancellationToken ct)
     {
         if (!await SolutionProposalWorkflow.CanManageAsync(User, actions)) return Forbid();
-        if (!ModelState.IsValid) { Error = "Revisa el ID de la estimación."; return RedirectToPage(new { surveyId }); }
-        var (id, error) = await workflow.LinkAsync(surveyId, EstimateId ?? "", users.GetUserId(User), ct);
-        if (!id.HasValue) { Error = error; return RedirectToPage(new { surveyId }); }
-        Message = "Estimación ligada. Confirma el cliente y revisa el PDF antes de solicitar firmas.";
+        if (!ModelState.IsValid) { Error = "Revisa el ID de la estimación."; return RedirectToPage(new { surveyId, clientId }); }
+        var (id, error) = await workflow.LinkAsync(clientId, surveyId, EstimateId ?? "", users.GetUserId(User), ct);
+        if (!id.HasValue) { Error = error; return RedirectToPage(new { surveyId, clientId, estimateId = EstimateId }); }
+        if (error == null) Message = "Estimación ligada. Confirma el cliente y revisa el PDF antes de solicitar firmas.";
+        else Error = error;
         return RedirectToPage(new { id });
     }
 

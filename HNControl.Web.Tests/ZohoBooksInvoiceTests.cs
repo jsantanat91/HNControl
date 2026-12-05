@@ -64,7 +64,7 @@ internal static class ZohoBooksInvoiceTests
         {
             check(handler.XmlHosts.Count == before, "Facturación Zoho: no solicita XML de un borrador");
         }
-        var denied = new DetailsModel(new OwnOnly(), service)
+        var denied = new DetailsModel(new OwnOnly(), service, null!, null!)
         {
             PageContext = new PageContext { HttpContext = new DefaultHttpContext() }
         };
@@ -72,6 +72,7 @@ internal static class ZohoBooksInvoiceTests
         check(await denied.OnGetAsync(InvoiceId, ct) is ForbidResult
             && await denied.OnGetDownloadAsync(InvoiceId, "pdf", ct) is ForbidResult && before == handler.TotalCalls,
             "Facturación Zoho: los usuarios con permiso propio no consultan facturas ni documentos de toda la organización");
+        await ZohoInvoiceDraftTests.RunAsync(check);
     }
 
     private sealed class OwnOnly : IActionAccessService

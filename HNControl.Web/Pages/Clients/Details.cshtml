@@ -173,7 +173,16 @@
             <article class="hn-client-panel"><h2><i class="bi bi-person" aria-hidden="true"></i>Contacto y representación</h2><dl class="hn-client-data"><div><dt>Contacto principal</dt><dd>@Display(Model.Client.ContactName)</dd></div><div><dt>Tipo de cliente</dt><dd>@(Model.Client.Kind.ToString() == "Moral" ? "Persona moral" : "Persona física")</dd></div><div><dt>Representante legal</dt><dd>@Display(Model.Client.LegalRepresentative)</dd></div><div><dt>Correo legal</dt><dd>@Display(Model.Client.LegalEmail)</dd></div><div><dt>Puesto del representante</dt><dd>@Display(Model.Client.LegalPosition)</dd></div><div><dt>Correo</dt><dd>@Display(Model.Client.Email)</dd></div><div><dt>Teléfono</dt><dd>@Display(Model.Client.Phone)</dd></div><div><dt>Responsable comercial</dt><dd>@Model.OwnerDisplayName</dd></div><div><dt>Giro</dt><dd>@Display(Model.Client.BusinessLine)</dd></div></dl></article>
             <article class="hn-client-panel"><h2><i class="bi bi-receipt" aria-hidden="true"></i>Facturación</h2><dl class="hn-client-data"><div><dt>RFC</dt><dd>@Display(Model.Client.Rfc)</dd></div><div><dt>Correo de facturación</dt><dd>@Display(Model.Client.BillingEmail)</dd></div><div><dt>Régimen fiscal</dt><dd>@Display(Model.Client.FiscalRegimeCode)</dd></div><div><dt>Uso de CFDI</dt><dd>@Display(Model.Client.CfdiUseCodeDefault)</dd></div><div><dt>Código postal fiscal</dt><dd>@Display(Model.Client.FiscalZipCode)</dd></div><div class="hn-client-span"><dt>Domicilio fiscal</dt><dd>@Display(Model.Client.FiscalAddress)</dd></div></dl></article>
             <article class="hn-client-panel"><h2><i class="bi bi-geo-alt" aria-hidden="true"></i>Domicilio</h2><dl class="hn-client-data"><div class="hn-client-span"><dt>Dirección</dt><dd>@Display(Model.Client.Address)</dd></div><div><dt>Estado</dt><dd>@Display(Model.Client.State)</dd></div><div><dt>Municipio</dt><dd>@Display(Model.Client.Municipality)</dd></div></dl></article>
-        </div></section>
+        </div>
+            @if (Model.CanViewBilling)
+            {
+                <div class="mt-3">
+                    <a asp-page="/Billing/Index" asp-route-clientId="@Model.Client.Id" target="_top" class="btn btn-outline-primary">
+                        <i class="bi bi-receipt" aria-hidden="true"></i> Ver facturas en Zoho
+                    </a>
+                </div>
+            }
+        </section>
         <section class="tab-pane fade" id="client-contacts" role="tabpanel" aria-labelledby="client-contacts-tab" tabindex="0">
         <div class="card shadow-sm hn-hover mb-3">
             <div class="card-header d-flex justify-content-between align-items-center">
@@ -296,9 +305,10 @@
                                     <span class="hn-chip hn-chip-neutral">@Model.ProposalCount @(Model.ProposalCount == 1 ? "propuesta" : "propuestas")</span>
                                 </div>
                                 <div class="card-body d-flex flex-column">
-                                    <p class="small text-muted mb-2">Consulta las propuestas y las factibilidades listas para cotizar de este cliente.</p>
-                                    <div class="mt-auto pt-3">
+                                    <p class="small text-muted mb-2">Consulta el expediente comercial y las estimaciones del cliente en Zoho Books.</p>
+                                    <div class="mt-auto pt-3 d-flex flex-wrap gap-2">
                                         <a class="btn btn-sm btn-primary" asp-page="/Sales/Proposals" asp-route-clientId="@Model.Client.Id">Ver cotizaciones <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                                        <a class="btn btn-sm btn-outline-primary" asp-page="/Sales/ZohoEstimates" asp-route-clientId="@Model.Client.Id" target="_top">Estimaciones en Zoho</a>
                                     </div>
                                 </div>
                             </section>

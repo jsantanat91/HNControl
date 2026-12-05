@@ -69,6 +69,7 @@ public class DetailsModel : PageModel
 
     public bool CanViewProjectActivity { get; private set; }
     public bool CanViewProposals { get; private set; }
+    public bool CanViewBilling { get; private set; }
     public int ProjectCount { get; private set; }
     public int ProposalCount { get; private set; }
     public record ProjectRow(Guid Id, string Title, ProjectStatus Status);
@@ -207,6 +208,7 @@ public class DetailsModel : PageModel
         }
 
         CanViewProposals = await SolutionProposalWorkflow.CanViewAsync(User, _actions);
+        CanViewBilling = IsSuperAdmin || await _actions.HasActionAsync(User, AppActions.BillingViewAll);
         if (CanViewProposals)
             ProposalCount = await _db.SolutionProposals.AsNoTracking().CountAsync(p => p.ClientId == id && p.VoidedAt == null);
 

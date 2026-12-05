@@ -16,6 +16,11 @@
     </div>
 </div>
 
+<nav class="nav nav-tabs mb-3" aria-label="Origen de las estimaciones">
+    <a class="nav-link active" aria-current="page" asp-page="./Proposals" asp-route-clientId="@Model.ClientId">Expedientes en Control</a>
+    <a class="nav-link" asp-page="./ZohoEstimates" asp-route-clientId="@Model.ClientId">Estimaciones en Zoho Books</a>
+</nav>
+
 @if (Model.ProposalCreateError is not null) { <div class="alert alert-warning" role="alert">@Model.ProposalCreateError</div> }
 
 <form class="card shadow-soft border-0 mb-3" method="get">
@@ -51,7 +56,7 @@
 }
 
 <section class="card shadow-soft border-0">
-    <div class="card-header fw-semibold">@(Model.History ? "Propuestas sustituidas" : "Propuestas vinculadas")</div>
+    <div class="card-header fw-semibold">@(Model.History ? "Propuestas archivadas" : "Propuestas vigentes")</div>
     @if (Model.Rows.Count == 0)
     {
         <div class="card-body text-muted">No hay propuestas para esta vista.</div>

@@ -12,12 +12,23 @@
             <h1>Facturación</h1>
             <p>Consulta facturas, pagos y comprobantes de Zoho Books.</p>
         </div>
-        @if (Model.CanConfigure)
-        {
-            <a asp-page="/Admin/System/Configuration" asp-route-tab="zoho" class="btn btn-light">
-                <i class="bi bi-gear" aria-hidden="true"></i> Configurar Zoho Books
-            </a>
-        }
+        <div class="d-flex flex-wrap gap-2">
+            @if (Model.Configured && Model.CanManage)
+            {
+                <a asp-page="./Recurring" asp-route-clientId="@Model.ClientId" class="btn btn-light">
+                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Factura recurrente
+                </a>
+                <a asp-page="./Create" asp-route-clientId="@Model.ClientId" class="btn btn-primary">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva factura
+                </a>
+            }
+            @if (Model.CanConfigure)
+            {
+                <a asp-page="/Admin/System/Configuration" asp-route-tab="zoho" class="btn btn-light">
+                    <i class="bi bi-gear" aria-hidden="true"></i> Configurar Zoho Books
+                </a>
+            }
+        </div>
     </header>
 
     @if (!Model.Configured)
@@ -29,7 +40,31 @@
     }
     else
     {
+        @if (Model.ClientAccounts is { } scoped)
+        {
+            <section class="zb-card p-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div>
+                    <h2 class="mb-1">@scoped.Client.Name</h2>
+                    <span class="text-secondary small">@scoped.Client.Code · Facturas del cliente</span>
+                </div>
+                <a asp-page="/Clients/Details" asp-route-id="@scoped.Client.Id" class="btn btn-sm btn-outline-primary">Ver ficha del cliente</a>
+                @if (scoped.Accounts.Count > 1)
+                {
+                    <div class="w-100 d-flex flex-wrap gap-2">
+                        <span class="small align-self-center">Elige una cuenta de Zoho</span>
+                        @foreach (var account in scoped.Accounts)
+                        {
+                            <a asp-page="./Index" asp-route-clientId="@scoped.Client.Id" asp-route-accountId="@account.Id"
+                               asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-from="@Model.From?.ToString("yyyy-MM-dd")"
+                               asp-route-until="@Model.Until?.ToString("yyyy-MM-dd")" class="btn btn-sm btn-outline-secondary">@account.Name · @account.Id</a>
+                        }
+                    </div>
+                }
+            </section>
+        }
         <form method="get" class="zb-card zb-filters" aria-label="Filtros de facturación">
+            <input type="hidden" asp-for="ClientId" />
+            <input type="hidden" asp-for="AccountId" />
             <div>
                 <label asp-for="Search" class="form-label">Buscar factura</label>
                 <input asp-for="Search" type="search" class="form-control" maxlength="100" placeholder="Folio, cliente o referencia" />
@@ -54,7 +89,7 @@
             </div>
             <div class="d-flex gap-2">
                 <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button>
-                <a asp-page="./Index" class="btn btn-outline-secondary">Limpiar</a>
+                <a asp-page="./Index" asp-route-clientId="@Model.ClientId" asp-route-accountId="@Model.AccountId" class="btn btn-outline-secondary">Limpiar</a>
             </div>
         </form>
         @if (Model.Error is { } error)
@@ -83,7 +118,16 @@
                                 @foreach (var row in invoices.Rows)
                                 {
                                     <tr>
-                                        <td><strong>@(string.IsNullOrWhiteSpace(row.Number) ? row.Id : row.Number)</strong><div class="text-secondary small">@row.Customer</div></td>
+                                        <td>
+                                            <strong>@(string.IsNullOrWhiteSpace(row.Number) ? row.Id : row.Number)</strong>
+                                            <div class="text-secondary small">@row.Customer</div>
+                                            @if (Model.ClientLinks.TryGetValue(row.CustomerId, out var linkedClient))
+                                            {
+                                                <a asp-page="/Clients/Details" asp-route-id="@linkedClient.Id" class="small" title="@linkedClient.Name">
+                                                    <i class="bi bi-link-45deg" aria-hidden="true"></i> @(string.IsNullOrEmpty(linkedClient.Code) ? linkedClient.Name : linkedClient.Code)
+                                                </a>
+                                            }
+                                        </td>
                                         <td><span class="zb-pill @IndexModel.StatusClass(row.Status)">@IndexModel.StatusLabel(row.Status)</span></td>
                                         <td class="text-nowrap">@IndexModel.Date(row.Date)</td>
                                         <td class="text-nowrap">@IndexModel.Date(row.DueDate)</td>
@@ -101,13 +145,13 @@
                     <nav aria-label="Páginas de facturas" class="zb-pagination">
                         @if (Model.PageNumber > 1)
                         {
-                            <a asp-page="./Index" asp-route-pageNumber="@(Model.PageNumber - 1)" asp-route-search="@Model.Search"
+                            <a asp-page="./Index" asp-route-pageNumber="@(Model.PageNumber - 1)" asp-route-search="@Model.Search" asp-route-clientId="@Model.ClientId" asp-route-accountId="@Model.AccountId"
                                asp-route-status="@Model.Status" asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-until="@Model.Until?.ToString("yyyy-MM-dd")"
                                class="btn btn-sm btn-outline-secondary">Anterior</a>
                         }
                         @if (invoices.HasMore && Model.PageNumber < 2000)
                         {
-                            <a asp-page="./Index" asp-route-pageNumber="@(Model.PageNumber + 1)" asp-route-search="@Model.Search"
+                            <a asp-page="./Index" asp-route-pageNumber="@(Model.PageNumber + 1)" asp-route-search="@Model.Search" asp-route-clientId="@Model.ClientId" asp-route-accountId="@Model.AccountId"
                                asp-route-status="@Model.Status" asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-until="@Model.Until?.ToString("yyyy-MM-dd")"
                                class="btn btn-sm btn-outline-secondary">Siguiente</a>
                         }

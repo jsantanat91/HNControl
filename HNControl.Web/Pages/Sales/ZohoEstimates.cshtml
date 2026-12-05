@@ -1,0 +1,173 @@
+@page "/Ventas/Propuestas/Zoho"
+@model HNControl.Web.Pages.Sales.ZohoEstimatesModel
+@using HNControl.Web.Pages.Sales
+@using HNControl.Web.Services
+@{
+    ViewData["Title"] = "Estimaciones en Zoho Books";
+    var estimates = Model.Estimates;
+}
+
+<link rel="stylesheet" href="~/css/zoho-billing.css" asp-append-version="true" />
+<div class="zoho-billing">
+    <header class="zb-hero">
+        <div>
+            <h1>Estimaciones en Zoho Books</h1>
+            <p>Consulta folios, descarga sus PDF y vincula estimaciones a Control.</p>
+        </div>
+        @if (Model.CanManage)
+        {
+            <a asp-page="./ProposalCreate" asp-route-clientId="@Model.ClientId" class="btn btn-light"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva estimación</a>
+        }
+    </header>
+
+    <nav class="nav nav-tabs mb-3" aria-label="Origen de las estimaciones">
+        <a class="nav-link" asp-page="./Proposals" asp-route-clientId="@Model.ClientId">Expedientes en Control</a>
+        <a class="nav-link active" aria-current="page" asp-page="./ZohoEstimates" asp-route-clientId="@Model.ClientId">Estimaciones en Zoho Books</a>
+    </nav>
+
+    @if (!Model.Configured)
+    {
+        <section class="zb-card p-4">
+            <h2>Conexión pendiente</h2>
+            <p class="text-secondary">Conecta Zoho Books con el permiso <code>ZohoBooks.estimates.READ</code>.</p>
+            @if (Model.CanConfigure)
+            {
+                <a asp-page="/Admin/System/Configuration" asp-route-tab="zoho" class="btn btn-outline-primary">Configurar Zoho Books</a>
+            }
+        </section>
+    }
+    else
+    {
+        <form method="get" class="zb-card zb-filters" aria-label="Filtros de estimaciones">
+            @if (Model.ClientId.HasValue)
+            {
+                <input asp-for="ClientId" type="hidden" />
+                @if (Model.CustomerOptions.Count > 1)
+                {
+                    <div>
+                        <label asp-for="CustomerId" class="form-label">Cuenta del cliente</label>
+                        <select asp-for="CustomerId" class="form-select" required>
+                            <option value="">Seleccionar</option>
+                            @foreach (var account in Model.CustomerOptions)
+                            {
+                                <option value="@account.Id">@account.Name · @account.Id</option>
+                            }
+                        </select>
+                    </div>
+                }
+            }
+            <div>
+                <label asp-for="Search" class="form-label">Buscar estimación</label>
+                <input asp-for="Search" type="search" class="form-control" maxlength="100" placeholder="Folio, cliente o referencia" />
+            </div>
+            <div>
+                <label asp-for="Status" class="form-label">Estado</label>
+                <select asp-for="Status" class="form-select">
+                    <option value="">Todos</option>
+                    @foreach (var status in ZohoBooksEstimates.EstimateStatusFilters)
+                    {
+                        <option value="@status">@ProposalsModel.ZohoLabel(status)</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label asp-for="From" class="form-label">Emisión desde</label>
+                <input asp-for="From" class="form-control" type="date" />
+            </div>
+            <div>
+                <label asp-for="Until" class="form-label">Emisión hasta</label>
+                <input asp-for="Until" class="form-control" type="date" />
+            </div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button>
+                <a asp-page="./ZohoEstimates" asp-route-clientId="@Model.ClientId" class="btn btn-outline-secondary">Limpiar</a>
+            </div>
+        </form>
+        @if (Model.Error is { } error) { <div class="alert alert-warning" role="alert">@error</div> }
+        @if (Model.MatchError is { } matchError)
+        {
+            <div class="alert alert-warning" role="status">Los vínculos a clientes no están disponibles en esta consulta. @matchError</div>
+        }
+        @if (estimates is not null)
+        {
+            <section class="zb-card" aria-labelledby="estimate-list">
+                <header class="zb-card-heading">
+                    <h2 id="estimate-list">Estimaciones</h2>
+                    <span>Página @Model.PageNumber</span>
+                </header>
+                @if (estimates.Rows.Count == 0)
+                {
+                    <p class="text-secondary p-4 mb-0">No se encontraron estimaciones para estos filtros.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0 zb-invoice-table">
+                            <thead>
+                                <tr><th scope="col">Folio y cliente</th><th scope="col">Estado</th><th scope="col">Emisión</th><th scope="col">Vigencia</th><th scope="col" class="text-end">Total</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in estimates.Rows)
+                                {
+                                    var proposalId = Model.ProposalId(row);
+                                    Model.Clients.TryGetValue(row.CustomerId, out var client);
+                                    <tr>
+                                        <td>
+                                            <strong>@(string.IsNullOrWhiteSpace(row.Number) ? row.Id : row.Number)</strong>
+                                            @if (client is not null)
+                                            {
+                                                <div class="small"><a asp-page="/Clients/Details" asp-route-id="@client.Id">@client.Name · @client.Code</a></div>
+                                            }
+                                            else
+                                            {
+                                                <div class="text-secondary small">@row.Customer</div>
+                                            }
+                                        </td>
+                                        <td><span class="zb-pill @ZohoEstimatesModel.StatusClass(row.Status)">@ProposalsModel.ZohoLabel(row.Status)</span></td>
+                                        <td class="text-nowrap">@(row.Date?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                        <td class="text-nowrap">@(row.ExpiryDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                        <td class="text-nowrap text-end">@(row.Total is { } amount ? $"{amount:N2} {row.Currency}" : "—")</td>
+                                        <td>
+                                            <div class="d-flex gap-1 justify-content-end flex-wrap">
+                                                <a asp-page-handler="Pdf" asp-route-estimateId="@row.Id" class="btn btn-sm btn-outline-secondary" aria-label="Descargar PDF de @row.Number">PDF</a>
+                                                @if (proposalId.HasValue)
+                                                {
+                                                    <a asp-page="./ProposalDetail" asp-route-id="@proposalId" class="btn btn-sm btn-outline-primary">Expediente</a>
+                                                }
+                                                else if (Model.CanManage && client is { RfcVerified: true })
+                                                {
+                                                    <a asp-page="./ProposalDetail" asp-route-clientId="@client.Id" asp-route-estimateId="@row.Id" class="btn btn-sm btn-outline-primary">Vincular</a>
+                                                }
+                                                @if (Model.CanCreateInvoice && row.Status == "accepted" && client is { RfcVerified: true })
+                                                {
+                                                    <a asp-page="/Billing/Create" asp-route-estimateId="@row.Id" asp-route-clientId="@client.Id" class="btn btn-sm btn-primary">Convertir a factura</a>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                @if (Model.PageNumber > 1 || estimates.HasMore)
+                {
+                    <nav aria-label="Páginas de estimaciones" class="zb-pagination">
+                        @if (Model.PageNumber > 1)
+                        {
+                            <a asp-route-pageNumber="@(Model.PageNumber - 1)" asp-route-search="@Model.Search" asp-route-status="@Model.Status"
+                               asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-until="@Model.Until?.ToString("yyyy-MM-dd")"
+                               asp-route-clientId="@Model.ClientId" asp-route-customerId="@Model.CustomerId" class="btn btn-sm btn-outline-secondary">Anterior</a>
+                        }
+                        @if (estimates.HasMore && Model.PageNumber < 2000)
+                        {
+                            <a asp-route-pageNumber="@(Model.PageNumber + 1)" asp-route-search="@Model.Search" asp-route-status="@Model.Status"
+                               asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-until="@Model.Until?.ToString("yyyy-MM-dd")"
+                               asp-route-clientId="@Model.ClientId" asp-route-customerId="@Model.CustomerId" class="btn btn-sm btn-outline-secondary">Siguiente</a>
+                        }
+                    </nav>
+                }
+            </section>
+        }
+    }
+</div>

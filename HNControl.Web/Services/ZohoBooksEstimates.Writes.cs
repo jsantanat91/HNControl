@@ -31,7 +31,11 @@ public sealed class ZohoEstimateLine
 public sealed record ZohoEstimateCustomer(string Id, string Name, string Email, string CurrencyCode);
 
 internal sealed record ZohoCustomerAccount(ZohoBooksCredentials Connection, ZohoEstimateCustomer Customer, string CurrencyId,
-    IReadOnlySet<string> Emails, string Rfc, bool IsActive);
+    IReadOnlySet<string> Emails, string Rfc, bool IsActive)
+{
+    public ZohoInvoiceFiscalProfile FiscalProfile { get; init; } = new("", "", "", "", new Dictionary<string, IReadOnlyList<string>>());
+    public string CompanyName { get; init; } = "";
+}
 
 internal sealed record ZohoCustomerReference(string OrganizationId, string DataCenter, string CustomerId);
 
@@ -68,11 +72,18 @@ public sealed partial class ZohoBooksEstimates
 
     internal static string RequireUniqueRfc(string? value)
     {
-        var normalized = LevantamientoSurveyService.NormalizeId(value);
-        if (normalized is "XAXX010101000" or "XEXX010101000"
-            || !Regex.IsMatch(normalized, @"\A[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}\z", RegexOptions.CultureInvariant))
+        var normalized = ValidOwnRfc(value);
+        if (normalized.Length == 0)
             throw new InvalidOperationException("Captura en la ficha del cliente un RFC propio válido para verificar su cuenta en Zoho Books.");
         return normalized;
+    }
+
+    internal static string ValidOwnRfc(string? value)
+    {
+        var normalized = LevantamientoSurveyService.NormalizeId(value);
+        return normalized is not ("XAXX010101000" or "XEXX010101000")
+            && Regex.IsMatch(normalized, @"\A[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}\z", RegexOptions.CultureInvariant)
+            ? normalized : "";
     }
 
     internal async Task<IReadOnlyList<ZohoEstimateCustomer>> FindCustomersByRfcAsync(string? clientRfc, string? search,
@@ -162,7 +173,8 @@ public sealed partial class ZohoBooksEstimates
         }
         return new(settings, customer, ReadValue(contact, "currency_id"), emails,
             LevantamientoSurveyService.NormalizeId(ReadValue(contact, "tax_reg_no")),
-            string.Equals(ReadValue(contact, "status"), "active", StringComparison.OrdinalIgnoreCase));
+            string.Equals(ReadValue(contact, "status"), "active", StringComparison.OrdinalIgnoreCase))
+            { FiscalProfile = ReadInvoiceFiscalProfile(contact), CompanyName = ReadValue(contact, "company_name") };
     }
 
     internal async Task<ZohoEstimateReceipt> CreateDraftAsync(ZohoCustomerAccount account, ZohoEstimateDraft draft,
@@ -267,8 +279,8 @@ public sealed partial class ZohoBooksEstimates
         }
     }
 
-    private async Task<JsonElement> WriteZohoJsonAsync(ZohoBooksCredentials settings, string endpoint, object value,
-        CancellationToken ct)
+    private async Task<JsonElement> WriteZohoJsonAsync(ZohoBooksCredentials settings, string endpoint, object? value,
+        CancellationToken ct, string scope = "ZohoBooks.estimates.CREATE")
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
@@ -283,13 +295,13 @@ public sealed partial class ZohoBooksEstimates
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, WriteEndpoint(settings, endpoint))
             {
-                Content = JsonContent.Create(value, options: WriteOptions)
+                Content = value is null ? null : JsonContent.Create(value, options: WriteOptions)
             };
             request.Headers.Authorization = new AuthenticationHeaderValue("Zoho-oauthtoken", token);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             using var result = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             if (result.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                throw new ZohoMutationException("Zoho Books no autorizó el cambio. Renueva el token con el permiso ZohoBooks.estimates.CREATE.", false);
+                throw new ZohoMutationException($"Zoho Books no autorizó el cambio. Renueva el token con el permiso {scope}.", false);
             if (result.StatusCode == HttpStatusCode.TooManyRequests)
                 throw new ZohoMutationException("Zoho Books alcanzó su límite de solicitudes. Intenta más tarde.", false);
 

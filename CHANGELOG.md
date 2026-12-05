@@ -1,5 +1,12 @@
 # HN Control — notas de versión
 
+## Web 2.6.13 · 4 de diciembre de 2026
+
+- Crea estimaciones directas o desde Factibilidad. Consulta las estimaciones existentes en Zoho y convierte una aceptada en un borrador vinculado.
+- Crea facturas directas y perfiles mensuales. El perfil recurrente usa las preferencias de envío de Zoho Books.
+- Solicita el timbrado y envío desde el detalle. La validación confirma el UUID devuelto por Zoho. El envío muestra los destinatarios y conserva el intento.
+- Facturas y estimaciones de Zoho se enlazan a Clientes por RFC propio o por nombre único compatible. Renueva el token con `ZohoBooks.invoices.CREATE` y `ZohoBooks.settings.READ` para las altas de facturación.
+
 ## Web 2.6.12 · 4 de diciembre de 2026
 
 - Antes de crear, vincular o enviar estimaciones, comprueba el RFC de la cuenta en Zoho Books contra la ficha del cliente. Si hay varias cuentas verificadas en una búsqueda, confirma el ID que usa la empresa.

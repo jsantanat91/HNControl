@@ -1,15 +1,15 @@
 # Zoho Books y Propuestas de solución
 
-Desde una factibilidad viable en Control puedes armar la estimación y guardarla como borrador en Zoho Books. Zoho asigna su folio y genera su PDF. Al confirmar el envío en Control, Zoho Books entrega el correo. También puedes vincular una estimación anterior por su ID numérico.
+Desde **Propuestas → Nueva estimación** puedes cotizar a un cliente registrado o partir de una factibilidad viable. Zoho Books asigna el folio y genera su PDF. Al confirmar el envío en el expediente, Zoho Books entrega el correo. **Estimaciones en Zoho** muestra también las creadas directamente en Zoho con opción de descargar el PDF y vincularlas a un expediente.
 
 El estado comercial en Zoho y las firmas en Control son independientes. Un estado `accepted` en Zoho no registra las firmas del cliente y de HN en Control.
 
 ## Activar una organización
 
 1. En Zoho Books, confirma el dominio de la cuenta y consulta el ID de la organización en **Manage Organizations**.
-2. En la consola de desarrolladores de esa región, crea un cliente OAuth para el servidor. Para una sola organización se puede usar **Self Client**. Genera un código de autorización con `ZohoBooks.contacts.READ,ZohoBooks.estimates.READ,ZohoBooks.estimates.CREATE,ZohoBooks.invoices.READ`. Canjéalo en el endpoint de tokens de esa región antes de que expire y conserva el `refresh_token` y las credenciales del cliente.
+2. En la consola de desarrolladores de esa región, utiliza el cliente OAuth de HN Control. Genera un código de autorización con `ZohoBooks.contacts.READ,ZohoBooks.estimates.READ,ZohoBooks.estimates.CREATE,ZohoBooks.invoices.READ,ZohoBooks.invoices.CREATE,ZohoBooks.settings.READ`. Canjéalo en el endpoint de tokens de esa región antes de que expire y conserva el `refresh_token` y las credenciales del cliente.
 3. En Control, abre [**Configuración → Zoho Books**](/Admin/System/Configuration?tab=zoho), completa los campos y guarda la conexión. El Client Secret y el Refresh Token se guardan cifrados y permanecen ocultos. Al editar la misma conexión puedes dejar ambos campos en blanco para conservarlos. Si instalaste la integración de lectura anterior, guarda un nuevo token de renovación con los permisos de creación, contactos y facturas.
-4. En **Propuestas → Nueva estimación**, elige una factibilidad viable y captura los conceptos. Control usa el RFC propio de la ficha de HN Control para verificar una cuenta activa de Zoho. Busca por su nombre, correo o ID de cliente en Zoho si aparece con otra razón comercial. Si la búsqueda devuelve varias cuentas con el mismo RFC, comprueba el ID que usa la empresa. El principal y las copias deben estar registrados en ese contacto de Zoho. Comprueba el PDF y los destinatarios antes del envío.
+4. En **Propuestas → Nueva estimación**, elige al cliente y captura los conceptos. Control usa el RFC propio de la ficha de HN Control para verificar una cuenta activa de Zoho. Busca por su nombre, correo o ID de cliente en Zoho si aparece con otra razón comercial. Si la búsqueda devuelve varias cuentas con el mismo RFC, comprueba el ID que usa la empresa. El principal y las copias deben estar registrados en ese contacto de Zoho. Comprueba el PDF y los destinatarios antes del envío.
 
 Una conexión guardada desde Control tiene prioridad sobre las credenciales del servidor. Si ya hay propuestas, se conserva la organización y región de la conexión para mantener válidos los vínculos existentes. Puedes renovar las credenciales de esa organización. Mantén persistente el volumen de llaves de Data Protection (`/app/dp-keys`) al actualizar o recrear el contenedor.
 
@@ -23,7 +23,7 @@ Cuando no hay una conexión guardada desde Control, puedes suministrar la config
 | `HN_ZOHO_BOOKS_ORGANIZATION_ID` | ID numérico de la organización de Books. |
 | `HN_ZOHO_BOOKS_CLIENT_ID` | Identificador del cliente OAuth. |
 | `HN_ZOHO_BOOKS_CLIENT_SECRET` | Secreto del cliente OAuth. |
-| `HN_ZOHO_BOOKS_REFRESH_TOKEN` | Token de renovación autorizado para leer contactos y facturas y para leer, crear y enviar estimaciones. |
+| `HN_ZOHO_BOOKS_REFRESH_TOKEN` | Token autorizado para leer contactos e impuestos y para leer, crear y enviar estimaciones y facturas. |
 
 Para una ejecución fuera de Docker, usa las claves equivalentes `ZohoBooks:DataCenter`, `ZohoBooks:OrganizationId`, `ZohoBooks:ClientId`, `ZohoBooks:ClientSecret` y `ZohoBooks:RefreshToken`, por ejemplo a través de .NET User Secrets en desarrollo.
 
@@ -37,6 +37,12 @@ Para una ejecución fuera de Docker, usa las claves equivalentes `ZohoBooks:Data
 
 ## Facturación
 
-**Facturación** usa la misma organización para consultar folios, estados, pagos y saldos. Descarga el PDF original y, cuando Zoho confirma el timbrado, el XML que corresponde al UUID de la factura. Esta fase opera en modo de consulta. Los cobros y la emisión fiscal se gestionan en Zoho Books. [API de facturas](https://www.zoho.com/books/api/v3/invoices/)
+**Nueva factura** crea un borrador para un cliente con RFC verificado. **Convertir a factura** desde una estimación aceptada de Zoho conserva el vínculo y prepara el borrador. Retenciones y cargos con tratamiento fiscal especial se revisan en Zoho Books. Si el total o la moneda del borrador difieren de la estimación, el detalle solicita corregirlos antes del timbrado. El PDF está disponible desde el detalle. El XML original se habilita cuando Zoho devuelve el UUID confirmado. [API de facturas](https://www.zoho.com/books/api/v3/invoices/)
+
+**Timbrar CFDI** usa la solicitud de validación fiscal que también utiliza HN Store. **Actualizar estado** vuelve a consultar el UUID y el estado de envío directamente en Zoho. Cuando el timbrado está confirmado, puedes revisar los destinatarios y confirmar **Enviar factura**. Si Zoho no confirma una solicitud, el registro evita repetirla y permite comprobar el resultado en el proveedor. La disponibilidad de la validación depende de la organización mexicana, el PAC y los datos fiscales. [Facturación electrónica en Zoho Books México](https://www.zoho.com/es-mx/books/help/e-invoicing/)
+
+**Factura recurrente** crea un perfil mensual en Zoho. También puedes partir del detalle de una factura compatible. Para que Zoho envíe las facturas de ese perfil cada mes, abre sus preferencias y elige **Crear y enviar facturas**. Revisa por separado la configuración fiscal del perfil. [Preferencias de facturas recurrentes](https://www.zoho.com/es-mx/books/help/recurring-invoice/preferences.html)
+
+Las consultas vinculan los documentos existentes con el RFC propio del receptor. Cuando solamente hay datos para cotejar el nombre, se usa una coincidencia única sin RFC en conflicto. Puedes abrir la ficha desde el documento y consultar los folios desde **Datos y facturación**. Para las altas y la conversión se requiere coincidencia fiscal.
 
 [API de estimaciones](https://www.zoho.com/books/api/v3/estimates/) · [API de contactos](https://www.zoho.com/books/api/v3/contacts/) · [OAuth de Zoho Books](https://www.zoho.com/books/api/v3/oauth/) · [Regiones y organizaciones](https://www.zoho.com/books/api/v3/introduction/)

@@ -6,14 +6,12 @@ namespace HNControl.Web.Services;
 
 public sealed partial class SolutionProposalWorkflow
 {
-    public async Task<IReadOnlyList<ZohoEstimateCustomer>> ListZohoCustomersAsync(Guid surveyId, string? search,
+    public async Task<IReadOnlyList<ZohoEstimateCustomer>> ListZohoCustomersAsync(Guid clientId, string? search,
         CancellationToken ct)
     {
-        var survey = await db.LevantamientoSurveys.AsNoTracking().Include(x => x.Client)
-            .SingleOrDefaultAsync(x => x.Id == surveyId, ct);
-        if (survey == null || !CanStart(survey))
-            throw new InvalidOperationException("Selecciona una factibilidad viable con cliente activo.");
-        var client = survey.Client!;
+        var client = await db.Clients.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == clientId && x.IsActive && !x.IsTemporaryLead, ct)
+            ?? throw new InvalidOperationException("Selecciona un cliente activo de HN Control.");
         var previous = string.IsNullOrWhiteSpace(search)
             ? await db.SolutionProposals.AsNoTracking().Where(x => x.ClientId == client.Id && x.ZohoCustomerId != null && x.ZohoCustomerId != "")
                 .OrderByDescending(x => x.CreatedAt).Take(10)
@@ -31,32 +29,54 @@ public sealed partial class SolutionProposalWorkflow
         return ClientContactRouting.Read(stored);
     }
 
-    public async Task<(Guid? Id, string? Error)> CreateAsync(Guid surveyId, ZohoEstimateDraft draft, string? actor,
-        CancellationToken ct)
+    public async Task<(Guid? Id, string? Error)> CreateAsync(Guid? clientId, Guid? surveyId, Guid requestId,
+        ZohoEstimateDraft draft, string? actor, CancellationToken ct)
     {
-        var survey = await db.LevantamientoSurveys.Include(x => x.Client).SingleOrDefaultAsync(x => x.Id == surveyId, ct);
-        if (survey == null || !CanStart(survey) || survey.Client == null)
-            return (null, "Se necesita una factibilidad viable con cliente activo y sin orden histórica.");
-        var activeId = await db.SolutionProposals.Where(p => p.SurveyId == survey.Id && p.VoidedAt == null)
-            .Select(p => (Guid?)p.Id).SingleOrDefaultAsync(ct);
-        if (activeId.HasValue) return (activeId, null);
+        if (requestId == Guid.Empty || string.IsNullOrWhiteSpace(actor))
+            return (null, "Recarga el formulario antes de crear la estimación.");
+
+        LevantamientoSurvey? survey = null;
+        Client? client;
+        if (surveyId is { } linkedSurveyId)
+        {
+            survey = await db.LevantamientoSurveys.Include(x => x.Client)
+                .SingleOrDefaultAsync(x => x.Id == linkedSurveyId, ct);
+            if (survey == null || !CanStart(survey) || (clientId.HasValue && clientId != survey.ClientId))
+                return (null, "Selecciona una factibilidad viable del mismo cliente, sin orden histórica.");
+            client = survey.Client;
+        }
+        else
+        {
+            client = await db.Clients.AsNoTracking().SingleOrDefaultAsync(x => x.Id == clientId, ct);
+        }
+        if (client is not { IsActive: true, IsTemporaryLead: false })
+            return (null, "Selecciona un cliente activo de HN Control.");
+
+        if (await ReadCreateReservationAsync(requestId, client.Id, surveyId, actor, ct) is { } reserved)
+            return reserved;
+        if (surveyId.HasValue)
+        {
+            var activeId = await GetActiveForSurveyAsync(surveyId.Value, ct);
+            if (activeId.HasValue) return (activeId, null);
+        }
         if (ValidateDraft(draft) is { } invalid) return (null, invalid);
 
         ZohoCustomerAccount customer;
         string? recipients;
         try
         {
-            customer = await zoho.GetVerifiedCustomerAsync(draft.CustomerId.Trim(), survey.Client.Rfc, null, null, ct);
+            customer = await zoho.GetVerifiedCustomerAsync(draft.CustomerId.Trim(), client.Rfc, null, null, ct);
             draft.Contacts.Configured = true;
-            recipients = await ClientContactRouting.CaptureAsync(db, survey.Client.Id, draft.Contacts);
-            RequireMatchingRecipients(customer, ClientContactRouting.Resolve(recipients, survey.Client));
+            recipients = await ClientContactRouting.CaptureAsync(db, client.Id, draft.Contacts);
+            RequireMatchingRecipients(customer, ClientContactRouting.Resolve(recipients, client));
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { return (null, ex.Message); }
 
         var proposal = new SolutionProposal
         {
-            SurveyId = survey.Id,
-            ClientId = survey.Client.Id,
+            Id = requestId,
+            SurveyId = surveyId,
+            ClientId = client.Id,
             CreatedByUserId = actor,
             ZohoOrganizationId = customer.Connection.OrganizationId,
             ZohoDataCenter = customer.Connection.DataCenter,
@@ -69,17 +89,27 @@ public sealed partial class SolutionProposalWorkflow
         // Persist the reservation before the external request. Only this request can dispatch the POST.
         proposal.ZohoEstimateId = proposal.ZohoDraftReference;
         proposal.EstimateNumber = proposal.ZohoDraftReference;
-        survey.UpdatedAt = DateTime.UtcNow;
-        survey.UpdatedByUserId = actor;
+        if (survey != null)
+        {
+            survey.UpdatedAt = DateTime.UtcNow;
+            survey.UpdatedByUserId = actor;
+        }
         db.SolutionProposals.Add(proposal);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException)
         {
+            if (await ReadCreateReservationAsync(requestId, client.Id, surveyId, actor, ct) is { } concurrent)
+                return concurrent;
             return (null, "La factibilidad cambió mientras se preparaba la propuesta. Recarga la página.");
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex)
         {
-            return (null, "Ya hay una propuesta vigente para esta factibilidad. Recarga la página.");
+            if (await ReadCreateReservationAsync(requestId, client.Id, surveyId, actor, ct) is { } concurrent)
+                return concurrent;
+            if (surveyId.HasValue && await GetActiveForSurveyAsync(surveyId.Value, ct) is { } activeId)
+                return (activeId, null);
+            if (ex.InnerException is not PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }) throw;
+            return (null, "Otra solicitud ya reservó esta estimación. Recarga la página.");
         }
 
         ZohoEstimateReceipt receipt;
@@ -101,6 +131,25 @@ public sealed partial class SolutionProposalWorkflow
         var pdfError = await SyncAsync(proposal.Id, ct);
         return (proposal.Id, pdfError);
     }
+
+    private async Task<(Guid? Id, string? Error)?> ReadCreateReservationAsync(Guid requestId, Guid clientId,
+        Guid? surveyId, string actor, CancellationToken ct)
+    {
+        var reservation = await db.SolutionProposals.AsNoTracking().Where(p => p.Id == requestId)
+            .Select(p => new { p.Id, p.ClientId, p.SurveyId, p.CreatedByUserId, p.ZohoStatus, p.VoidReason })
+            .SingleOrDefaultAsync(ct);
+        if (reservation == null) return null;
+        if (reservation.ClientId != clientId || reservation.SurveyId != surveyId || reservation.CreatedByUserId != actor)
+            return (null, "Recarga el formulario para generar una nueva referencia.");
+        if (reservation.ZohoStatus == "rejected")
+            return (null, reservation.VoidReason ?? "Zoho Books rechazó la creación.");
+        return (reservation.Id, reservation.ZohoStatus == "creating"
+            ? "La creación sigue pendiente de confirmación. Sincroniza la estimación si aún no aparece el folio." : null);
+    }
+
+    private Task<Guid?> GetActiveForSurveyAsync(Guid surveyId, CancellationToken ct) =>
+        db.SolutionProposals.AsNoTracking().Where(p => p.SurveyId == surveyId && p.VoidedAt == null)
+            .Select(p => (Guid?)p.Id).SingleOrDefaultAsync(ct);
 
     public async Task<string?> SendAsync(Guid id, string? actor, CancellationToken ct)
     {
