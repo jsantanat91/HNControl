@@ -29,10 +29,17 @@ public sealed class SupportTicketsApi(HttpClient http, IConfiguration config)
     public sealed record CreatedTicket(Ticket Ticket, bool Reused);
     public sealed record CreateRequest(string Subject, string Description, string Category, string Priority, string ContactId,
         Guid? ServiceId, string ActorName);
-
-    public static bool IsAvailable(IConfiguration config) => ReadRoot(config) is not null && ReadKey(config) is not null;
+    public sealed record Contact(string? Name, string? Email, string? Phone, string? Role);
+    private sealed record ContactList(IReadOnlyList<Contact> Contacts);
 
     public Uri? TicketUrl(long ticketId) => root is not null && ticketId > 0 ? new Uri(root, $"admin?ticket={ticketId}") : null;
+
+    public async Task<IReadOnlyList<Contact>> ContactsAsync(Guid clientId, CancellationToken ct)
+    {
+        const string failure = "No se pudieron consultar los contactos de HN Support. Vuelve a intentar.";
+        var list = await SendAsync<ContactList>(HttpMethod.Get, $"{ClientPath(clientId)}/contacts", ct, failure: failure);
+        return list.Contacts ?? throw new SupportTicketsException(failure);
+    }
 
     public async Task<TicketList> ListAsync(Guid clientId, int page, string? status, CancellationToken ct)
     {
@@ -64,7 +71,8 @@ public sealed class SupportTicketsApi(HttpClient http, IConfiguration config)
         return result;
     }
 
-    private async Task<T> SendAsync<T>(HttpMethod method, string path, CancellationToken ct, CreateRequest? input = null, Guid? requestId = null)
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, CancellationToken ct, CreateRequest? input = null,
+        Guid? requestId = null, string? failure = null)
     {
         if (root is null || key is null) throw new SupportTicketsException("La conexión con HN Support está pendiente de configuración.");
         using var request = new HttpRequestMessage(method, new Uri(root, path));
@@ -78,24 +86,28 @@ public sealed class SupportTicketsApi(HttpClient http, IConfiguration config)
             if (response.StatusCode == HttpStatusCode.NotFound)
                 throw new SupportTicketsException("No se encontró el vínculo de este cliente o el ticket en Support. Verifica la sincronización del directorio.", true);
             if (response.StatusCode == HttpStatusCode.Conflict)
-                throw new SupportTicketsException("Support rechazó el contacto, el servicio o una solicitud ya usada. Verifica el directorio y el folio antes de reintentar.");
+                throw new SupportTicketsException(failure is not null
+                    ? "Verifica que la empresa esté activa en el directorio de HN Support y vuelve a intentar."
+                    : "Support rechazó el contacto, el servicio o una solicitud ya usada. Verifica el directorio y el folio antes de reintentar.");
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
                 throw new SupportTicketsException("Support requiere una credencial de integración válida.");
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType != "application/json")
-                throw new SupportTicketsException(Failure(method));
-            return await response.Content.ReadFromJsonAsync<T>(Json, ct) ?? throw new SupportTicketsException(Failure(method));
+                throw new SupportTicketsException(failure ?? Failure(method));
+            return await response.Content.ReadFromJsonAsync<T>(Json, ct) ?? throw new SupportTicketsException(failure ?? Failure(method));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException or JsonException or NotSupportedException)
         {
-            throw new SupportTicketsException(Failure(method));
+            throw new SupportTicketsException(failure ?? Failure(method));
         }
     }
 
     private static bool IsTicket(Ticket? ticket) => ticket is { Id: > 0 } && !string.IsNullOrWhiteSpace(ticket.Number)
         && !string.IsNullOrWhiteSpace(ticket.Subject);
 
-    private static string PathFor(Guid clientId) => clientId != Guid.Empty
-        ? $"api/integrations/control/clients/{clientId:D}/tickets" : throw new ArgumentException("El cliente es inválido.", nameof(clientId));
+    private static string PathFor(Guid clientId) => $"{ClientPath(clientId)}/tickets";
+
+    private static string ClientPath(Guid clientId) => clientId != Guid.Empty
+        ? $"api/integrations/control/clients/{clientId:D}" : throw new ArgumentException("El cliente es inválido.", nameof(clientId));
 
     private static string Failure(HttpMethod method) => method == HttpMethod.Post
         ? "Support no confirmó el alta. Conservamos este formulario para que puedas reintentar con la misma solicitud."

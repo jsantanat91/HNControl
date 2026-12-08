@@ -17,16 +17,19 @@ public class DetailsModel : PageModel
     private readonly IConfiguration _cfg;
     private readonly IActionAccessService _actions;
     private readonly IClientPortalAccessService _portalAccess;
+    private readonly SupportTicketsApi _support;
     public DetailsModel(
         ApplicationDbContext db,
         IConfiguration cfg,
         IActionAccessService actions,
-        IClientPortalAccessService portalAccess)
+        IClientPortalAccessService portalAccess,
+        SupportTicketsApi support)
     {
         _db = db;
         _cfg = cfg;
         _actions = actions;
         _portalAccess = portalAccess;
+        _support = support;
     }
 
     public Client? Client { get; set; }
@@ -70,7 +73,8 @@ public class DetailsModel : PageModel
     public bool CanViewProjectActivity { get; private set; }
     public bool CanViewProposals { get; private set; }
     public bool CanViewBilling { get; private set; }
-    public bool CanViewSupport => Client is { IsTemporaryLead: false } && SupportTicketsApi.IsAvailable(_cfg);
+    public bool CanViewSupport => Client is { IsTemporaryLead: false } && _support.IsConfigured;
+    public bool CanSyncSupportContacts => CanViewSupport && CanEdit && Client is { IsActive: true };
     public int ProjectCount { get; private set; }
     public int ProposalCount { get; private set; }
     public record ProjectRow(Guid Id, string Title, ProjectStatus Status);
@@ -233,6 +237,35 @@ public class DetailsModel : PageModel
             .ToListAsync();
 
         await LoadContactsAsync(id);
+    }
+
+    public async Task<IActionResult> OnPostSyncSupportContactsAsync(Guid id, CancellationToken ct)
+    {
+        var canEdit = AppRoles.IsGlobalAdmin(User) || await _actions.HasActionAsync(User, AppActions.ClientsEdit);
+        if (!canEdit || !await CanAccessClientAsync(id)) return Forbid();
+        if (!await _db.Clients.AnyAsync(x => x.Id == id && x.IsActive && !x.IsTemporaryLead, ct)) return NotFound();
+
+        try
+        {
+            var contacts = await _support.ContactsAsync(id, ct);
+            var added = await ClientContactDirectory.ImportSupportAsync(_db, id, contacts, ct);
+            if (added is null) return NotFound();
+            TempData["ClientDetailsInfo"] = added switch
+            {
+                0 => "No hay contactos nuevos de HN Support para esta empresa.",
+                1 => "Se agregó 1 contacto de HN Support.",
+                _ => $"Se agregaron {added} contactos de HN Support."
+            };
+            TempData["ClientDetailsInfoType"] = added > 0 ? "success" : "info";
+        }
+        catch (SupportTicketsException ex)
+        {
+            TempData["ClientDetailsInfo"] = ex.NotFound ? "La empresa todavía no aparece en el directorio de HN Support." : ex.Message;
+            TempData["ClientDetailsInfoType"] = "warning";
+        }
+
+        return RedirectToPage("/Clients/Details", pageHandler: null,
+            routeValues: new { id, panel = Request.Query["panel"] == "1" ? "1" : null }, fragment: "client-contacts");
     }
 
     public async Task<IActionResult> OnPostAddContactAsync(Guid id)

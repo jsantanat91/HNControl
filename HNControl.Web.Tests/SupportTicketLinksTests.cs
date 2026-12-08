@@ -93,6 +93,44 @@ internal static class SupportTicketLinksTests
             && fixture.Writes == 2 && fixture.RequestIds.Distinct().Single() == retry.Input.RequestId.ToString()
             && fixture.LastContact == contact.Id.ToString() && fixture.LastService == ownService.Id,
             "Tickets Support: el reintento usa la misma clave y abre el folio recuperado");
+
+        var mainOnly = new Client { Name = "Empresa con correo principal", ClientCode = "HN-TEST-03", IsActive = true,
+            Email = "principal@example.test", ContactName = "Titular" };
+        db.Add(mainOnly);
+        await db.SaveChangesAsync(ct);
+        fixture.ContactClient = mainOnly.Id;
+        DetailsModel ContactPage(ClaimsPrincipal user, params string[] keys)
+        {
+            var context = new DefaultHttpContext { User = user };
+            context.Request.QueryString = new("?panel=1");
+            return new DetailsModel(db, settings, new TestActions(keys), null!, support)
+            {
+                PageContext = new PageContext { HttpContext = context },
+                TempData = new TempDataDictionary(context, new ClientCommunicationTests.MemoryTempData())
+            };
+        }
+
+        var blocked = ContactPage(denied.User, AppActions.ClientsViewOwn, AppActions.ClientsEdit);
+        var viewOnly = ContactPage(owner.User, AppActions.ClientsView);
+        check(await blocked.OnPostSyncSupportContactsAsync(mainOnly.Id, ct) is ForbidResult
+            && await viewOnly.OnPostSyncSupportContactsAsync(mainOnly.Id, ct) is ForbidResult && fixture.ContactReads == 0,
+            "Contactos Support: se requiere permiso de edición sobre la empresa antes de consultar");
+        var editorProfile = ContactPage(editor.User);
+        var result = await editorProfile.OnPostSyncSupportContactsAsync(mainOnly.Id, ct);
+        var imported = await db.ClientContacts.SingleAsync(x => x.ClientId == mainOnly.Id, ct);
+        check(result is RedirectToPageResult contactRedirect && contactRedirect.Fragment == "client-contacts"
+            && contactRedirect.RouteValues?["panel"] as string == "1" && fixture.ContactReads == 1
+            && imported.Name == "Mesa técnica" && imported.Email == "mesa@example.test" && imported.Phone == "5550000000"
+            && imported.Role == "Sistemas" && !imported.IsPrimary,
+            "Contactos Support: importa una vez, omite el correo principal y los inválidos, y vuelve a la pestaña del modal");
+        check(await editorProfile.OnPostSyncSupportContactsAsync(mainOnly.Id, ct) is RedirectToPageResult
+            && await db.ClientContacts.CountAsync(x => x.ClientId == mainOnly.Id, ct) == 1
+            && editorProfile.TempData["ClientDetailsInfo"] as string == "No hay contactos nuevos de HN Support para esta empresa.",
+            "Contactos Support: repetir la sincronización conserva el registro existente");
+        check(await editorProfile.OnPostSyncSupportContactsAsync(other.Id, ct) is RedirectToPageResult
+            && await db.ClientContacts.CountAsync(x => x.ClientId == other.Id, ct) == 1
+            && editorProfile.TempData["ClientDetailsInfoType"] as string == "warning",
+            "Contactos Support: empresa sin vínculo produce aviso sin modificar contactos");
     }
 
     private sealed class TestActions(string[] keys) : IActionAccessService
@@ -106,6 +144,8 @@ internal static class SupportTicketLinksTests
         public bool BreakOnce { get; set; }
         public int Calls { get; private set; }
         public int Writes { get; private set; }
+        public Guid ContactClient { get; set; }
+        public int ContactReads { get; private set; }
         public string? LastContact { get; private set; }
         public Guid? LastService { get; private set; }
         public string? LastKey { get; private set; }
@@ -115,6 +155,18 @@ internal static class SupportTicketLinksTests
         {
             Calls++;
             LastKey = request.Headers.GetValues(SupportTicketsApi.KeyHeader).Single();
+            if (request.RequestUri?.Host == "support.hubnet-solutions.net" && request.Method == HttpMethod.Get
+                && request.RequestUri.AbsolutePath == $"/api/integrations/control/clients/{ContactClient:D}/contacts")
+            {
+                ContactReads++;
+                return Json(new { contacts = new[]
+                {
+                    new { name = "Nombre distinto", email = "PRINCIPAL@EXAMPLE.TEST", phone = "", role = "" },
+                    new { name = " Mesa técnica ", email = " mesa@example.test ", phone = " 5550000000 ", role = "Sistemas" },
+                    new { name = "Mesa duplicada", email = "MESA@example.test", phone = "", role = "" },
+                    new { name = "Inválido", email = "Nombre <otro@example.test>", phone = "", role = "" }
+                } });
+            }
             if (request.RequestUri?.Host != "support.hubnet-solutions.net" || !request.RequestUri.AbsolutePath.StartsWith($"/api/integrations/control/clients/{clientId:D}/tickets", StringComparison.Ordinal))
                 return new(HttpStatusCode.NotFound);
             var ticket = new { id = 8, number = "HN-0008", subject = "Solicitud verificada", status = "OPEN", priority = "MEDIUM" };

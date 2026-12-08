@@ -1,5 +1,10 @@
 # HN Control — notas de versión
 
+## Web 2.6.16 · 8 de diciembre de 2026
+
+- **Clientes → Contactos → Sincronizar desde Support** agrega los contactos verificados de esa empresa y evita duplicados por correo.
+- La pestaña **Soporte** incluye folios históricos con una relación verificable al cliente, incluso si se abrieron sin seleccionar un servicio.
+
 ## Web 2.6.15 · 5 de diciembre de 2026
 
 - Pestaña **Soporte** por cliente para consultar y abrir tickets con folio único en HN Support.
