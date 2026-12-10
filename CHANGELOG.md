@@ -1,5 +1,11 @@
 # HN Control — notas de versión
 
+## Web 2.6.20 · 10 de diciembre de 2026
+
+- API comercial de solo lectura para HN Check-In: búsqueda paginada de clientes, contratos y resumen local de facturación.
+- Autenticación Bearer independiente con comparación de tiempo constante, deshabilitada por defecto y sin acceso por sesión web.
+- Vinculación verificable de cliente/contrato, sin modificar facturas ni pagos. [Configuración y contrato API](docs/checkin-integration-2.6.20.md).
+
 ## Web 2.6.19 · 10 de diciembre de 2026
 
 - Factibilidades en tarjetas adaptables y dictamen con acciones separadas y estados de selección visibles.

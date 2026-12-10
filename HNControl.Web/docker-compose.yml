@@ -14,6 +14,8 @@ services:
       PublicLinks__BaseUrl: "https://control.hubnet-solutions.net"
       SupportIntegration__ApiKey: "${HN_SUPPORT_INTEGRATION_KEY:-}"
       SupportIntegration__SourceId: "hn-support"
+      CheckInIntegration__Enabled: "${HN_CHECKIN_INTEGRATION_ENABLED:-false}"
+      CheckInIntegration__ApiKey: "${HN_CHECKIN_INTEGRATION_KEY:-}"
       SupportTickets__BaseUrl: "${HN_SUPPORT_TICKETS_BASE_URL:-https://support.hubnet-solutions.net}"
       SupportTickets__ApiKey: "${HN_SUPPORT_TICKETS_KEY:-}"
       LevantamientoIntegration__ApiKey: "${HN_LEVANTAMIENTO_INTEGRATION_KEY:-}"

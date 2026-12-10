@@ -3,9 +3,14 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.19";
+    public const string Version = "2.6.20";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.20", new DateOnly(2026, 12, 10), "Enlace comercial con HN Check-In", new[]
+        {
+            new ReleaseChange("Integraciones", "API de solo lectura para vincular clientes y contratos con HN Check-In mediante identificadores estables."),
+            new ReleaseChange("Seguridad", "Credencial independiente, habilitación explícita, consultas limitadas y resúmenes comerciales sin datos bancarios o biométricos.")
+        }),
         new ReleaseNote("2.6.19", new DateOnly(2026, 12, 10), "Factibilidad y clientes de Zoho Books", new[]
         {
             new ReleaseChange("Factibilidad", "Levantamientos en tarjetas adaptables y dictamen con controles más claros y separados."),

@@ -5,6 +5,14 @@ using HNControl.Web.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
 
+if (args.FirstOrDefault() == "--checkin-integration")
+{
+    var checks = 0;
+    await CheckInIntegrationTests.RunAsync((ok, label) => { if (!ok) throw new Exception("FAIL: " + label); checks++; Console.WriteLine("PASS: " + label); });
+    Console.WriteLine($"All {checks} Check-In integration checks passed.");
+    return;
+}
+
 if (args.FirstOrDefault() == "--zoho-contact-sync")
 {
     var checks = 0;
@@ -246,6 +254,7 @@ await EngineeringNotificationSettingsTests.RunAsync(Check);
 await ServiceOrderCreationNotificationTests.RunAsync(Check);
 await ServiceOrderCreationPathsTests.RunAsync(Check);
 await SupportIntegrationTests.RunAsync(Check);
+await CheckInIntegrationTests.RunAsync(Check);
 await SupportTicketLinksTests.RunAsync(Check);
 await InternalDocumentsTests.RunAsync(Check);
 await SgsiRegistryTests.RunAsync(Check);

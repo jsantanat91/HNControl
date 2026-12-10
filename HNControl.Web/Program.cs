@@ -123,6 +123,7 @@ builder.Services.AddAuthorization(options =>
 });
 builder.Services.AddControllers();
 builder.Services.AddScoped<SupportIntegrationAuth>();
+builder.Services.AddScoped<CheckInIntegrationAuth>();
 builder.Services.AddHttpClient<SupportTicketsApi>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(12);
@@ -204,6 +205,7 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddFixedWindowLimiter("support-integration", o => { o.PermitLimit = 240; o.Window = TimeSpan.FromMinutes(1); o.QueueLimit = 0; });
+    options.AddFixedWindowLimiter("checkin-integration", o => { o.PermitLimit = 120; o.Window = TimeSpan.FromMinutes(1); o.QueueLimit = 0; });
     options.AddFixedWindowLimiter("levantamiento-integration", o => { o.PermitLimit = 60; o.Window = TimeSpan.FromMinutes(1); o.QueueLimit = 0; });
     options.AddPolicy("public-quotes", context => context.Request.Method != "POST"
         ? RateLimitPartition.GetNoLimiter("read")
