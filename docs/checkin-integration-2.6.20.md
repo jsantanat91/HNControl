@@ -1,10 +1,10 @@
 # HN Control → HN Check-In · API comercial v1
 
-Web **2.6.20**, rama `jsantana/checkin-integration-api`. Control es el maestro comercial y de facturación; Check-In es operativo. Esta API **solo lee**. No emite, cancela ni paga facturas; no recibe empleados, rostros, huellas ni evidencias. No requiere SQL ni migraciones nuevas.
+Web **2.6.20**, publicada en `master`. La rama `jsantana/checkin-integration-api` se conserva como referencia de la integración inicial. Control es el maestro comercial y de facturación; Check-In es operativo. Esta API **solo lee**. No emite, cancela ni paga facturas; no recibe empleados, rostros, huellas ni evidencias. No requiere SQL ni migraciones nuevas.
 
 ## Activar en producción
 
-1. Desplegar esta rama/version de Control por el procedimiento habitual, conservando volúmenes, secretos y base existente. No publicar PostgreSQL ni cambiar la rama actual de producción hasta la ventana aprobada.
+1. Desplegar Control desde `master` con Web 2.6.20 o posterior por el procedimiento habitual, conservando volúmenes, secretos y base existente. Probar primero en staging y realizar la actualización de producción durante la ventana aprobada. No publicar PostgreSQL.
 2. Crear un secreto aleatorio de al menos 32 caracteres (recomendado: `openssl rand -hex 32`). No reutilizar tokens de Support, sesiones, contraseñas de usuario ni la clave JWT.
 3. En el stack de Control configurar `HN_CHECKIN_INTEGRATION_ENABLED=true` y `HN_CHECKIN_INTEGRATION_KEY=<secreto>`. El compose los entrega como `CheckInIntegration__Enabled` y `CheckInIntegration__ApiKey`. Sin compose, usar directamente esas dos variables .NET. La clave admite 32–512 caracteres y no se guarda en el repositorio ni en formularios web.
 4. Configurar la misma clave exclusivamente en el **backend maestro** de Check-In. Nunca entregarla al navegador, APK ni contenedores operativos de clientes. Esta credencial de plataforma permite buscar el directorio comercial de Control y **no es una credencial por tenant**.
@@ -78,7 +78,7 @@ Mismos límites de página. Cliente inexistente o prospecto: `404`. Incluye cont
 {"apiVersion":1,"customer":{"id":"b8e5e1ec-81fa-49e1-869b-f7440970d96f","code":"HN-1000","name":"Empresa demostración","status":"active"},"contract":{"id":"889d9929-9c89-4dfc-b309-412129cd68df","customerId":"b8e5e1ec-81fa-49e1-869b-f7440970d96f","reference":"CON-1000","serviceId":"889d9929-9c89-4dfc-b309-412129cd68df","serviceName":"HN Check-In Corporate","serviceType":"Otro","status":"active","startDate":null,"endDate":null,"branch":"Matriz","billing":{"status":"not_configured","planCount":0,"activePlanCount":0,"hasUnpaidIssuedInvoices":false,"lastIssuedAt":null}},"fetchedAt":"2026-12-10T12:00:00Z"}
 ```
 
-`404` si cualquiera no existe o si el contrato pertenece a otro cliente. El maestro Check-In debe verificar esta ruta al guardar el vínculo y aceptar altas nuevas solo con cliente `active` y contrato `active`, guardando ambos GUID y el tenant correspondiente. **Control no elige los módulos de Check-In**: los asigna explícitamente el superadmin de plataforma. Un error de red o un resumen de facturación no debe suspender ni borrar automáticamente datos/operación. Validar manualmente los cambios comerciales antes de cambiar una licencia.
+`404` si cualquiera no existe o si el contrato pertenece a otro cliente. El maestro Check-In debe verificar esta ruta al guardar el vínculo, conservando ambos GUID y el tenant correspondiente. Puede vincular un contrato histórico o inactivo para trazabilidad si muestra su estado y fecha de verificación; ese vínculo no autoriza la activación del tenant o sus módulos. **Control no elige los módulos de Check-In**: los asigna explícitamente el superadmin de plataforma después de la revisión comercial. Un error de red o un resumen de facturación no debe suspender ni borrar automáticamente datos/operación. Validar manualmente los cambios comerciales antes de cambiar una licencia.
 
 ## Rotación, revocación y comprobación
 
