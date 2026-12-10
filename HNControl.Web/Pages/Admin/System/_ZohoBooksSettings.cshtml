@@ -66,7 +66,7 @@
         <section class="card shadow-soft" aria-labelledby="zoho-test-heading">
             <div class="card-body p-4">
                 <h2 class="h6" id="zoho-test-heading">Probar conexión</h2>
-                <p class="small text-muted">Comprueba la conexión consultando los clientes de Zoho. Agrega un ID para verificar también el PDF de una estimación.</p>
+                <p class="small text-muted">Comprueba los permisos de lectura consultando los clientes de Zoho. Agrega un ID para verificar también el PDF de una estimación.</p>
                 <form asp-page="./ZohoBooks" asp-page-handler="Test" method="post">
                     <label asp-for="EstimateId" class="form-label">ID de una estimación <span class="small text-muted">opcional</span></label>
                     <input class="form-control mb-3" asp-for="EstimateId" inputmode="numeric" pattern="[0-9]+" maxlength="32" />
@@ -79,11 +79,13 @@
                 <h2 class="h6" id="zoho-oauth-heading">Generar credenciales</h2>
                 <ol class="small text-muted ps-3 mb-3">
                     <li>Localiza el ID en «Gestionar organizaciones» de Zoho Books.</li>
-                    <li>Crea un cliente OAuth en la consola de Zoho de tu región y obtén Client ID y Client Secret.</li>
-                    <li>Genera el Refresh Token con los permisos de Propuestas y Facturación listados abajo.</li>
+                    <li>Usa el cliente OAuth de HN Control en la consola de Zoho de tu región.</li>
+                    <li>Genera un Refresh Token que incluya los permisos de abajo y los adicionales que ya uses en HN Control.</li>
                 </ol>
                 <ul class="small ps-3 mb-3">
                     <li><code>ZohoBooks.contacts.READ</code></li>
+                    <li><code>ZohoBooks.contacts.CREATE</code> para dar de alta clientes.</li>
+                    <li><code>ZohoBooks.contacts.UPDATE</code> para actualizar sus datos fiscales.</li>
                     <li><code>ZohoBooks.estimates.READ</code></li>
                     <li><code>ZohoBooks.estimates.CREATE</code></li>
                     <li><code>ZohoBooks.invoices.READ</code></li>

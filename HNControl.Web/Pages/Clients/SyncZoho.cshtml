@@ -18,7 +18,11 @@
         <div class="alert alert-warning" role="alert">@error</div>
         @if (error.Contains("ZohoBooks.contacts.", StringComparison.Ordinal))
         {
-            <p class="text-muted">En Configuración de Zoho Books, renueva la autorización con <code>ZohoBooks.contacts.READ</code> y el permiso de escritura indicado para esta operación.</p>
+            <p class="text-muted">Genera un Refresh Token con los permisos anteriores y agrega <code>ZohoBooks.contacts.CREATE</code> y <code>ZohoBooks.contacts.UPDATE</code> para sincronizar clientes.</p>
+            @if (AppRoles.IsGlobalAdmin(User))
+            {
+                <p><a asp-page="/Admin/System/Configuration" asp-route-tab="zoho">Abrir configuración de Zoho Books</a></p>
+            }
         }
     }
     @if (review == null || review.Mode == "pending")
