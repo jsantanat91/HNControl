@@ -1,5 +1,6 @@
 using HNControl.Web.Data;
 using HNControl.Web.Models;
+using HNControl.Web.Services.SecurityManagement;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,7 +13,12 @@ namespace HNControl.Web.Pages.Admin.Security.Roles;
 public class IndexModel : PageModel
 {
     private readonly ApplicationDbContext _db;
-    public IndexModel(ApplicationDbContext db) => _db = db;
+    private readonly SgsiAuditWriter _audit;
+    public IndexModel(ApplicationDbContext db, SgsiAuditWriter audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
 
     public List<Row> Roles { get; set; } = new();
     public List<AuditRow> Audit { get; set; } = new();
@@ -121,7 +127,9 @@ public class IndexModel : PageModel
             Details = $"Rol clonado desde plantilla: {preset.Value.Name}"
         });
 
-        await _db.SaveChangesAsync();
+        var entry = _audit.Add(User, "Control", "Role.Changed", role.Id.ToString("D"));
+        await _db.SaveChangesAsync(HttpContext.RequestAborted);
+        _audit.LogPersisted(entry);
         TempData["Success"] = $"Plantilla '{preset.Value.Name}' clonada como '{role.Name}'.";
         return RedirectToPage();
     }

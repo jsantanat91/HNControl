@@ -1,0 +1,154 @@
+@model HNControl.Web.Pages.SecurityManagement.OperationsModel
+@using static HNControl.Web.Pages.SecurityManagement.OperationsModel
+@{
+    var item = Model.Selected!;
+    var fields = Model.Input.Details;
+    var canEdit = item.Status == SgsiOperationStatus.Open && Model.Access.Edit;
+    var canReview = item.Status == SgsiOperationStatus.InReview && Model.Access.Approve;
+    var isChange = item.Kind == SgsiOperationKind.ProductionChange;
+    var canClose = Model.Access.Approve && (isChange ? item.Status == SgsiOperationStatus.Approved : canReview);
+    string? Interval(int? value) => value.HasValue ? $"{value} min" : null;
+    string? AccessLabel(SgsiAccessCheck? check) => check switch
+    {
+        SgsiAccessCheck.Reviewed => "Revisado", SgsiAccessCheck.Revoked => "Revocado", SgsiAccessCheck.NotApplicable => "No aplica", _ => null
+    };
+    var facts = new List<(string Label, string? Text)>
+    {
+        ("Responsable", item.Owner), ("Fecha límite", item.DueOn.ToString("dd/MM/yyyy")),
+        ("Descripción y alcance", item.Description)
+    };
+    string? date = fields.EventOn?.ToString("dd/MM/yyyy");
+    switch (item.Kind)
+    {
+        case SgsiOperationKind.Incident:
+            facts.AddRange([("Fecha de detección", date), ("Gravedad", fields.Severity), ("Impacto", fields.Impact),
+                ("Contención y recuperación", fields.Containment), ("Cliente", item.ClientLabel), ("Folio de HN Support", item.SupportFolio)]);
+            break;
+        case SgsiOperationKind.ProductionChange:
+            facts.AddRange([("Fecha prevista de implementación", date), ("Versión", fields.Release), ("Commit", fields.Commit),
+                ("Pruebas y resultados", fields.Tests), ("Plan de reversión", fields.Rollback)]);
+            break;
+        case SgsiOperationKind.Continuity:
+            facts.AddRange([("Fecha del ejercicio", date), ("RPO objetivo", Interval(fields.RpoTarget)), ("RPO medido", Interval(fields.RpoActual)),
+                ("RTO objetivo", Interval(fields.RtoTarget)), ("RTO medido", Interval(fields.RtoActual)), ("Resultado y evidencia", fields.Findings)]);
+            break;
+        case SgsiOperationKind.AccessReview:
+            string? accessMode = fields.AccessMode switch
+            {
+                SgsiAccessReviewMode.Periodic => "Revisión periódica", SgsiAccessReviewMode.Offboarding => "Baja de acceso", _ => null
+            };
+            facts.AddRange([("Fecha de revisión", date), ("Tipo de revisión", accessMode), ("Persona o alcance", fields.AccessSubject),
+                ("HN Control", AccessLabel(fields.ControlAccess)), ("HN Support", AccessLabel(fields.SupportAccess)),
+                ("OpenProject", AccessLabel(fields.OpenProjectAccess)), ("Nextcloud", AccessLabel(fields.NextcloudAccess)),
+                ("Sesiones y tokens", AccessLabel(fields.TokenAccess)), ("Evidencia de la verificación", fields.Findings)]);
+            break;
+        default:
+            var corrective = item.Kind == SgsiOperationKind.CorrectiveAction;
+            facts.AddRange([("Fecha del ejercicio", date), (corrective ? "Causa" : "Resultados y hallazgos", fields.Findings),
+                (corrective ? "Plan de corrección" : "Acuerdos y seguimiento", fields.ActionPlan)]);
+            break;
+    }
+}
+<section class="card sgsi-ops-card" aria-labelledby="sgsi-explainer-title">
+    <div class="card-header sgsi-ops-record-header">
+        <div>
+            <p class="sgsi-ops-kicker mb-1">@KindLabel(item.Kind)</p>
+            <h2 class="h4 mb-0" id="sgsi-explainer-title">@item.Title</h2>
+        </div>
+        <span class="sgsi-ops-badge" data-status="@item.Status">@StatusLabel(item.Status)</span>
+    </div>
+    <div class="card-body">
+        <dl class="sgsi-ops-facts">
+            @foreach (var (label, value) in facts.Where(x => !string.IsNullOrWhiteSpace(x.Text)))
+            {
+                <div>
+                    <dt>@label</dt>
+                    <dd>@value</dd>
+                </div>
+            }
+            @if (Model.Source is { } source)
+            {
+                <div><dt>Expediente de origen</dt><dd><a asp-page="./Operations" asp-route-id="@source.Id">@source.Label</a></dd></div>
+            }
+            @if (Model.SelectedEvidence is { } evidence)
+            {
+                <div><dt>Evidencia interna</dt><dd><a asp-page="/InternalDocuments/Details" asp-route-id="@evidence.DocumentId" asp-route-revisionId="@evidence.RevisionId">@evidence.Title · revisión @evidence.Number</a></dd></div>
+            }
+            @if (item.Outcome is { } outcome)
+            {
+                <div><dt>Resultado del cierre</dt><dd>@OutcomeLabel(outcome)</dd></div>
+                <div><dt>Evidencia de cierre</dt><dd>@item.ClosureEvidence</dd></div>
+            }
+        </dl>
+        @if (canEdit)
+        {
+            <div class="sgsi-ops-actions border-top pt-3 mt-3">
+                <a class="btn btn-outline-primary" asp-page="./Operations" asp-route-id="@item.Id" asp-route-edit="true">Editar borrador</a>
+                <form method="post" asp-page-handler="Transition" asp-route-id="@item.Id">
+                    <input type="hidden" name="revision" value="@item.Revision" />
+                    <button type="submit" name="transition" value="submit" class="btn btn-primary">Enviar a revisión</button>
+                </form>
+            </div>
+        }
+        @if (canReview || canClose)
+        {
+            var actionsId = "sgsi-review-title";
+            <section class="sgsi-ops-reference mt-3" aria-labelledby="@actionsId">
+                <h3 id="@actionsId" class="h6 mb-3">@(canReview ? "Decisión de revisión" : "Cierre del cambio")</h3>
+                <form method="post" asp-page-handler="Transition" asp-route-id="@item.Id">
+                    <input type="hidden" name="revision" value="@item.Revision" />
+                    @if (canClose)
+                    {
+                        <div class="mb-3">
+                            <label class="form-label" for="outcome">Resultado del cierre</label>
+                            <select name="outcome" id="outcome" class="form-select">
+                                <option value="">Selecciona un resultado para cerrar</option>
+                                @foreach (var choice in Enum.GetValues<SgsiOperationOutcome>().Where(x => isChange || x != SgsiOperationOutcome.Reverted))
+                                {
+                                    <option value="@choice">@OutcomeLabel(choice)</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    <label for="sgsi-review-note" class="form-label">@(canClose && !canReview ? "Evidencia de implementación o reversión" : "Comentario de revisión o evidencia de cierre")</label>
+                    <textarea name="note" id="sgsi-review-note" class="form-control" rows="3" maxlength="2000" required></textarea>
+                    <div class="sgsi-ops-actions mt-3">
+                        @if (canReview)
+                        {
+                            <button type="submit" name="transition" value="return" class="btn btn-outline-secondary">Devolver para ajustes</button>
+                            @if (isChange)
+                            {
+                                <button type="submit" name="transition" value="approve" class="btn btn-primary">Aprobar cambio</button>
+                            }
+                        }
+                        @if (canClose)
+                        {
+                            <button type="submit" name="transition" value="close" class="btn btn-primary">Cerrar expediente</button>
+                        }
+                    </div>
+                </form>
+            </section>
+        }
+    </div>
+</section>
+<section class="card sgsi-ops-card" aria-labelledby="sgsi-history-title">
+    <div class="card-header"><h2 class="h5 mb-0" id="sgsi-history-title">Historial del expediente</h2></div>
+    <div class="card-body">
+        <ol class="sgsi-ops-list">
+            @foreach (var entry in Model.History)
+            {
+                <li>
+                    <div>
+                        <strong>@EventLabel(entry.Action)</strong>
+                        <div class="small text-muted">@entry.Actor</div>
+                        @if (!string.IsNullOrWhiteSpace(entry.Note))
+                        {
+                            <p class="sgsi-ops-note mb-0 mt-1">@entry.Note</p>
+                        }
+                    </div>
+                    <div class="small text-muted">@AppTime.ToMx(entry.OccurredAt).ToString("dd/MM/yyyy HH:mm")</div>
+                </li>
+            }
+        </ol>
+    </div>
+</section>

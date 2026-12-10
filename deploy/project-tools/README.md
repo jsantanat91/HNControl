@@ -26,11 +26,13 @@ docker compose -f HNControl.Web/docker-compose.yml -f deploy/project-tools/compo
 | `nextcloud-web` | API WebDAV que usa Control para los archivos. |
 | `nextcloud-cron` | Tareas programadas de la misma instalación de Nextcloud. Comparte los datos con `nextcloud-web`. |
 | `nc-db`, `nc-cache` | PostgreSQL 17 y Redis, exclusivos de Nextcloud. |
-| `nc-provision` | Prepara la cuenta de documentos de Control y verifica su acceso WebDAV. Se espera código 0. |
+| `nc-provision` | Prepara las cuentas separadas de expedientes y biblioteca interna. Verifica WebDAV y conserva los tokens existentes. Se espera código 0. |
 
 Las dos API se conectan con Control por una red Docker interna. Cada base tiene otra red privada, sin puertos de host. Las cuentas de integración tienen sus propios volúmenes de credenciales. Control los monta en modo lectura. Preserva esos volúmenes y los de las bases y documentos al actualizar. Gestiona cualquier respaldo que los incluya como información sensible.
 
 Para instalar desde cero activa temporalmente `COMPOSE_PROFILES=project-setup` en Portainer. Activa ese mismo perfil al actualizar la versión de OpenProject para ejecutar sus migraciones. Una vez que las tres tareas de instalación terminen correctamente, desactiva el perfil para las actualizaciones normales de HN Control. Se pueden retirar sus contenedores detenidos conservando todos los volúmenes. [Perfiles de Compose](https://docs.docker.com/compose/how-tos/profiles/)
+
+Para habilitar la biblioteca en un stack instalado basta ejecutar la tarea actualizada `nc-provision`. Si dispones de Docker Compose en el host, usa los mismos archivos, nombre de proyecto y variables del stack con `--profile project-setup run --rm nc-provision`. En el log confirma **HTTP 207** para **hn_control_library** y **hn_control_files**. Después abre **Documentos internos** en HN Control. [Guía del SGSI](../../docs/sgsi.md)
 
 ## Verificar
 

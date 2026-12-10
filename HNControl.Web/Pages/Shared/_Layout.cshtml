@@ -125,6 +125,11 @@
 
     var pageTitle = (ViewData["Title"] as string) ?? "HN Control";
     var isAdmin = AppRoles.IsGlobalAdmin(User);
+    var sgsiAccess = Has(AppModules.SecurityManagement) && CanAction(AppActions.SecurityManagementView);
+    var securityNavigation = (Documents: Has(AppModules.InternalDocuments),
+        Sgsi: sgsiAccess,
+        Operations: sgsiAccess && Features.SgsiOperationsEnabled,
+        Audit: sgsiAccess && CanAction(AppActions.SecurityManagementAudit));
     var onboardingNav = (
         Admin: isAdmin,
         Feasibility: canSalesFeasibility,
@@ -202,6 +207,7 @@
                         <span class="hn-side-text">Organigrama</span>
                     </a>
                     <partial name="_ClientOnboardingNavigation" model="@onboardingNav" />
+                    <partial name="_SecurityManagementNavigation" model="@securityNavigation" />
                     <a class="hn-side-link @Active("/Admin/Viaticos")" asp-page="/Admin/Viaticos/Index">
                         <span class="hn-side-icon"><i class="bi bi-cash-stack"></i></span>
                         <span class="hn-side-text">Vi&aacute;ticos</span>
@@ -285,6 +291,7 @@
                         </a>
                     }
                     <partial name="_ClientOnboardingNavigation" model="@onboardingNav" />
+                    <partial name="_SecurityManagementNavigation" model="@securityNavigation" />
                     @if (Has(AppModules.Viaticos))
                     {
                         <a class="hn-side-link @Active("/Viaticos")" asp-page="/Viaticos/Index">
@@ -476,6 +483,7 @@
                     <a class="hn-side-link @(isAdminEmployeesPath ? "active" : "")" asp-page="/Admin/Employees/Index"><span class="hn-side-icon"><i class="bi bi-people"></i></span><span class="hn-side-text">Empleados</span></a>
                     <a class="hn-side-link @(isAdminOrgChartPath ? "active" : "")" asp-page="/Admin/Employees/OrgChart"><span class="hn-side-icon"><i class="bi bi-diagram-2"></i></span><span class="hn-side-text">Organigrama</span></a>
                     <partial name="_ClientOnboardingNavigation" model="@onboardingNav" />
+                    <partial name="_SecurityManagementNavigation" model="@securityNavigation" />
                     <a class="hn-side-link @Active("/Admin/Viaticos")" asp-page="/Admin/Viaticos/Index"><span class="hn-side-icon"><i class="bi bi-cash-stack"></i></span><span class="hn-side-text">Vi&aacute;ticos</span>@if (viaticosBadgeCount > 0){<span class="badge rounded-pill bg-danger ms-auto">@viaticosBadgeCount</span>}</a>
                     <a class="hn-side-link @Active("/Admin/Performance")" asp-page="/Admin/Performance/Dashboard"><span class="hn-side-icon"><i class="bi bi-graph-up-arrow"></i></span><span class="hn-side-text">KPI (80/20)</span></a>
                     <a class="hn-side-link @Active("/Admin/Eval360")" asp-page="/Admin/Eval360/Campaigns/Index"><span class="hn-side-icon"><i class="bi bi-diagram-3"></i></span><span class="hn-side-text">Evaluaci&oacute;n 360</span></a>
@@ -508,6 +516,7 @@
                     @if (CanAction(HNControl.Web.Models.AppActions.EmployeesOrgChartView))
                     { <a class="hn-side-link @Active("/Employees/OrgChart")" asp-page="/Employees/OrgChart"><span class="hn-side-icon"><i class="bi bi-diagram-2"></i></span><span class="hn-side-text">Organigrama</span></a> }
                     <partial name="_ClientOnboardingNavigation" model="@onboardingNav" />
+                    <partial name="_SecurityManagementNavigation" model="@securityNavigation" />
                     @if (Has(AppModules.Viaticos))
                     { <a class="hn-side-link @Active("/Viaticos")" asp-page="/Viaticos/Index"><span class="hn-side-icon"><i class="bi bi-cash-stack"></i></span><span class="hn-side-text">Mis vi&aacute;ticos</span>@if (viaticosBadgeCount > 0){<span class="badge rounded-pill bg-danger ms-auto">@viaticosBadgeCount</span>}</a> }
                     @if (Has(AppModules.Eval360))

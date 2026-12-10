@@ -1,0 +1,136 @@
+@page
+@using HNControl.Web.Models
+@using HNControl.Web.Services.InternalDocuments
+@model HNControl.Web.Pages.InternalDocuments.IndexModel
+@{
+    ViewData["Title"] = "Documentos internos";
+}
+<link rel="stylesheet" href="~/css/hn-internal-documents.css" asp-append-version="true" />
+<div class="idoc">
+    <header class="idoc-hero" data-hn-own-heading>
+        <div>
+            <h1>Documentos internos</h1>
+            <p>Políticas, procedimientos, formatos y evidencias de tu equipo.</p>
+        </div>
+        @if (Model.CanEdit)
+        {
+            <a asp-page="./Edit" asp-route-library="@Model.Library" class="btn btn-light">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo documento
+            </a>
+        }
+    </header>
+
+    @if (Model.CanEdit && !Model.StorageConfigured)
+    {
+        <div class="alert alert-warning" role="status">La biblioteca requiere su propia cuenta de Nextcloud para guardar y comprobar archivos.</div>
+    }
+    <nav class="idoc-tabs" aria-label="Estado de documentos">
+        <a asp-page="./Index" asp-route-library="@Model.Library" asp-route-mode="@InternalDocumentListMode.Published"
+           asp-route-search="@Model.Search" asp-route-kind="@Model.Kind"
+           aria-current="@(Model.Mode == InternalDocumentListMode.Published ? "page" : null)">Vigentes</a>
+        @if (Model.CanReview)
+        {
+            <a asp-page="./Index" asp-route-library="@Model.Library" asp-route-mode="@InternalDocumentListMode.Workflow"
+               asp-route-search="@Model.Search" asp-route-kind="@Model.Kind"
+               aria-current="@(Model.Mode == InternalDocumentListMode.Workflow ? "page" : null)">En elaboración</a>
+        }
+        <a asp-page="./Index" asp-route-library="@Model.Library" asp-route-mode="@InternalDocumentListMode.Archived"
+           asp-route-search="@Model.Search" asp-route-kind="@Model.Kind"
+           aria-current="@(Model.Mode == InternalDocumentListMode.Archived ? "page" : null)">Archivados</a>
+    </nav>
+
+    <form method="get" class="idoc-panel idoc-filters">
+        <input type="hidden" name="mode" value="@Model.Mode" />
+        <div>
+            <label asp-for="Search" class="form-label">Título o etiqueta</label>
+            <input asp-for="Search" class="form-control" type="search" maxlength="150" placeholder="Buscar documentos" />
+        </div>
+        <div>
+            <label asp-for="Library" class="form-label">Biblioteca</label>
+            <select asp-for="Library" class="form-select">
+                <option value="">Todas las permitidas</option>
+                @foreach (var library in Model.Libraries)
+                {
+                    <option value="@library">@library.Name()</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label asp-for="Kind" class="form-label">Tipo</label>
+            <select asp-for="Kind" class="form-select">
+                <option value="">Todos los tipos</option>
+                @foreach (var kind in Enum.GetValues<InternalDocumentKind>())
+                {
+                    <option value="@kind">@kind.Name()</option>
+                }
+            </select>
+        </div>
+        <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button>
+    </form>
+
+    @if (Model.Result.Total == 0)
+    {
+        <section class="idoc-panel idoc-empty">
+            <i class="bi bi-folder2-open" aria-hidden="true"></i>
+            <h2>No hay documentos para esta consulta</h2>
+            @if (Model.Search is not null || Model.Kind.HasValue || Model.Library.HasValue)
+            {
+                <a asp-page="./Index" asp-route-mode="@Model.Mode" class="btn btn-outline-secondary">Limpiar filtros</a>
+            }
+        </section>
+    }
+    else
+    {
+        <p class="idoc-result-count">@Model.Result.Total @(Model.Result.Total == 1 ? "documento" : "documentos")</p>
+        <ul class="idoc-grid" aria-label="Documentos encontrados">
+            @foreach (var row in Model.Result.Items)
+            {
+                <li class="idoc-panel idoc-doc">
+                    <div class="idoc-chips">
+                        <span class="idoc-chip">@row.Library.Name()</span>
+                        <span class="idoc-chip idoc-chip-@row.State.ToString().ToLowerInvariant()">
+                            @(Model.Mode == InternalDocumentListMode.Archived ? "Archivado" : row.State.Name())
+                        </span>
+                    </div>
+                    <div class="idoc-title-row">
+                        <span class="idoc-icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+                        <div>
+                            <h2>@row.Title</h2>
+                            <p>@row.Kind.Name() · Revisión @row.Number</p>
+                        </div>
+                    </div>
+                    @if (row.Tags.Length > 0)
+                    {
+                        <div class="idoc-chips">
+                            @foreach (var tag in row.Tags.Split(", ", StringSplitOptions.RemoveEmptyEntries))
+                            {
+                                <span class="idoc-chip idoc-tag">@tag</span>
+                            }
+                        </div>
+                    }
+                    <footer>
+                        <span class="idoc-owner"><i class="bi bi-person" aria-hidden="true"></i> @row.Owner</span>
+                        <a asp-page="./Details" asp-route-id="@row.DocumentId" asp-route-revisionId="@row.RevisionId"
+                           class="btn btn-sm btn-outline-primary" aria-label="Abrir @row.Title">Abrir <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                    </footer>
+                </li>
+            }
+        </ul>
+        @if (Model.Result.Pages > 1)
+        {
+            <nav class="idoc-pages" aria-label="Páginas de documentos">
+                @if (Model.Result.Page > 1)
+                {
+                    <a asp-page="./Index" asp-route-pageNumber="@(Model.Result.Page - 1)" asp-route-mode="@Model.Mode" asp-route-library="@Model.Library"
+                       asp-route-kind="@Model.Kind" asp-route-search="@Model.Search" class="btn btn-outline-secondary">Anterior</a>
+                }
+                <span>Página @Model.Result.Page de @Model.Result.Pages</span>
+                @if (Model.Result.Page < Model.Result.Pages)
+                {
+                    <a asp-page="./Index" asp-route-pageNumber="@(Model.Result.Page + 1)" asp-route-mode="@Model.Mode" asp-route-library="@Model.Library"
+                       asp-route-kind="@Model.Kind" asp-route-search="@Model.Search" class="btn btn-outline-secondary">Siguiente</a>
+                }
+            </nav>
+        }
+    }
+</div>

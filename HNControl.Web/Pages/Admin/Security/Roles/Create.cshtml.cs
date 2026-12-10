@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
+using HNControl.Web.Services.SecurityManagement;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +14,12 @@ namespace HNControl.Web.Pages.Admin.Security.Roles;
 public class CreateModel : PageModel
 {
     private readonly ApplicationDbContext _db;
-    public CreateModel(ApplicationDbContext db) => _db = db;
+    private readonly SgsiAuditWriter _audit;
+    public CreateModel(ApplicationDbContext db, SgsiAuditWriter audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
 
     public List<ModuleOption> Modules { get; set; } = new();
     public List<ModuleOption> Actions { get; set; } = new();
@@ -127,7 +133,6 @@ public class CreateModel : PageModel
         }
 
         _db.PermissionRoles.Add(role);
-        await _db.SaveChangesAsync();
 
         _db.PermissionAuditLogs.Add(new PermissionAuditLog
         {
@@ -138,7 +143,9 @@ public class CreateModel : PageModel
             ActorName = User.Identity?.Name ?? "-",
             Details = $"Rol creado. Modulos: {selected.Count}, acciones: {selectedActions.Count}"
         });
-        await _db.SaveChangesAsync();
+        var entry = _audit.Add(User, "Control", "Role.Changed", role.Id.ToString("D"));
+        await _db.SaveChangesAsync(HttpContext.RequestAborted);
+        _audit.LogPersisted(entry);
 
         return RedirectToPage("./Index");
     }
@@ -170,7 +177,9 @@ public class CreateModel : PageModel
             [AppModules.Exams] = "Capital Humano",
             [AppModules.Leaves] = "Capital Humano",
             [AppModules.Performance] = "Capital Humano",
-            [AppModules.Security] = "Sistema"
+            [AppModules.Security] = "Sistema",
+            [AppModules.InternalDocuments] = "Seguridad y cumplimiento",
+            [AppModules.SecurityManagement] = "Seguridad y cumplimiento"
         };
 
         ModuleGroups = Modules
@@ -195,6 +204,8 @@ public class CreateModel : PageModel
             if (key.StartsWith("Monitoring.", StringComparison.OrdinalIgnoreCase)) return "Monitoreo";
             if (key.StartsWith("Templates.", StringComparison.OrdinalIgnoreCase)) return "Plantillas";
             if (key.StartsWith("Employees.", StringComparison.OrdinalIgnoreCase)) return "Empleados";
+            if (key.StartsWith("InternalDocuments.", StringComparison.OrdinalIgnoreCase)) return "Documentos internos";
+            if (key.StartsWith("SecurityManagement.", StringComparison.OrdinalIgnoreCase)) return "Seguridad y cumplimiento";
             return "Otros";
         }
 

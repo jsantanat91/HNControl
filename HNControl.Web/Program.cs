@@ -4,6 +4,8 @@ using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
 using HNControl.Web.Services.Clients;
+using HNControl.Web.Services.InternalDocuments;
+using HNControl.Web.Services.SecurityManagement;
 using HNControl.Web.Services.Monitoring;
 using HNControl.Web.Services.Mobile;
 using HNControl.Web.Services.Tickets;
@@ -59,6 +61,11 @@ builder.Services.ConfigureApplicationCookie(opt =>
     opt.AccessDeniedPath = "/Account/Denied";
     opt.Cookie.Name = "HNControl.Auth";
 });
+builder.Services.Configure<SecurityStampValidatorOptions>(opt => opt.ValidationInterval = TimeSpan.Zero);
+var dpKeysPath = builder.Configuration["DataProtection:KeysPath"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "dp-keys");
+var mobileSigningKey = MobileJwtSecurity.SigningKey(builder.Configuration["Jwt:Key"], dpKeysPath);
+builder.Services.AddSingleton(mobileSigningKey);
 
 builder.Services.AddAuthentication()
     .AddCookie("ClientPortal", opt =>
@@ -73,7 +80,6 @@ builder.Services.AddAuthentication()
     {
         var issuer = builder.Configuration["Jwt:Issuer"] ?? "HNControl.Mobile";
         var audience = builder.Configuration["Jwt:Audience"] ?? "HNControl.Mobile";
-        var key = builder.Configuration["Jwt:Key"] ?? "DEV_ONLY_CHANGE_THIS_KEY_32_CHARS_MIN";
 
         opt.TokenValidationParameters = new TokenValidationParameters
         {
@@ -83,9 +89,10 @@ builder.Services.AddAuthentication()
             ValidateIssuerSigningKey = true,
             ValidIssuer = issuer,
             ValidAudience = audience,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
+            IssuerSigningKey = mobileSigningKey,
             ClockSkew = TimeSpan.FromMinutes(1)
         };
+        opt.Events = new JwtBearerEvents { OnTokenValidated = MobileJwtSecurity.ValidateSessionAsync };
     });
 
 // --------------------
@@ -132,6 +139,12 @@ builder.Services.AddScoped<ProjectHandoverService>();
 builder.Services.AddScoped<ProjectReminderService>();
 builder.Services.AddHostedService<ProjectReminderWorker>();
 builder.Services.AddScoped<NextcloudProjectDocuments>();
+builder.Services.AddScoped<InternalDocumentAccess>();
+builder.Services.AddScoped<InternalDocumentStorage>();
+builder.Services.AddScoped<InternalDocumentWorkflow>();
+builder.Services.AddScoped<SgsiRegistryService>();
+builder.Services.AddScoped<SgsiOperationsService>();
+builder.Services.AddScoped<SgsiAuditWriter>();
 builder.Services.AddHttpClient(NextcloudProjectDocuments.ClientName).RedactLoggedHeaders(["Authorization"]).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
 {
     AllowAutoRedirect = false,
@@ -218,6 +231,8 @@ builder.Services.AddRazorPages(options =>
 
     // Proyectos: admin + empleado
     options.Conventions.AuthorizeFolder("/Projects", "EmployeeOnly");
+    options.Conventions.AuthorizeFolder("/InternalDocuments", "EmployeeOnly");
+    options.Conventions.AuthorizeFolder("/SecurityManagement", "EmployeeOnly");
     options.Conventions.AuthorizeFolder("/Sales", "EmployeeOnly");
     options.Conventions.AuthorizeFolder("/Billing", "EmployeeOnly");
 
@@ -289,8 +304,6 @@ builder.Services.AddScoped<IFileStorage, LocalFileStorage>();
 // sobrevivan a reconstrucciones/recreaciones del contenedor. Sin esto, al perder el
 // keyring TODOS los secretos guardados (WhatsApp, SMTP, Mercado Pago, CSD...) quedan
 // indescifrables y se envian vacios.
-var dpKeysPath = builder.Configuration["DataProtection:KeysPath"]
-    ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "dp-keys");
 Directory.CreateDirectory(dpKeysPath);
 builder.Services.AddDataProtection()
     .SetApplicationName("HNControl")
@@ -387,6 +400,11 @@ using (var scope = app.Services.CreateScope())
     catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
     {
         app.Logger.LogWarning("El nuevo flujo comercial requiere aplicar los scripts Sql/20261204_*.sql como propietario, en orden: propuestas, firmas y espacios de trabajo. {Message}", ex.MessageText);
+    }
+    try { await SgsiSchema.EnsureAsync(db); }
+    catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+    {
+        app.Logger.LogWarning("El SGSI requiere aplicar los scripts Sql/20261210_*.sql con el propietario de la base.");
     }
 
     await SeedRolesAndAdminAsync(services, app.Configuration);

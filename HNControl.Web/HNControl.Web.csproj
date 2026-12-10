@@ -4,14 +4,16 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>2.6.16</Version>
+    <Version>2.6.17</Version>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Sql\20261204_*.sql" />
     <EmbeddedResource Include="Sql\20261205_*.sql" />
+    <EmbeddedResource Include="Sql\20261210_*.sql" />
     <Content Include="Sql\20261204_*.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Sql\20261205_*.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Sql\20261210_*.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Sql\20261120_document_contacts.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Sql\20261109_order_commissions.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Sql\20261109_order_delivery.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

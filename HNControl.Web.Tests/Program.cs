@@ -5,6 +5,24 @@ using HNControl.Web.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
 
+if (args.FirstOrDefault() is "--sgsi" or "--sgsi-registry" or "--internal-documents" or "--sgsi-operations")
+{
+    var checks = 0;
+    void Verify(bool ok, string label)
+    {
+        if (!ok) throw new Exception("FAIL: " + label);
+        checks++;
+        Console.WriteLine("PASS: " + label);
+    }
+
+    if (args[0] is "--sgsi" or "--sgsi-registry") await SgsiRegistryTests.RunAsync(Verify);
+    if (args[0] is "--sgsi" or "--internal-documents") await InternalDocumentsTests.RunAsync(Verify);
+    if (args[0] is "--sgsi" or "--sgsi-operations") await SgsiOperationsTests.RunAsync(Verify);
+    if (args[0] == "--sgsi") await SgsiFoundationTests.RunAsync(Verify);
+    Console.WriteLine($"All {checks} SGSI checks passed.");
+    return;
+}
+
 if (args.FirstOrDefault() == "--project-reminders")
 {
     var checks = 0;
@@ -204,6 +222,10 @@ await ServiceOrderCreationNotificationTests.RunAsync(Check);
 await ServiceOrderCreationPathsTests.RunAsync(Check);
 await SupportIntegrationTests.RunAsync(Check);
 await SupportTicketLinksTests.RunAsync(Check);
+await InternalDocumentsTests.RunAsync(Check);
+await SgsiRegistryTests.RunAsync(Check);
+await SgsiOperationsTests.RunAsync(Check);
+await SgsiFoundationTests.RunAsync(Check);
 await LevantamientoIntegrationTests.RunAsync(Check);
 SignatureLayoutTests.Run(service, Check);
 EventContractTests.Run(service, Check);

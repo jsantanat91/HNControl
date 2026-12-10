@@ -29,13 +29,17 @@ services:
       Projects__Nextcloud__ApiBaseUrl: "${HN_NEXTCLOUD_API_BASE_URL:-}"
       Projects__Nextcloud__UserName: "${HN_NEXTCLOUD_USER_NAME:-}"
       Projects__Nextcloud__AppPassword: "${HN_NEXTCLOUD_APP_PASSWORD:-}"
+      InternalDocuments__Nextcloud__BaseUrl: "${HN_INTERNAL_DOCUMENTS_NEXTCLOUD_URL:-}"
+      InternalDocuments__Nextcloud__UserName: "${HN_INTERNAL_DOCUMENTS_NEXTCLOUD_USER:-hn_control_library}"
+      InternalDocuments__Nextcloud__AppPassword: "${HN_INTERNAL_DOCUMENTS_NEXTCLOUD_PASSWORD:-}"
+      Sgsi__Phase2Enabled: "${HN_SGSI_PHASE2_ENABLED:-false}"
+      Jwt__Key: "${HN_CONTROL_MOBILE_JWT_KEY:-}"
       Projects__Reminders__SignatureEnabled: "${HN_PROJECT_SIGNATURE_REMINDERS:-false}"
       Projects__Reminders__MilestoneEnabled: "${HN_PROJECT_MILESTONE_REMINDERS:-false}"
       Projects__Reminders__OpenProjectMilestones: "${HN_PROJECT_OPENPROJECT_MILESTONE_REMINDERS:-false}"
       Projects__Reminders__ProjectIds: "${HN_PROJECT_REMINDER_PROJECT_IDS:-}"
       Storage__BasePath: "App_Data/uploads"
       Database__PgDumpPath: "pg_dump"
-      Database__PsqlPath: "psql"
       Office__Command: "/usr/bin/soffice"
 
       # Llaves de DataProtection persistentes (cifran WhatsApp/SMTP/MercadoPago/CSD...).

@@ -1,0 +1,29 @@
+@model (bool Documents, bool Sgsi, bool Operations, bool Audit)
+@{
+    string Active(string target) => (Context.Request.Path.Value ?? "").StartsWith(target, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+}
+@if (Model.Documents)
+{
+    <a class="hn-side-link @Active("/InternalDocuments")" asp-page="/InternalDocuments/Index">
+        <span class="hn-side-icon"><i class="bi bi-folder2-open" aria-hidden="true"></i></span><span class="hn-side-text">Documentos internos</span>
+    </a>
+}
+@if (Model.Sgsi)
+{
+    var onSgsi = string.IsNullOrEmpty(Active("/SecurityManagement/Operations")) && string.IsNullOrEmpty(Active("/SecurityManagement/Audit"));
+    <a class="hn-side-link @(onSgsi ? Active("/SecurityManagement") : "")" asp-page="/SecurityManagement/Index">
+        <span class="hn-side-icon"><i class="bi bi-shield-check" aria-hidden="true"></i></span><span class="hn-side-text">Seguridad y cumplimiento</span>
+    </a>
+}
+@if (Model.Operations)
+{
+    <a class="hn-side-link @Active("/SecurityManagement/Operations")" asp-page="/SecurityManagement/Operations">
+        <span class="hn-side-icon"><i class="bi bi-clipboard2-check" aria-hidden="true"></i></span><span class="hn-side-text">Operación del SGSI</span>
+    </a>
+}
+@if (Model.Audit)
+{
+    <a class="hn-side-link @Active("/SecurityManagement/Audit")" asp-page="/SecurityManagement/Audit">
+        <span class="hn-side-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span><span class="hn-side-text">Bitácora de seguridad</span>
+    </a>
+}

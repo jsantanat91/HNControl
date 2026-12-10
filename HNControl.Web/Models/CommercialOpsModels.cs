@@ -104,6 +104,7 @@ public static class AppActions
     public const string InventoryApprove = "Inventory.Approve";
     public const string CarriersView = "Carriers.View";
     public const string CarriersManage = "Carriers.Manage";
+    public const string CarriersSecretRead = "Carriers.SecretRead";
     public const string MonitoringView = "Monitoring.View";
     public const string MonitoringManage = "Monitoring.Manage";
     public const string TicketsView = "Tickets.View";
@@ -135,6 +136,16 @@ public static class AppActions
     public const string EmployeesOrgChartView = "Employees.OrgChart.View";
     public const string EmployeesOrgChartEdit = "Employees.OrgChart.Edit";
     public const string EmployeesOrgChartExport = "Employees.OrgChart.Export";
+    public const string SecurityManagementView = "SecurityManagement.View";
+    public const string SecurityManagementEdit = "SecurityManagement.Edit";
+    public const string SecurityManagementAcceptRisk = "SecurityManagement.AcceptRisk";
+    public const string SecurityManagementIncidents = "SecurityManagement.Incidents";
+    public const string SecurityManagementApprove = "SecurityManagement.Approve";
+    public const string SecurityManagementAudit = "SecurityManagement.Audit";
+    public const string InternalDocumentsGeneralView = "InternalDocuments.General.View";
+
+    private static readonly (string Key, string Label)[] DocumentLibraries =
+        [("General", "General"), ("Noc", "Operaciones / NOC"), ("Hr", "Recursos Humanos"), ("Finance", "Finanzas")];
 
     public static readonly string[] AllKnown =
     [
@@ -154,6 +165,7 @@ public static class AppActions
         InventoryApprove,
         CarriersView,
         CarriersManage,
+        CarriersSecretRead,
         MonitoringView,
         MonitoringManage,
         TicketsView,
@@ -184,7 +196,14 @@ public static class AppActions
         TemplatesManage,
         EmployeesOrgChartView,
         EmployeesOrgChartEdit,
-        EmployeesOrgChartExport
+        EmployeesOrgChartExport,
+        SecurityManagementView,
+        SecurityManagementEdit,
+        SecurityManagementAcceptRisk,
+        SecurityManagementIncidents,
+        SecurityManagementApprove,
+        SecurityManagementAudit,
+        ..DocumentLibraries.SelectMany(l => new[] { $"InternalDocuments.{l.Key}.View", $"InternalDocuments.{l.Key}.Edit", $"InternalDocuments.{l.Key}.Approve" })
     ];
 
     public static readonly string[] EmployeeDefaults =
@@ -229,11 +248,17 @@ public static class AppActions
         [SalesProspectsConvert] = [SalesProspectsEdit, SalesProspectsView],
         [EmployeesOrgChartEdit] = [EmployeesOrgChartView],
         [EmployeesOrgChartExport] = [EmployeesOrgChartView],
+        [SecurityManagementEdit] = [SecurityManagementView],
+        [SecurityManagementAcceptRisk] = [SecurityManagementView],
+        [SecurityManagementIncidents] = [SecurityManagementView],
+        [SecurityManagementApprove] = [SecurityManagementView],
+        [SecurityManagementAudit] = [SecurityManagementView],
         [BillingManage] = [BillingViewOwn],
         [BillingSend] = [BillingManage, BillingViewOwn],
         [InventoryManage] = [InventoryView],
         [InventoryApprove] = [InventoryManage, InventoryView],
         [CarriersManage] = [CarriersView],
+        [CarriersSecretRead] = [CarriersView],
         [MonitoringManage] = [MonitoringView],
         [TicketsManage] = [TicketsView],
         [TicketsClose] = [TicketsManage, TicketsView]
@@ -252,7 +277,11 @@ public static class AppActions
             foreach (var key in set.ToList())
             {
                 if (!DependencyMap.TryGetValue(key, out var requires))
-                    continue;
+                {
+                    if (!key.StartsWith("InternalDocuments.", StringComparison.OrdinalIgnoreCase)
+                        || key.EndsWith(".View", StringComparison.OrdinalIgnoreCase)) continue;
+                    requires = [$"{key[..key.LastIndexOf('.')]}.View"];
+                }
 
                 foreach (var req in requires)
                 {
@@ -283,6 +312,7 @@ public static class AppActions
         InventoryApprove => "Inventario: aprobar",
         CarriersView => "Carriers: ver",
         CarriersManage => "Carriers: gestionar",
+        CarriersSecretRead => "Inventario de servicios · copiar credenciales",
         MonitoringView => "Monitoreo: ver",
         MonitoringManage => "Monitoreo: gestionar",
         TicketsView => "Tickets: ver",
@@ -314,6 +344,22 @@ public static class AppActions
         EmployeesOrgChartView => "Empleados/Organigrama: ver",
         EmployeesOrgChartEdit => "Empleados/Organigrama: editar",
         EmployeesOrgChartExport => "Empleados/Organigrama: exportar",
+        SecurityManagementView => "SGSI · consultar",
+        SecurityManagementEdit => "SGSI · administrar registros",
+        SecurityManagementAcceptRisk => "SGSI · aceptar riesgos",
+        SecurityManagementIncidents => "SGSI · acceder a incidentes restringidos",
+        SecurityManagementApprove => "SGSI · aprobar expedientes",
+        SecurityManagementAudit => "SGSI · consultar bitácora",
+        _ when key.StartsWith("InternalDocuments.", StringComparison.Ordinal) => DocumentLibraryLabel(key),
         _ => key
     };
+
+    private static string DocumentLibraryLabel(string key)
+    {
+        var parts = key.Split('.');
+        if (parts.Length != 3) return key;
+        var library = DocumentLibraries.FirstOrDefault(x => x.Key == parts[1]).Label;
+        var action = parts[2] switch { "View" => "consultar", "Edit" => "editar", "Approve" => "aprobar", _ => parts[2] };
+        return library is null ? key : $"Documentos internos · {library} · {action}";
+    }
 }

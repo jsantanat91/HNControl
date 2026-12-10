@@ -1,5 +1,6 @@
 using HNControl.Web.Data;
 using HNControl.Web.Models;
+using HNControl.Web.Services.SecurityManagement;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
@@ -14,11 +15,13 @@ public class IndexModel : PageModel
 {
     private readonly ApplicationDbContext _db;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly SgsiAuditWriter _audit;
 
-    public IndexModel(ApplicationDbContext db, UserManager<ApplicationUser> userManager)
+    public IndexModel(ApplicationDbContext db, UserManager<ApplicationUser> userManager, SgsiAuditWriter audit)
     {
         _db = db;
         _userManager = userManager;
+        _audit = audit;
     }
 
     public record Row(string UserId, string FullName, string Email, string Position, string EmployeeNumber, decimal SalaryBase, bool IsInventoryManager, bool HasPhoto, bool IsActive, bool CommissionEnabled, decimal CommissionAmount);
@@ -131,6 +134,7 @@ public class IndexModel : PageModel
             return RedirectToPage(new { includeInactive = true });
         }
 
+        await using var transaction = await _db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
         profile.IsActive = false;
         profile.UpdatedAt = DateTime.UtcNow;
 
@@ -139,10 +143,19 @@ public class IndexModel : PageModel
         {
             user.LockoutEnabled = true;
             user.LockoutEnd = DateTimeOffset.UtcNow.AddYears(100);
-            await _userManager.UpdateAsync(user);
+            var result = await _userManager.UpdateSecurityStampAsync(user);
+            if (!result.Succeeded)
+            {
+                FlashError = "No se pudieron revocar las sesiones. Vuelve a intentar la baja.";
+                return RedirectToPage(new { includeInactive = true });
+            }
         }
-
-        await _db.SaveChangesAsync();
+        var challenges = await _db.LoginTwoFactorChallenges.Where(x => x.UserId == userId && x.UsedAt == null).ToListAsync();
+        _db.LoginTwoFactorChallenges.RemoveRange(challenges);
+        var entry = _audit.Add(User, "Control", "Employee.Offboard", userId);
+        await _db.SaveChangesAsync(HttpContext.RequestAborted);
+        await transaction.CommitAsync(HttpContext.RequestAborted);
+        _audit.LogPersisted(entry);
 
         FlashOk = $"Empleado desactivado: {profile.FullName}";
         return RedirectToPage(new { includeInactive = true });
@@ -157,6 +170,7 @@ public class IndexModel : PageModel
             return RedirectToPage(new { includeInactive });
         }
 
+        await using var transaction = await _db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
         profile.IsActive = true;
         profile.UpdatedAt = DateTime.UtcNow;
 
@@ -164,10 +178,17 @@ public class IndexModel : PageModel
         if (user != null)
         {
             user.LockoutEnd = null;
-            await _userManager.UpdateAsync(user);
+            var result = await _userManager.UpdateSecurityStampAsync(user);
+            if (!result.Succeeded)
+            {
+                FlashError = "No se pudo reactivar la cuenta.";
+                return RedirectToPage(new { includeInactive });
+            }
         }
-
-        await _db.SaveChangesAsync();
+        var entry = _audit.Add(User, "Control", "Employee.Reactivate", userId);
+        await _db.SaveChangesAsync(HttpContext.RequestAborted);
+        await transaction.CommitAsync(HttpContext.RequestAborted);
+        _audit.LogPersisted(entry);
 
         FlashOk = $"Empleado reactivado: {profile.FullName}";
         return RedirectToPage(new { includeInactive = true });

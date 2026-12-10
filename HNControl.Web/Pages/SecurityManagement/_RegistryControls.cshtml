@@ -1,0 +1,140 @@
+@using HNControl.Web.Pages.SecurityManagement
+@model IndexModel
+@{
+    var control = Model.SelectedControl;
+}
+<section class="sgsi-card" aria-labelledby="control-title">
+    <div class="sgsi-panel-head">
+        <div>
+            <h2 id="control-title">@(Model.Editing ? (control == null ? "Nuevo control" : "Editar control") : control?.Name ?? "Declaración de aplicabilidad (SoA)")</h2>
+            @if (control != null) { <span class="sgsi-subtle">@control.Code · Revisión @control.Revision</span> }
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            @if (control != null || Model.Editing) { <a class="btn btn-outline-secondary" asp-page="./Index" asp-route-tab="soa">Volver a la SoA</a> }
+            @if (Model.CanEdit && !Model.Editing)
+            { <a class="btn btn-primary" asp-page="./Index" asp-route-tab="soa" asp-route-id="@control?.Id" asp-route-edit="true">@(control == null ? "Nuevo control" : "Editar control")</a> }
+        </div>
+    </div>
+    @if (Model.Editing)
+    {
+        <form method="post" asp-page-handler="SaveControl" class="sgsi-form-grid">
+            <input type="hidden" asp-for="ControlForm.Id" /><input type="hidden" asp-for="ControlForm.Revision" />
+            <div><label class="form-label" asp-for="ControlForm.Code">Clave o referencia</label><input class="form-control" asp-for="ControlForm.Code" required maxlength="80" /></div>
+            <div><label class="form-label" asp-for="ControlForm.Name">Nombre del control</label><input class="form-control" asp-for="ControlForm.Name" required maxlength="180" /></div>
+            <div><label class="form-label" asp-for="ControlForm.Applicability">Aplicabilidad</label><select class="form-select" asp-for="ControlForm.Applicability" asp-items="Html.GetEnumSelectList<SgsiApplicability>()" data-sgsi-applicability></select></div>
+            <div data-sgsi-implementation><label class="form-label" asp-for="ControlForm.Implementation">Implantación</label><select class="form-select" asp-for="ControlForm.Implementation" asp-items="Html.GetEnumSelectList<SgsiImplementation>()"></select></div>
+            <div class="sgsi-wide"><label class="form-label" asp-for="ControlForm.Justification">Justificación de aplicabilidad o exclusión</label><textarea class="form-control" asp-for="ControlForm.Justification" maxlength="2200"></textarea></div>
+            <div><label class="form-label" asp-for="ControlForm.OwnerUserId">Responsable</label>
+                <select class="form-select" asp-for="ControlForm.OwnerUserId"><option value="">Por asignar</option>
+                    @foreach (var person in Model.Employees.Where(x => x.Active)) { <option value="@person.Id">@person.Name</option> }
+                </select>
+            </div>
+            <div class="sgsi-wide" data-sgsi-implementation><label class="form-label" asp-for="ControlForm.ImplementationNotes">Cómo se implanta el control</label><textarea class="form-control" asp-for="ControlForm.ImplementationNotes" maxlength="2400"></textarea></div>
+            <div class="sgsi-wide"><button class="btn btn-primary">Guardar control</button></div>
+        </form>
+    }
+    else if (control != null)
+    {
+        <dl class="sgsi-pairs">
+            <div><dt>Aplicabilidad</dt><dd>@IndexModel.Label(control.Applicability)</dd></div>
+            <div><dt>Implantación</dt><dd>@(control.Applicability == SgsiApplicability.Applies ? IndexModel.Label(control.Implementation) : "—")</dd></div>
+            <div><dt>Responsable</dt><dd>@Model.Owner(control.OwnerUserId)</dd></div>
+            <div><dt>Verificación</dt><dd><span class="sgsi-pill @(control.Verification == SgsiVerification.Passed ? "good" : "")">@IndexModel.Label(control.Verification)</span></dd></div>
+        </dl>
+        @if (!string.IsNullOrWhiteSpace(control.Justification)) { <h3>Justificación</h3><p class="sgsi-text">@control.Justification</p> }
+        @if (!string.IsNullOrWhiteSpace(control.ImplementationNotes)) { <h3>Implantación</h3><p class="sgsi-text mb-0">@control.ImplementationNotes</p> }
+    }
+    else if (Model.Controls.Count == 0)
+    {
+        <p class="sgsi-subtle mb-0">Aún no hay controles registrados.</p>
+    }
+    else
+    {
+        <div class="table-responsive"><table class="table align-middle mb-0">
+            <thead><tr><th scope="col">Control</th><th scope="col">Aplicabilidad</th><th scope="col">Implantación</th><th scope="col">Verificación</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.Controls)
+                {
+                    <tr>
+                        <td><a class="fw-semibold" asp-page="./Index" asp-route-tab="soa" asp-route-id="@row.Id">@row.Code · @row.Name</a></td>
+                        <td><span class="sgsi-pill">@IndexModel.Label(row.Applicability)</span></td>
+                        <td>@(row.Applicability == SgsiApplicability.Applies ? IndexModel.Label(row.Implementation) : "—")</td>
+                        <td><span class="sgsi-pill @(row.Verification == SgsiVerification.Passed ? "good" : "")">@IndexModel.Label(row.Verification)</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>
+@if (control != null && !Model.Editing)
+{
+    <section class="sgsi-card">
+        <h2 class="mb-3">Evidencias publicadas</h2>
+        @if (Model.Evidence.Count == 0) { <p class="sgsi-subtle">No hay evidencias visibles para este control.</p> }
+        <ul class="sgsi-list">
+            @foreach (var evidence in Model.Evidence)
+            {
+                <li class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <a asp-page="/InternalDocuments/Details" asp-route-id="@evidence.DocumentId" asp-route-revisionId="@evidence.RevisionId">@evidence.Title · Revisión @evidence.Number</a>
+                        @if (!string.IsNullOrWhiteSpace(evidence.Purpose)) { <div class="sgsi-subtle">@evidence.Purpose</div> }
+                    </div>
+                    @if (Model.CanEdit)
+                    {
+                        <form method="post" asp-page-handler="LinkEvidence" asp-route-id="@control.Id">
+                            <input type="hidden" name="revision" value="@control.Revision" /><input type="hidden" name="revisionId" value="@evidence.RevisionId" />
+                            <button class="btn btn-sm btn-outline-danger" name="remove" value="true">Quitar vínculo</button>
+                        </form>
+                    }
+                </li>
+            }
+        </ul>
+        @if (Model.CanEdit && Model.EvidenceOptions.Count > 0)
+        {
+            <form method="post" asp-page-handler="LinkEvidence" asp-route-id="@control.Id" class="sgsi-form-grid mt-3">
+                <input type="hidden" name="revision" value="@control.Revision" />
+                <div><label class="form-label" for="published-revision">Revisión publicada</label>
+                    <select class="form-select" name="revisionId" id="published-revision" required>
+                        <option value="">Selecciona una revisión</option>
+                        @foreach (var choice in Model.EvidenceOptions) { <option value="@choice.RevisionId">@choice.Title · @choice.Library.Name() · Rev. @choice.Number</option> }
+                    </select>
+                </div>
+                <div><label class="form-label" for="evidence-purpose">Qué acredita</label><input class="form-control" name="purpose" id="evidence-purpose" maxlength="400" /></div>
+                <div class="sgsi-wide"><button class="btn btn-outline-primary">Vincular evidencia</button></div>
+            </form>
+        }
+    </section>
+    <section class="sgsi-card">
+        <h2 class="mb-3">Verificación</h2>
+        @if (control.VerifiedAt is { } date)
+        {
+            <p><strong>@IndexModel.Label(control.Verification)</strong><br /><span class="sgsi-subtle">@control.VerifiedByName · @AppTime.ToMx(date).ToString("dd/MM/yyyy HH:mm")</span></p>
+            <p class="sgsi-text">@control.VerificationNotes</p>
+        }
+        @if (Model.CanEdit && control.Implementation == SgsiImplementation.Implemented && control.Applicability == SgsiApplicability.Applies)
+        {
+            <form method="post" asp-page-handler="VerifyControl" asp-route-id="@control.Id" class="sgsi-form-grid">
+                <input type="hidden" name="revision" value="@control.Revision" />
+                <div><label class="form-label" for="verification-result">Resultado</label><select class="form-select" name="outcome" id="verification-result" required>
+                    <option value="">Selecciona el resultado</option><option value="Passed">Conforme</option><option value="Findings">Con observaciones</option>
+                </select></div>
+                <div class="sgsi-wide"><label class="form-label" for="verification-notes">Método, evidencia revisada y hallazgos</label><textarea class="form-control" id="verification-notes" name="notes" rows="3" maxlength="2000" required></textarea></div>
+                <div class="sgsi-wide"><button class="btn btn-primary">Registrar verificación</button></div>
+            </form>
+        }
+        else if (control.VerifiedAt == null)
+        {
+            <p class="sgsi-subtle mb-0">La verificación se registra después de implantar el control.</p>
+        }
+    </section>
+    <section class="sgsi-card">
+        <h2 class="mb-3">Riesgos vinculados</h2>
+        @if (Model.LinkedRisks.Count == 0) { <p class="sgsi-subtle mb-0">Este control aún no está vinculado a un riesgo.</p> }
+        <ul class="sgsi-list">
+            @foreach (var linked in Model.LinkedRisks)
+            {
+                <li><a asp-page="./Index" asp-route-tab="riesgos" asp-route-id="@linked.Id">@linked.Title</a></li>
+            }
+        </ul>
+    </section>
+}

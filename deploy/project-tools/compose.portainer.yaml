@@ -28,6 +28,9 @@ services:
       Projects__Nextcloud__BaseUrl: "https://${HN_NEXTCLOUD_HOST:?Configura HN_NEXTCLOUD_HOST}"
       Projects__Nextcloud__ApiBaseUrl: "http://hn-project-tools-nextcloud:80"
       Projects__Nextcloud__UserName: "hn_control_files"
+      InternalDocuments__Nextcloud__BaseUrl: "https://${HN_NEXTCLOUD_HOST:?Configura HN_NEXTCLOUD_HOST}"
+      InternalDocuments__Nextcloud__ApiBaseUrl: "http://hn-project-tools-nextcloud:80"
+      InternalDocuments__Nextcloud__UserName: "hn_control_library"
     networks:
       infra_net:
       project_api:
@@ -257,49 +260,55 @@ services:
         umask 077
         cd /var/www/html
         install -d -m 0700 /run/hn-nextcloud
-        token_file=/run/hn-nextcloud/Projects__Nextcloud__AppPassword
-        account_file=/var/www/html/data/.hncontrol-files-login
         occ() { su -p -s /bin/sh www-data -c "php occ --no-interaction --no-ansi $$*"; }
         occ background:cron >/dev/null
-        if [ ! -s "$$token_file" ]; then
-          if ! occ user:info hn_control_files >/dev/null 2>&1; then
-            php -r 'echo bin2hex(random_bytes(32));' > "$$account_file"
-            export OC_PASS="$$(cat "$$account_file")"
-            occ user:add --password-from-env --display-name=HN-Control-Documentos hn_control_files >/dev/null
+        provision() {
+          export HN_ACCOUNT="$$1"
+          export HN_TOKEN_FILE="/run/hn-nextcloud/$$2"
+          pending_file="/var/www/html/data/$$3"
+          if [ ! -s "$$HN_TOKEN_FILE" ]; then
+            if ! occ user:info "$$HN_ACCOUNT" >/dev/null 2>&1; then
+              php -r 'echo bin2hex(random_bytes(32));' > "$$pending_file"
+              export OC_PASS="$$(cat "$$pending_file")"
+              occ user:add --password-from-env --display-name="$$HN_ACCOUNT" "$$HN_ACCOUNT" >/dev/null
+            fi
+            if [ ! -s "$$pending_file" ]; then
+              echo "La cuenta $$HN_ACCOUNT ya existe. Restaura el token de su volumen o genera uno de aplicación." >&2
+              exit 1
+            fi
+            export NC_PASS="$$(cat "$$pending_file")"
+            result="$$(occ user:auth-tokens:add --password-from-env --name=HN-Control "$$HN_ACCOUNT" 2>/dev/null)" || {
+              echo "Nextcloud no pudo generar el token de $$HN_ACCOUNT." >&2
+              exit 1
+            }
+            token="$$(printf '%s\n' "$$result" | awk '/^app password:$$/{ getline; print }')"
+            [ "$${#token}" -eq 72 ]
+            printf '%s' "$$token" > "$$HN_TOKEN_FILE.tmp"
+            mv "$$HN_TOKEN_FILE.tmp" "$$HN_TOKEN_FILE"
+            unset NC_PASS OC_PASS result token
+            rm -f "$$pending_file"
           fi
-          if [ ! -s "$$account_file" ]; then
-            echo "La cuenta de expedientes ya existe. Restaura el volumen de su token o provisiona uno nuevo." >&2
-            exit 1
-          fi
-          export NC_PASS="$$(cat "$$account_file")"
-          result="$$(occ user:auth-tokens:add --password-from-env --name=HN-Control hn_control_files 2>/dev/null)" || {
-            echo "Nextcloud no pudo generar el token de expedientes." >&2
-            exit 1
-          }
-          token="$$(printf '%s\n' "$$result" | awk '/^app password:$$/{ getline; print }')"
-          [ "$${#token}" -eq 72 ]
-          printf '%s' "$$token" > "$$token_file.tmp"
-          mv "$$token_file.tmp" "$$token_file"
-          unset NC_PASS OC_PASS result token
-          rm -f "$$account_file"
-        fi
-        php -r '
-          $$url = "http://nextcloud-web/remote.php/dav/files/hn_control_files/";
-          $$token = trim(file_get_contents("/run/hn-nextcloud/Projects__Nextcloud__AppPassword"));
+          php -r '
+          $$account = getenv("HN_ACCOUNT");
+          $$url = "http://nextcloud-web/remote.php/dav/files/" . rawurlencode($$account) . "/";
+          $$token = trim(file_get_contents(getenv("HN_TOKEN_FILE")));
           $$request = curl_init($$url);
           curl_setopt_array($$request, [
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_TIMEOUT => 20,
-            CURLOPT_USERPWD => "hn_control_files:" . $$token,
+            CURLOPT_USERPWD => $$account . ":" . $$token,
             CURLOPT_CUSTOMREQUEST => "PROPFIND",
             CURLOPT_HTTPHEADER => ["Host: " . getenv("HN_NEXTCLOUD_CANONICAL_HOST"), "Depth: 0", "X-Forwarded-Proto: https"],
             CURLOPT_RETURNTRANSFER => true,
           ]);
           curl_exec($$request);
           $$status = curl_getinfo($$request, CURLINFO_RESPONSE_CODE);
-          echo "Comprobación WebDAV de expedientes: HTTP " . $$status . PHP_EOL;
+          echo "Comprobación WebDAV de " . $$account . ": HTTP " . $$status . PHP_EOL;
           exit($$status === 207 ? 0 : 1);
-        '
+          '
+        }
+        provision hn_control_files Projects__Nextcloud__AppPassword .hncontrol-files-login
+        provision hn_control_library InternalDocuments__Nextcloud__AppPassword .hncontrol-library-login
     depends_on:
       nextcloud-web: { condition: service_healthy }
     networks: [cloud_data]

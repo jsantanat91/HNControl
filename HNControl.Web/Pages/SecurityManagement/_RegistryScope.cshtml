@@ -1,0 +1,44 @@
+@model HNControl.Web.Pages.SecurityManagement.IndexModel
+@{
+    var scope = Model.ScopeForm;
+}
+<section class="sgsi-card" aria-labelledby="scope-title">
+    <div class="sgsi-panel-head">
+        <div>
+            <h2 id="scope-title">Alcance del SGSI</h2>
+            @if (scope.Revision > 0) { <span class="sgsi-subtle">Revisión @scope.Revision</span> }
+        </div>
+        @if (Model.CanEdit && !Model.Editing)
+        {
+            <a class="btn btn-primary" asp-page="./Index" asp-route-tab="alcance" asp-route-edit="true">@(scope.Revision > 0 ? "Editar alcance" : "Definir alcance")</a>
+        }
+    </div>
+    @if (Model.Editing)
+    {
+        <form method="post" asp-page-handler="SaveScope" class="sgsi-form-grid">
+            <input type="hidden" asp-for="ScopeForm.Revision" />
+            <div><label class="form-label" asp-for="ScopeForm.Title">Nombre del alcance</label><input class="form-control" asp-for="ScopeForm.Title" required maxlength="160" /></div>
+            <div><label class="form-label" asp-for="ScopeForm.ReviewOn">Próxima revisión</label><input class="form-control" asp-for="ScopeForm.ReviewOn" type="date" /></div>
+            <div class="sgsi-wide"><label class="form-label" asp-for="ScopeForm.Boundaries">Áreas, procesos, ubicaciones y sistemas incluidos</label><textarea class="form-control" asp-for="ScopeForm.Boundaries" required maxlength="3500"></textarea></div>
+            <div><label class="form-label" asp-for="ScopeForm.Interfaces">Interfaces y dependencias</label><textarea class="form-control" asp-for="ScopeForm.Interfaces" maxlength="2400"></textarea></div>
+            <div><label class="form-label" asp-for="ScopeForm.Exclusions">Límites o exclusiones y su justificación</label><textarea class="form-control" asp-for="ScopeForm.Exclusions" maxlength="2400"></textarea></div>
+            <div class="sgsi-wide"><label class="form-label" asp-for="ScopeForm.RiskCriteria">Criterios internos de evaluación y aceptación del riesgo</label><textarea class="form-control" asp-for="ScopeForm.RiskCriteria" maxlength="2600"></textarea></div>
+            <div class="sgsi-wide d-flex gap-2 flex-wrap"><button class="btn btn-primary">Guardar alcance</button><a class="btn btn-outline-secondary" asp-page="./Index" asp-route-tab="alcance">Cancelar</a></div>
+        </form>
+    }
+    else if (scope.Revision == 0)
+    {
+        <p class="sgsi-subtle mb-0">El alcance aún está por definir.</p>
+    }
+    else
+    {
+        <h3>@scope.Title</h3>
+        @if (scope.ReviewOn is { } review) { <p class="sgsi-subtle">Próxima revisión @review.ToString("dd/MM/yyyy")</p> }
+        <dl>
+            <dt>Áreas, procesos, ubicaciones y sistemas incluidos</dt><dd class="sgsi-text">@scope.Boundaries</dd>
+            @if (!string.IsNullOrWhiteSpace(scope.Interfaces)) { <dt>Interfaces y dependencias</dt><dd class="sgsi-text">@scope.Interfaces</dd> }
+            @if (!string.IsNullOrWhiteSpace(scope.Exclusions)) { <dt>Límites o exclusiones</dt><dd class="sgsi-text">@scope.Exclusions</dd> }
+            @if (!string.IsNullOrWhiteSpace(scope.RiskCriteria)) { <dt>Criterios de riesgo</dt><dd class="sgsi-text">@scope.RiskCriteria</dd> }
+        </dl>
+    }
+</section>

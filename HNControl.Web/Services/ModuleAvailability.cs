@@ -9,6 +9,7 @@ public sealed class ModuleAvailability(IConfiguration configuration)
     public bool MonitoringEnabled => configuration.GetValue<bool>("Features:MonitoringEnabled");
     public bool ExamsEnabled => configuration.GetValue<bool>("Features:ExamsEnabled");
     public bool SalesCallsEnabled => configuration.GetValue<bool>("Features:SalesCallsEnabled");
+    public bool SgsiOperationsEnabled => configuration.GetValue<bool>("Sgsi:Phase2Enabled");
 
     public bool IsEnabled(string module) => (module ?? "").ToLowerInvariant() switch
     {
@@ -22,6 +23,7 @@ public sealed class ModuleAvailability(IConfiguration configuration)
     public bool IsActionEnabled(string action) => action switch
     {
         AppActions.SalesCallsView or AppActions.SalesCallsUse => SalesCallsEnabled,
+        AppActions.SecurityManagementAudit or AppActions.SecurityManagementIncidents or AppActions.SecurityManagementApprove => SgsiOperationsEnabled,
         _ => true
     };
 
@@ -34,6 +36,7 @@ public sealed class ModuleAvailability(IConfiguration configuration)
         if (Under("/Monitoring") || Under("/Admin/Monitoring") || Under("/api/mobile/modules/monitoring")) return MonitoringEnabled;
         if (Under("/Exams") || Under("/Admin/Exams") || Under("/api/mobile/modules/exams")) return ExamsEnabled;
         if (Under("/Sales/Calls") || Under("/Ventas/Llamadas")) return SalesCallsEnabled;
+        if (Under("/SecurityManagement/Operations") || Under("/SecurityManagement/Audit")) return SgsiOperationsEnabled;
         return true;
     }
 }

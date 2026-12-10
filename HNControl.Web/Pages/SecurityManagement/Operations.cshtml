@@ -1,0 +1,193 @@
+@page
+@model HNControl.Web.Pages.SecurityManagement.OperationsModel
+@using static HNControl.Web.Pages.SecurityManagement.OperationsModel
+@{
+    ViewData["Title"] = Model.Selected?.Title ?? (Model.Editing ? "Nuevo expediente SGSI" : "Operación del SGSI");
+    var item = Model.Selected;
+    var input = Model.Input;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/sgsi-operations.css" asp-append-version="true" />
+}
+@section Scripts {
+    @if (Model.Editing && input.Kind == SgsiOperationKind.Incident)
+    {
+        <script src="~/js/sgsi-support-reference.js" asp-append-version="true" defer></script>
+    }
+}
+<div class="sgsi-operations">
+    <header class="sgsi-ops-banner">
+        <div>
+            <a asp-page="./Index" class="sgsi-ops-back">← Registro del SGSI</a>
+            <h1 class="h3 mb-1">Operación del SGSI</h1>
+            @if (item == null && !Model.Editing)
+            {
+                <p class="mb-0">Da seguimiento a incidentes, cambios, revisiones y acciones correctivas.</p>
+            }
+        </div>
+        @if ((item != null || Model.Editing))
+        {
+            <a class="btn btn-outline-light" asp-page="./Operations" asp-route-kind="@(item?.Kind ?? input.Kind)">Ver expedientes</a>
+        }
+        else if (Model.Access.Edit)
+        {
+            <a class="btn btn-light" asp-page="./Operations" asp-route-create="true" asp-route-kind="@Model.Kind">Nuevo expediente</a>
+        }
+    </header>
+    @if (Model.Notice is { } notice)
+    {
+        <div class="alert alert-success" role="status">@notice</div>
+    }
+    @if (Model.Error is { } error)
+    {
+        <div class="alert alert-warning" role="alert">@error</div>
+    }
+
+    @if (Model.Editing)
+    {
+        <section class="card sgsi-ops-card" aria-labelledby="sgsi-edit-title">
+            <div class="card-header"><h2 class="h5 mb-0" id="sgsi-edit-title">@(item == null ? "Nuevo expediente" : "Editar expediente")</h2></div>
+            <form method="post" asp-page-handler="Save" asp-route-id="@item?.Id" class="card-body">
+                <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+                <input type="hidden" asp-for="RequestId" />
+                <input type="hidden" name="revision" value="@(item?.Revision ?? 0)" />
+                <input type="hidden" name="Input.Kind" value="@input.Kind" />
+                @if (item == null)
+                {
+                    <nav class="sgsi-ops-tabs mb-4" aria-label="Tipo de expediente nuevo">
+                    @foreach (var kind in Model.Kinds)
+                    {
+                        <a asp-page="./Operations" asp-route-create="true" asp-route-kind="@kind"
+                           aria-current="@(kind == input.Kind ? "page" : null)">@KindLabel(kind)</a>
+                    }
+                    </nav>
+                }
+                else
+                {
+                    <p class="sgsi-ops-kicker">@KindLabel(input.Kind)</p>
+                }
+                <div class="row g-3 mb-4">
+                    <div class="col-12">
+                        <label class="form-label" asp-for="Input.Title">Título</label>
+                        <input class="form-control" asp-for="Input.Title" required />
+                    </div>
+                    <div class="col-12 col-md-7">
+                        <label class="form-label" asp-for="Input.OwnerId">Responsable</label>
+                        <select class="form-select" asp-for="Input.OwnerId" required>
+                            <option value="">Selecciona a una persona activa</option>
+                            @foreach (var owner in Model.Owners)
+                            {
+                                <option value="@owner.Id">@owner.Label</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-5">
+                        <label class="form-label" asp-for="Input.DueOn">Fecha límite</label>
+                        <input class="form-control" asp-for="Input.DueOn" type="date" required />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" asp-for="Input.Description">Descripción y alcance</label>
+                        <textarea class="form-control" asp-for="Input.Description" rows="3" required></textarea>
+                    </div>
+                </div>
+                <partial name="_OperationsFields" model="Model" />
+                <div class="mt-4">
+                    <label class="form-label" asp-for="Input.EvidenceRevisionId">Evidencia interna (opcional)</label>
+                    <select class="form-select" asp-for="Input.EvidenceRevisionId">
+                        <option value="">Selecciona una revisión publicada</option>
+                        @foreach (var reference in Model.Evidence)
+                        {
+                            <option value="@reference.RevisionId">@reference.Title · revisión @reference.Number</option>
+                        }
+                    </select>
+                </div>
+                <div class="sgsi-ops-actions border-top pt-3 mt-4">
+                    <a class="btn btn-outline-secondary" asp-page="./Operations" asp-route-id="@item?.Id" asp-route-kind="@input.Kind">Cancelar</a>
+                    <button type="submit" class="btn btn-primary">Guardar borrador</button>
+                </div>
+            </form>
+        </section>
+    }
+    else if (item is not null)
+    {
+        <partial name="_OperationsDetail" model="Model" />
+    }
+    else
+    {
+        <nav class="sgsi-ops-tabs" aria-label="Tipos de expediente">
+            <a asp-page="./Operations" aria-current="@(Model.Kind == null ? "page" : null)">Todos</a>
+            @foreach (var kind in Model.Kinds)
+            {
+                <a asp-page="./Operations" asp-route-kind="@kind" aria-current="@(kind == Model.Kind ? "page" : null)">@KindLabel(kind)</a>
+            }
+        </nav>
+        <section class="card sgsi-ops-card" aria-labelledby="sgsi-list-title">
+            <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                <h2 class="h5 mb-0" id="sgsi-list-title">@(Model.Kind is { } selectedKind ? KindLabel(selectedKind) : "Expedientes")</h2>
+                <span class="sgsi-ops-badge">@Model.Total @(Model.Total == 1 ? "expediente" : "expedientes")</span>
+            </div>
+            <div class="card-body">
+                <form method="get" class="sgsi-ops-filter">
+                    @if (Model.Kind is { } kind)
+                    {
+                        <input type="hidden" name="kind" value="@kind" />
+                    }
+                    <div><label class="form-label" for="sgsi-q">Buscar</label><input class="form-control" type="search" id="sgsi-q" name="q" value="@Model.Search" maxlength="100" placeholder="Título o responsable" /></div>
+                    <div>
+                        <label class="form-label" for="sgsi-status">Estado</label>
+                        <select class="form-select" id="sgsi-status" name="status">
+                            <option value="">Todos</option>
+                            @foreach (var status in Enum.GetValues<SgsiOperationStatus>())
+                            {
+                                <option value="@status" selected="@(status == Model.Status)">@StatusLabel(status)</option>
+                            }
+                        </select>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Filtrar</button>
+                    @if (!string.IsNullOrEmpty(Model.Search) || Model.Status.HasValue)
+                    {
+                        <a class="btn btn-outline-secondary" asp-page="./Operations" asp-route-kind="@Model.Kind">Limpiar</a>
+                    }
+                </form>
+                @if (Model.Rows.Count == 0)
+                {
+                    <p class="sgsi-ops-empty mb-0">No hay expedientes con estos filtros.</p>
+                }
+                else
+                {
+                    <ul class="sgsi-ops-list">
+                    @foreach (var row in Model.Rows)
+                    {
+                        var isLate = row.Status != SgsiOperationStatus.Closed && row.DueOn < Model.Today;
+                        <li>
+                            <div>
+                                <div class="sgsi-ops-kicker">@KindLabel(row.Kind)</div>
+                                <a class="sgsi-ops-title" asp-page="./Operations" asp-route-id="@row.Id">@row.Title</a>
+                                <div class="small text-muted">@row.Owner</div>
+                            </div>
+                            <div class="sgsi-ops-list-meta">
+                                <span class="sgsi-ops-badge" data-status="@row.Status">@StatusLabel(row.Status)</span>
+                                <span class="small @(isLate ? "text-danger" : "text-muted")">@(isLate ? "Venció" : "Fecha límite") @row.DueOn.ToString("dd/MM/yyyy")</span>
+                            </div>
+                        </li>
+                    }
+                    </ul>
+                }
+                @if (Model.PageCount > 1)
+                {
+                    <nav class="sgsi-ops-actions mt-3" aria-label="Páginas de resultados">
+                        <span class="small text-muted">Página @Model.CurrentPage de @Model.PageCount</span>
+                        @if (Model.CurrentPage > 1)
+                        {
+                            <a class="btn btn-outline-secondary btn-sm" asp-route-kind="@Model.Kind" asp-route-status="@Model.Status" asp-route-q="@Model.Search" asp-route-pageNumber="@(Model.CurrentPage - 1)">Anterior</a>
+                        }
+                        @if (Model.CurrentPage < Model.PageCount)
+                        {
+                            <a class="btn btn-outline-secondary btn-sm" asp-route-kind="@Model.Kind" asp-route-status="@Model.Status" asp-route-q="@Model.Search" asp-route-pageNumber="@(Model.CurrentPage + 1)">Siguiente</a>
+                        }
+                    </nav>
+                }
+            </div>
+        </section>
+    }
+</div>

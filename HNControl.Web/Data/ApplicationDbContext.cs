@@ -1,4 +1,6 @@
 using HNControl.Web.Models;
+using HNControl.Web.Services.InternalDocuments;
+using HNControl.Web.Services.SecurityManagement;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -145,6 +147,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        InternalDocumentSchema.Configure(b);
+        SgsiRegistrySchema.Configure(b);
+        SgsiOperationsSchema.Configure(b);
+        SgsiAuditEvent.Configure(b);
         b.Entity<SupportOrderLink>(e => {
             e.HasIndex(x => new { x.SourceId, x.TicketId }).IsUnique();
             e.HasOne(x => x.Order).WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);

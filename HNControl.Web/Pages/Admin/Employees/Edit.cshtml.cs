@@ -3,6 +3,7 @@ using System.Security.Claims;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
+using HNControl.Web.Services.SecurityManagement;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -19,12 +20,14 @@ public class EditModel : PageModel
     private readonly ApplicationDbContext _db;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IFileStorage _storage;
+    private readonly SgsiAuditWriter _audit;
 
-    public EditModel(ApplicationDbContext db, UserManager<ApplicationUser> userManager, IFileStorage storage)
+    public EditModel(ApplicationDbContext db, UserManager<ApplicationUser> userManager, IFileStorage storage, SgsiAuditWriter audit)
     {
         _db = db;
         _userManager = userManager;
         _storage = storage;
+        _audit = audit;
     }
 
     public EmployeeProfile? Employee { get; set; }
@@ -180,6 +183,10 @@ public class EditModel : PageModel
         Employee = await _db.EmployeeProfiles.FirstOrDefaultAsync(e => e.UserId == Input.UserId);
         if (Employee == null) return NotFound();
 
+        var previousPermission = await _db.UserPermissionRoles.AsNoTracking().Where(x => x.UserId == Input.UserId)
+            .Select(x => (Guid?)x.PermissionRoleId).SingleOrDefaultAsync();
+        var globalRoleChanged = false;
+
         // Update profile
         Employee.FullName = Input.FullName.Trim();
         Employee.Position = (Input.Position ?? "").Trim();
@@ -269,6 +276,8 @@ public class EditModel : PageModel
                 await _userManager.AddToRoleAsync(user, AppRoles.InventoryManager);
             if (!Input.IsInventoryManager && hasInvMgr)
                 await _userManager.RemoveFromRoleAsync(user, AppRoles.InventoryManager);
+            var appliedRoles = await _userManager.GetRolesAsync(user);
+            globalRoleChanged = !currentRoles.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(appliedRoles);
         }
 
         await _db.SaveChangesAsync();
@@ -314,6 +323,10 @@ public class EditModel : PageModel
             }
         }
 
+        var currentPermission = await _db.UserPermissionRoles.AsNoTracking().Where(x => x.UserId == Input.UserId)
+            .Select(x => (Guid?)x.PermissionRoleId).SingleOrDefaultAsync();
+        if (globalRoleChanged || previousPermission != currentPermission)
+            await _audit.RecordAsync(User, "Control", "Employee.Permissions", Input.UserId, true, HttpContext.RequestAborted);
         return RedirectToPage("./Details", new { userId = Input.UserId });
     }
 

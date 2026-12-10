@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
+using HNControl.Web.Services.SecurityManagement;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Kpi = HNControl.Web.Pages.Admin.Performance;
 
 internal static class ActiveEmployeeVisibilityTests
@@ -60,7 +62,8 @@ internal static class ActiveEmployeeVisibilityTests
 
         async Task<string[]> ExportedEmployees()
         {
-            var file = (FileContentResult)await new HNControl.Web.Pages.Performance.ExportPayrollModel(db).OnGetAsync(start, end);
+            var audit = new SgsiAuditWriter(db, new HttpContextAccessor(), NullLogger<SgsiAuditWriter>.Instance);
+            var file = (FileContentResult)await Page(new HNControl.Web.Pages.Performance.ExportPayrollModel(db, audit)).OnGetAsync(start, end);
             using var workbook = new XLWorkbook(new MemoryStream(file.FileContents));
             return workbook.Worksheet(1).RowsUsed().Skip(1).Select(r => r.Cell(1).GetString()).ToArray();
         }

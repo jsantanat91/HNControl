@@ -1,0 +1,204 @@
+@model HNControl.Web.Pages.SecurityManagement.OperationsModel
+@{
+    var kind = Model.Input.Kind;
+    var dateLabel = kind switch
+    {
+        SgsiOperationKind.Incident => "Fecha de detección",
+        SgsiOperationKind.ProductionChange => "Fecha prevista de implementación",
+        SgsiOperationKind.Continuity => "Fecha del ejercicio",
+        SgsiOperationKind.AccessReview => "Fecha de revisión",
+        SgsiOperationKind.InternalAudit => "Fecha de auditoría",
+        SgsiOperationKind.ManagementReview => "Fecha de revisión de dirección",
+        _ => "Fecha de verificación"
+    };
+}
+<div class="sgsi-ops-fields">
+    <div class="row g-3">
+        @if (kind != SgsiOperationKind.CorrectiveAction)
+        {
+            <div class="col-12 col-md-4">
+                <label class="form-label" asp-for="Input.Details.EventOn">@dateLabel</label>
+                <input class="form-control" asp-for="Input.Details.EventOn" type="date" />
+            </div>
+        }
+        @switch (kind)
+        {
+            case SgsiOperationKind.Incident:
+                <div class="col-12 col-md-4">
+                    <label class="form-label" asp-for="Input.Details.Severity">Gravedad</label>
+                    <select class="form-select" asp-for="Input.Details.Severity">
+                        <option value="">Selecciona una gravedad</option>
+                        @foreach (var severity in new[] { "Baja", "Media", "Alta", "Crítica" })
+                        {
+                            <option value="@severity">@severity</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label" asp-for="Input.Details.Impact">Impacto</label>
+                    <textarea class="form-control" asp-for="Input.Details.Impact" rows="3"></textarea>
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label" asp-for="Input.Details.Containment">Contención y recuperación</label>
+                    <textarea class="form-control" asp-for="Input.Details.Containment" rows="3"></textarea>
+                </div>
+                <div class="col-12" data-sgsi-folios data-endpoint="@Url.Page("./Operations", "SupportFolios")">
+                    <div class="sgsi-ops-reference row g-3 m-0">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label" asp-for="Input.ClientId">Cliente (opcional)</label>
+                            <select class="form-select" asp-for="Input.ClientId" data-sgsi-client>
+                                <option value="">Selecciona un cliente</option>
+                                @foreach (var client in Model.Clients)
+                                {
+                                    <option value="@client.Id">@client.Label</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label" asp-for="Input.SupportTicketId">Folio de HN Support (opcional)</label>
+                            <select class="form-select" asp-for="Input.SupportTicketId" data-sgsi-ticket>
+                                <option value="">Sin folio vinculado</option>
+                                @if (Model.SelectedFolio is { } folio)
+                                {
+                                    <option value="@Model.Input.SupportTicketId">@folio</option>
+                                }
+                            </select>
+                            <input type="hidden" asp-for="Input.SupportPage" data-sgsi-page />
+                        </div>
+                        <div class="col-12">
+                        @if (Model.SupportConfigured)
+                        {
+                            <div class="sgsi-ops-folio-actions">
+                                <button class="btn btn-outline-primary btn-sm" type="button" data-sgsi-load>Buscar folios</button>
+                                <button class="btn btn-outline-secondary btn-sm" type="button" data-sgsi-previous hidden>Anterior</button>
+                                <button class="btn btn-outline-secondary btn-sm" type="button" data-sgsi-next hidden>Siguiente</button>
+                                <span class="small text-muted" data-sgsi-status role="status"></span>
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="small text-muted">Para consultar folios, configura la conexión con HN Support.</span>
+                        }
+                        </div>
+                    </div>
+                </div>
+                break;
+            case SgsiOperationKind.ProductionChange:
+                <div class="col-12 col-md-4">
+                    <label class="form-label" asp-for="Input.Details.Release">Versión</label>
+                    <input class="form-control" asp-for="Input.Details.Release" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label" asp-for="Input.Details.Commit">Commit</label>
+                    <input class="form-control" asp-for="Input.Details.Commit" spellcheck="false" />
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label" asp-for="Input.Details.Tests">Pruebas y resultados</label>
+                    <textarea class="form-control" asp-for="Input.Details.Tests" rows="4"></textarea>
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label" asp-for="Input.Details.Rollback">Plan de reversión</label>
+                    <textarea class="form-control" asp-for="Input.Details.Rollback" rows="4"></textarea>
+                </div>
+                break;
+            case SgsiOperationKind.Continuity:
+                <div class="col-12">
+                    <div class="row g-3">
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" asp-for="Input.Details.RpoTarget">RPO objetivo (min)</label>
+                            <input class="form-control" asp-for="Input.Details.RpoTarget" type="number" min="0" />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" asp-for="Input.Details.RpoActual">RPO medido (min)</label>
+                            <input class="form-control" asp-for="Input.Details.RpoActual" type="number" min="0" />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" asp-for="Input.Details.RtoTarget">RTO objetivo (min)</label>
+                            <input class="form-control" asp-for="Input.Details.RtoTarget" type="number" min="0" />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" asp-for="Input.Details.RtoActual">RTO medido (min)</label>
+                            <input class="form-control" asp-for="Input.Details.RtoActual" type="number" min="0" />
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label" asp-for="Input.Details.Findings">Resultado y evidencia del ejercicio</label>
+                    <textarea class="form-control" asp-for="Input.Details.Findings" rows="4"></textarea>
+                </div>
+                break;
+            case SgsiOperationKind.AccessReview:
+                <div class="col-12 col-md-4">
+                    <label class="form-label" asp-for="Input.Details.AccessMode">Tipo de revisión</label>
+                    <select class="form-select" asp-for="Input.Details.AccessMode">
+                        <option value="">Selecciona el tipo</option>
+                        <option value="Periodic">Revisión periódica</option>
+                        <option value="Offboarding">Baja de acceso</option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label" asp-for="Input.Details.AccessSubject">Persona o alcance</label>
+                    <input class="form-control" asp-for="Input.Details.AccessSubject" />
+                </div>
+                <div class="col-12">
+                    <p class="small text-muted mb-2">Registra el resultado verificado por sistema. En una baja selecciona Revocado o No aplica para cada acceso.</p>
+                    <div class="sgsi-ops-checks">
+                    @foreach (var (field, label, value) in new[] {
+                        (nameof(Model.Input.Details.ControlAccess), "HN Control", Model.Input.Details.ControlAccess),
+                        (nameof(Model.Input.Details.SupportAccess), "HN Support", Model.Input.Details.SupportAccess),
+                        (nameof(Model.Input.Details.OpenProjectAccess), "OpenProject", Model.Input.Details.OpenProjectAccess),
+                        (nameof(Model.Input.Details.NextcloudAccess), "Nextcloud", Model.Input.Details.NextcloudAccess),
+                        (nameof(Model.Input.Details.TokenAccess), "Sesiones y tokens", Model.Input.Details.TokenAccess) })
+                    {
+                        <div>
+                            <label class="form-label" for="sgsi-@field">@label</label>
+                            <select class="form-select" name="Input.Details.@field" id="sgsi-@field">
+                                <option value="">Pendiente de verificar</option>
+                                <option value="Reviewed" selected="@(value == SgsiAccessCheck.Reviewed)">Revisado</option>
+                                <option value="Revoked" selected="@(value == SgsiAccessCheck.Revoked)">Revocado</option>
+                                <option value="NotApplicable" selected="@(value == SgsiAccessCheck.NotApplicable)">No aplica</option>
+                            </select>
+                        </div>
+                    }
+                    </div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label" asp-for="Input.Details.Findings">Evidencia de la verificación</label>
+                    <textarea class="form-control" asp-for="Input.Details.Findings" rows="3"></textarea>
+                </div>
+                break;
+            default:
+                @if (kind == SgsiOperationKind.CorrectiveAction)
+                {
+                    <div class="col-12 col-md-8">
+                        @if (Model.Source is { } original)
+                        {
+                            <span class="form-label d-block">Expediente de origen</span>
+                            <a asp-page="./Operations" asp-route-id="@original.Id">@original.Label</a>
+                            <input type="hidden" name="Input.RelatedOperationId" value="@original.Id" />
+                        }
+                        else
+                        {
+                            <label class="form-label" asp-for="Input.RelatedOperationId">Expediente de origen (opcional)</label>
+                            <select class="form-select" asp-for="Input.RelatedOperationId">
+                                <option value="">Selecciona un expediente</option>
+                                @foreach (var source in Model.Related)
+                                {
+                                    <option value="@source.Id">@source.Label</option>
+                                }
+                            </select>
+                        }
+                    </div>
+                }
+                <div class="col-12 col-md-6">
+                    <label class="form-label" asp-for="Input.Details.Findings">@(kind == SgsiOperationKind.CorrectiveAction ? "Causa" : "Resultados y hallazgos")</label>
+                    <textarea class="form-control" asp-for="Input.Details.Findings" rows="4"></textarea>
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label" asp-for="Input.Details.ActionPlan">@(kind == SgsiOperationKind.ManagementReview ? "Acuerdos y seguimiento" : "Plan de acción")</label>
+                    <textarea class="form-control" asp-for="Input.Details.ActionPlan" rows="4"></textarea>
+                </div>
+                break;
+        }
+    </div>
+</div>

@@ -163,7 +163,7 @@ internal static class ServiceInventoryTests
                 && !refreshJson.Contains("PasswordProtected") && !refreshJson.Contains(originalCipher) && !refreshJson.Contains(secret),
                 "Refresco autorizado devuelve cuentas activas y cuenta actual sin incluir secretos ni otras inactivas");
         }
-        var mobile = new HNControl.Web.Controllers.Mobile.ServiceInventoryController(db);
+        var mobile = new HNControl.Web.Controllers.Mobile.ServiceInventoryController(db, inventory);
         var mobileHttp = new DefaultHttpContext { User = Principal(AppRoles.Employee) };
         mobile.ControllerContext = new ControllerContext { HttpContext = mobileHttp };
         var mobileResult = (OkObjectResult)await mobile.List();
@@ -178,12 +178,12 @@ internal static class ServiceInventoryTests
         }
         using (var filtered = JsonDocument.Parse(JsonSerializer.Serialize(((OkObjectResult)await mobile.List(carrier: "no-existe")).Value)))
             check(filtered.RootElement.GetProperty("Total").GetInt32() == 0, "Filtro móvil por proveedor se aplica en servidor");
-        check(await mobile.CopyPassword(item.Id, inventory) is OkObjectResult, "Empleado puede copiar contraseña de la cuenta desde la API autorizada");
+        check(await mobile.CopyPassword(item.Id) is OkObjectResult, "Empleado puede copiar contraseña de la cuenta desde la API autorizada");
         mobileHttp.User = Principal(AppRoles.Admin);
-        var secretResult = (OkObjectResult)await mobile.CopyPassword(item.Id, inventory);
+        var secretResult = (OkObjectResult)await mobile.CopyPassword(item.Id);
         using (var secretJson = JsonDocument.Parse(JsonSerializer.Serialize(secretResult.Value)))
             check(secretJson.RootElement.GetProperty("password").GetString() == secret, "Administrador puede copiar contraseña de la cuenta vinculada");
-        check(await mobile.CopyPassword(Guid.NewGuid(), inventory) is NotFoundObjectResult, "Copia móvil valida el servicio y su cuenta vinculada");
+        check(await mobile.CopyPassword(Guid.NewGuid()) is NotFoundObjectResult, "Copia móvil valida el servicio y su cuenta vinculada");
         mobileHttp.User = Principal(AppRoles.Seller);
         check(await mobile.List() is ForbidResult, "Consulta móvil rechaza roles sin autorización operativa");
         var accountsApi = new HNControl.Web.Controllers.Mobile.ServiceAccountsController(db, inventory) { ControllerContext = new ControllerContext { HttpContext = mobileHttp } };

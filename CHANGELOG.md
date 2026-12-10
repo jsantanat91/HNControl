@@ -1,5 +1,11 @@
 # HN Control — notas de versión
 
+## Web 2.6.17 · 10 de diciembre de 2026
+
+- Biblioteca de documentos internos en Nextcloud con permisos por área y publicación de revisiones exactas.
+- Registro base del SGSI y fase operativa habilitable por configuración. Consulta la [guía de implementación y validación](docs/sgsi.md).
+- Bajas con revocación de sesiones de Control, permisos específicos para copiar credenciales en la fase operativa y eventos auditados de acceso sensible. La recuperación de respaldos pasa al procedimiento de infraestructura.
+
 ## Web 2.6.16 · 8 de diciembre de 2026
 
 - **Clientes → Contactos → Sincronizar desde Support** agrega los contactos verificados de esa empresa y evita duplicados por correo.

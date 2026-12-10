@@ -1,0 +1,144 @@
+@using HNControl.Web.Pages.SecurityManagement
+@model IndexModel
+@{
+    var risk = Model.SelectedRisk;
+    var accepted = risk != null && Model.AcceptedRevisions.GetValueOrDefault(risk.Id) == risk.Revision;
+}
+<section class="sgsi-card" aria-labelledby="risk-title">
+    <div class="sgsi-panel-head">
+        <div>
+            <h2 id="risk-title">@(Model.Editing ? (risk == null ? "Nuevo riesgo" : "Editar riesgo") : risk?.Title ?? "Registro de riesgos")</h2>
+            @if (risk != null) { <span class="sgsi-subtle">Revisión @risk.Revision</span> }
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            @if (risk != null || Model.Editing) { <a class="btn btn-outline-secondary" asp-page="./Index" asp-route-tab="riesgos">Volver al registro</a> }
+            @if (Model.CanEdit && !Model.Editing)
+            { <a class="btn btn-primary" asp-page="./Index" asp-route-tab="riesgos" asp-route-id="@risk?.Id" asp-route-edit="true">@(risk == null ? "Nuevo riesgo" : "Editar riesgo")</a> }
+        </div>
+    </div>
+    @if (Model.Editing)
+    {
+        <form method="post" asp-page-handler="SaveRisk" class="sgsi-form-grid">
+            <input type="hidden" asp-for="RiskForm.Id" /><input type="hidden" asp-for="RiskForm.Revision" />
+            <div class="sgsi-wide"><label class="form-label" asp-for="RiskForm.Title">Riesgo</label><input class="form-control" asp-for="RiskForm.Title" required maxlength="180" /></div>
+            <div class="sgsi-wide"><label class="form-label" asp-for="RiskForm.Scenario">Escenario y consecuencias</label><textarea class="form-control" asp-for="RiskForm.Scenario" required maxlength="2500"></textarea></div>
+            <div><label class="form-label" asp-for="RiskForm.InventoryId">Activo o proveedor asociado</label>
+                <select class="form-select" asp-for="RiskForm.InventoryId"><option value="">Sin vínculo</option>
+                    @foreach (var x in Model.Inventory.Where(x => x.Active || x.Id == risk?.InventoryId)) { <option value="@x.Id">@x.Name · @x.Kind</option> }
+                </select>
+            </div>
+            <div><label class="form-label" asp-for="RiskForm.OwnerUserId">Responsable del tratamiento</label>
+                <select class="form-select" asp-for="RiskForm.OwnerUserId" required><option value="">Selecciona una persona</option>
+                    @foreach (var person in Model.Employees.Where(x => x.Active)) { <option value="@person.Id">@person.Name</option> }
+                </select>
+            </div>
+            <div class="sgsi-wide">
+                <h3>Evaluación inherente</h3><p class="sgsi-subtle mb-0">Califica impacto y probabilidad de 1 a 5. La puntuación es su producto. Consulta los <a asp-page="./Index" asp-route-tab="alcance">criterios internos</a>.</p>
+            </div>
+            <div><label class="form-label" asp-for="RiskForm.Impact">Impacto</label><input class="form-control" asp-for="RiskForm.Impact" type="number" min="1" max="5" required /></div>
+            <div><label class="form-label" asp-for="RiskForm.Likelihood">Probabilidad</label><input class="form-control" asp-for="RiskForm.Likelihood" type="number" min="1" max="5" required /></div>
+            <div><label class="form-label" asp-for="RiskForm.Treatment">Tratamiento</label><select class="form-select" asp-for="RiskForm.Treatment" asp-items="Html.GetEnumSelectList<SgsiTreatment>()"></select></div>
+            <div><label class="form-label" asp-for="RiskForm.ReviewOn">Próxima revisión</label><input class="form-control" asp-for="RiskForm.ReviewOn" type="date" /></div>
+            <div class="sgsi-wide"><label class="form-label" asp-for="RiskForm.TreatmentPlan">Plan de tratamiento o motivo de retención</label><textarea class="form-control" asp-for="RiskForm.TreatmentPlan" maxlength="2600"></textarea></div>
+            <div><label class="form-label" asp-for="RiskForm.ResidualImpact">Impacto residual</label><input class="form-control" asp-for="RiskForm.ResidualImpact" type="number" min="1" max="5" /></div>
+            <div><label class="form-label" asp-for="RiskForm.ResidualLikelihood">Probabilidad residual</label><input class="form-control" asp-for="RiskForm.ResidualLikelihood" type="number" min="1" max="5" /></div>
+            <div class="sgsi-wide"><button class="btn btn-primary">Guardar evaluación</button></div>
+        </form>
+    }
+    else if (risk != null)
+    {
+        <dl class="sgsi-pairs">
+            <div><dt>Riesgo inherente</dt><dd>@risk.InherentScore <small class="sgsi-subtle">(@risk.Impact × @risk.Likelihood)</small></dd></div>
+            <div><dt>Riesgo residual</dt><dd>@(risk.ResidualScore?.ToString() ?? "Por evaluar") @if (risk.ResidualScore.HasValue) { <small class="sgsi-subtle">(@risk.ResidualImpact × @risk.ResidualLikelihood)</small> }</dd></div>
+            <div><dt>Tratamiento</dt><dd>@IndexModel.Label(risk.Treatment)</dd></div>
+            <div><dt>Responsable</dt><dd>@Model.Owner(risk.OwnerUserId)</dd></div>
+            <div><dt>Aceptación de la revisión</dt><dd><span class="sgsi-pill @(accepted ? "good" : "attention")">@(accepted ? "Aceptada" : "Pendiente")</span></dd></div>
+            @if (risk.ReviewOn is { } date) { <div><dt>Próxima revisión</dt><dd>@date.ToString("dd/MM/yyyy")</dd></div> }
+            @if (Model.Inventory.FirstOrDefault(x => x.Id == risk.InventoryId) is { } asset)
+            { <div><dt>Activo o proveedor</dt><dd><a asp-page="./Index" asp-route-tab="inventario" asp-route-id="@asset.Id">@asset.Name</a></dd></div> }
+        </dl>
+        <h3>Escenario y consecuencias</h3><p class="sgsi-text">@risk.Scenario</p>
+        @if (!string.IsNullOrWhiteSpace(risk.TreatmentPlan)) { <h3>Plan de tratamiento</h3><p class="sgsi-text mb-0">@risk.TreatmentPlan</p> }
+    }
+    else if (Model.Risks.Count == 0)
+    {
+        <p class="sgsi-subtle mb-0">Aún no hay riesgos evaluados.</p>
+    }
+    else
+    {
+        <div class="table-responsive"><table class="table align-middle mb-0">
+            <thead><tr><th scope="col">Riesgo</th><th scope="col">Inherente</th><th scope="col">Residual</th><th scope="col">Aceptación vigente</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.Risks)
+                {
+                    var current = Model.AcceptedRevisions.GetValueOrDefault(row.Id) == row.Revision;
+                    <tr>
+                        <td><a asp-page="./Index" asp-route-tab="riesgos" asp-route-id="@row.Id" class="fw-semibold">@row.Title</a><div class="sgsi-subtle">@Model.Owner(row.OwnerUserId)</div></td>
+                        <td>@row.InherentScore</td><td>@(row.ResidualScore?.ToString() ?? "Por evaluar")</td>
+                        <td><span class="sgsi-pill @(current ? "good" : "attention")">@(current ? "Aceptada" : "Pendiente")</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>
+@if (risk != null && !Model.Editing)
+{
+    <section class="sgsi-card">
+        <h2 class="mb-3">Controles del tratamiento</h2>
+        @if (Model.LinkedControls.Count == 0) { <p class="sgsi-subtle">Este riesgo aún no tiene controles vinculados.</p> }
+        <ul class="sgsi-list">
+            @foreach (var control in Model.LinkedControls)
+            {
+                <li class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span><a asp-page="./Index" asp-route-tab="soa" asp-route-id="@control.Id">@control.Code · @control.Name</a> <span class="sgsi-pill">@IndexModel.Label(control.Applicability)</span></span>
+                    @if (Model.CanEdit)
+                    {
+                        <form method="post" asp-page-handler="LinkControl" asp-route-id="@risk.Id">
+                            <input type="hidden" name="revision" value="@risk.Revision" /><input type="hidden" name="controlId" value="@control.Id" />
+                            <button class="btn btn-sm btn-outline-danger" name="remove" value="true">Quitar vínculo</button>
+                        </form>
+                    }
+                </li>
+            }
+        </ul>
+        @if (Model.CanEdit && Model.Controls.Any(x => !Model.LinkedControls.Any(y => y.Id == x.Id)))
+        {
+            <form method="post" asp-page-handler="LinkControl" asp-route-id="@risk.Id" class="d-flex flex-wrap align-items-end gap-2 mt-3">
+                <input type="hidden" name="revision" value="@risk.Revision" />
+                <div><label class="form-label" for="risk-control">Control de la SoA</label><select class="form-select" name="controlId" id="risk-control" required>
+                    <option value="">Selecciona un control</option>
+                    @foreach (var choice in Model.Controls.Where(x => !Model.LinkedControls.Any(y => y.Id == x.Id))) { <option value="@choice.Id">@choice.Code · @choice.Name</option> }
+                </select></div>
+                <button class="btn btn-outline-primary">Vincular control</button>
+            </form>
+        }
+    </section>
+    <section class="sgsi-card">
+        <h2 class="mb-3">Aceptación del riesgo residual</h2>
+        @if (Model.CanAcceptRisk && !accepted && risk.ResidualScore.HasValue && risk.Treatment != SgsiTreatment.Pending)
+        {
+            <form method="post" asp-page-handler="AcceptRisk" asp-route-id="@risk.Id" class="mb-3">
+                <input type="hidden" name="revision" value="@risk.Revision" />
+                <label class="form-label" for="acceptance-reason">Justificación de la aceptación</label>
+                <textarea class="form-control" id="acceptance-reason" name="justification" maxlength="2000" rows="3" required></textarea>
+                <label class="form-check mt-3"><input class="form-check-input" name="confirm" type="checkbox" value="true" required /><span class="form-check-label">Confirmo la aceptación del riesgo residual de esta revisión.</span></label>
+                <button class="btn btn-primary mt-2">Registrar aceptación</button>
+            </form>
+        }
+        else if (!accepted)
+        {
+            <p class="sgsi-subtle">La aceptación queda pendiente para esta revisión.</p>
+        }
+        <ul class="sgsi-list">
+            @foreach (var decision in Model.Acceptances)
+            {
+                <li>
+                    <strong>Revisión @decision.RiskRevision</strong> <span class="sgsi-pill @(decision.RiskRevision == risk.Revision ? "good" : "")">@(decision.RiskRevision == risk.Revision ? "Vigente" : "Histórica")</span>
+                    <div class="sgsi-subtle">@decision.AcceptedByName · @AppTime.ToMx(decision.AcceptedAt).ToString("dd/MM/yyyy HH:mm")</div>
+                    <p class="sgsi-text mb-0">@decision.Justification</p>
+                </li>
+            }
+        </ul>
+    </section>
+}

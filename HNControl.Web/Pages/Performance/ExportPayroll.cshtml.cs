@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
+using HNControl.Web.Services.SecurityManagement;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -13,7 +14,12 @@ namespace HNControl.Web.Pages.Performance;
 public class ExportPayrollModel : PageModel
 {
     private readonly ApplicationDbContext _db;
-    public ExportPayrollModel(ApplicationDbContext db) => _db = db;
+    private readonly SgsiAuditWriter _audit;
+    public ExportPayrollModel(ApplicationDbContext db, SgsiAuditWriter audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
 
     public async Task<IActionResult> OnGetAsync(DateTime? start, DateTime? end)
     {
@@ -148,6 +154,8 @@ public class ExportPayrollModel : PageModel
         ms.Position = 0;
 
         var fileName = $"nomina_{periodStart:yyyyMMdd}_{periodEnd:yyyyMMdd}.xlsx";
+        await _audit.RecordAsync(User, "Control", "Payroll.Export", $"{periodStart:yyyy-MM-dd}/{periodEnd:yyyy-MM-dd}", true, HttpContext.RequestAborted);
+        Response.Headers.CacheControl = "no-store";
         return File(ms.ToArray(),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             fileName);

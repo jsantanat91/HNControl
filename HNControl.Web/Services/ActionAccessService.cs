@@ -49,11 +49,17 @@ public class ActionAccessService : IActionAccessService
             return result;
         }
 
-        Guid? roleId = await _db.UserPermissionRoles
+        var assigned = await _db.UserPermissionRoles
             .AsNoTracking()
             .Where(x => x.UserId == userId)
-            .Select(x => (Guid?)x.PermissionRoleId)
+            .Select(x => new { x.PermissionRoleId, Active = x.PermissionRole != null && x.PermissionRole.IsActive })
             .FirstOrDefaultAsync();
+        if (assigned is { Active: false })
+        {
+            Store(httpCtx, result);
+            return result;
+        }
+        Guid? roleId = assigned?.PermissionRoleId;
 
         if (roleId == null)
         {
@@ -102,6 +108,9 @@ public class ActionAccessService : IActionAccessService
 
     private static void ApplyDefaultsByModule(HashSet<string> result, HashSet<string> modules)
     {
+        if (modules.Contains(AppModules.InternalDocuments))
+            result.Add(AppActions.InternalDocumentsGeneralView);
+
         if (modules.Contains(AppModules.Inventory))
             result.Add(AppActions.InventoryView);
 

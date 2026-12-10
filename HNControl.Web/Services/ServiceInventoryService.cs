@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using HNControl.Web.Services.SecurityManagement;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
 using Microsoft.AspNetCore.DataProtection;
@@ -8,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HNControl.Web.Services;
 
-public sealed class ServiceInventoryService(ApplicationDbContext db, IDataProtectionProvider protection)
+public sealed class ServiceInventoryService(ApplicationDbContext db, IDataProtectionProvider protection,
+    IActionAccessService? actions = null, ModuleAvailability? features = null, SgsiAuditWriter? audit = null)
 {
     private static string Clean(string? value) => value?.Trim() ?? "";
     private IDataProtector PasswordProtector(Guid id) => protection.CreateProtector("HNControl.ServiceInventory.AccountPassword.v1", id.ToString("N"));
@@ -166,12 +168,22 @@ public sealed class ServiceInventoryService(ApplicationDbContext db, IDataProtec
         }
     }
 
+    public async Task<bool> CanCopyPasswordAsync(ClaimsPrincipal user, bool allowEmployee = false) =>
+        AppRoles.IsGlobalAdmin(user) ||
+        (allowEmployee && user.IsInRole(AppRoles.Employee) &&
+            (features?.SgsiOperationsEnabled != true || actions is not null && await actions.HasActionAsync(user, AppActions.CarriersSecretRead)));
+
     public async Task<string?> CopyPasswordAsync(Guid id, ClaimsPrincipal user, bool allowEmployee = false)
     {
-        if (!AppRoles.IsGlobalAdmin(user) && !(allowEmployee && user.IsInRole(AppRoles.Employee))) throw new UnauthorizedAccessException();
+        if (!await CanCopyPasswordAsync(user, allowEmployee)) throw new UnauthorizedAccessException();
         var encrypted = await db.ServiceInventoryAccounts.AsNoTracking().Where(x => x.Id == id).Select(x => x.PasswordProtected).SingleOrDefaultAsync();
         if (string.IsNullOrEmpty(encrypted)) return null;
-        try { return PasswordProtector(id).Unprotect(encrypted); }
-        catch (CryptographicException) { return null; }
+        string? password;
+        try { password = PasswordProtector(id).Unprotect(encrypted); }
+        catch (CryptographicException) { password = null; }
+        if (audit is not null)
+            await audit.RecordAsync(user, allowEmployee ? "Control móvil" : "Control", "Carrier.SecretRead",
+                id.ToString("D"), !string.IsNullOrEmpty(password));
+        return password;
     }
 }

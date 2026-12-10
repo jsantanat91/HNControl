@@ -8,11 +8,6 @@
 {
     <div class="alert alert-warning">@Model.Error</div>
 }
-@if (!string.IsNullOrWhiteSpace(Model.Info))
-{
-    <div class="alert alert-info">@Model.Info</div>
-}
-
 <div class="card shadow-soft hn-hover">
     <div class="card-body">
         <h1 class="h4 mb-1">Respaldo de base de datos</h1>
@@ -20,7 +15,7 @@
 
         <div class="alert alert-light border mb-3">
             <div class="fw-semibold mb-1">Formato</div>
-            <div class="small text-muted">Se descarga un archivo <code>.sql</code> compatible con <code>psql</code> para restauración directa.</div>
+            <div class="small text-muted">Archivo SQL de la base de HN Control. La descarga queda registrada en la bitácora.</div>
         </div>
 
         <form method="post" asp-page-handler="Download">
@@ -29,20 +24,9 @@
 
         <hr />
 
-        <div class="alert alert-warning border mb-3">
-            <div class="fw-semibold mb-1">Restaurar base de datos</div>
-            <div class="small mb-2">Esta acción sobrescribe información existente en la base destino. Úsala solo en mantenimiento controlado.</div>
-            <form method="post" asp-page-handler="Restore" enctype="multipart/form-data" class="d-flex gap-2 flex-wrap align-items-center">
-                <input class="form-control" type="file" name="RestoreFile" accept=".sql" style="max-width:360px" />
-                <button type="submit" class="btn btn-outline-danger">Restaurar respaldo (.sql)</button>
-            </form>
-        </div>
-
-        <hr />
-
-        <div class="small text-muted">
-            <div><strong>Restore ejemplo:</strong></div>
-            <code>psql -h HOST -U USER -d DB -f respaldo.sql</code>
+        <div>
+            <h2 class="h6">Pruebas de recuperación</h2>
+            <p class="small text-muted mb-0">Restaura copias verificadas en el entorno aislado y registra el resultado en Continuidad del SGSI.</p>
         </div>
     </div>
 </div>

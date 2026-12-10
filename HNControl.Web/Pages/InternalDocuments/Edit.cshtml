@@ -1,0 +1,99 @@
+@page "{id:guid?}"
+@using HNControl.Web.Models
+@model HNControl.Web.Pages.InternalDocuments.EditModel
+@{
+    ViewData["Title"] = Model.Existing is null ? "Nuevo documento" : "Preparar revisión";
+    var editing = Model.Existing is not null;
+}
+<link rel="stylesheet" href="~/css/hn-internal-documents.css" asp-append-version="true" />
+<div class="idoc">
+    <header class="idoc-hero" data-hn-own-heading>
+        <div>
+            <h1>@ViewData["Title"]</h1>
+            <p>Controla qué archivo y datos pasarán a revisión.</p>
+        </div>
+        @if (Model.Existing is { } doc)
+        {
+            <a asp-page="./Details" asp-route-id="@doc.Document.Id" asp-route-revisionId="@doc.Latest?.Id" class="btn btn-light">Volver al documento</a>
+        }
+        else
+        {
+            <a asp-page="./Index" class="btn btn-light">Volver a documentos</a>
+        }
+    </header>
+
+    <form method="post" enctype="multipart/form-data" class="idoc-panel idoc-editor">
+        <input asp-for="Input.WorkflowVersion" type="hidden" />
+        <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+        <div class="idoc-form-grid">
+            <div>
+                <label asp-for="Input.Library" class="form-label">Biblioteca</label>
+                @if (Model.Existing is { } existing)
+                {
+                    <input asp-for="Input.Library" type="hidden" />
+                    <div class="form-control-plaintext">@existing.Document.Library.Name()</div>
+                }
+                else
+                {
+                    <select asp-for="Input.Library" class="form-select" required>
+                        @foreach (var library in Model.Libraries)
+                        {
+                            <option value="@library">@library.Name()</option>
+                        }
+                    </select>
+                }
+            </div>
+            <div>
+                <label asp-for="Input.Kind" class="form-label">Tipo de documento</label>
+                <select asp-for="Input.Kind" class="form-select" required>
+                    <option value="">Selecciona un tipo</option>
+                    @foreach (var kind in Enum.GetValues<InternalDocumentKind>())
+                    {
+                        <option value="@kind">@kind.Name()</option>
+                    }
+                </select>
+            </div>
+            <div class="idoc-span">
+                <label asp-for="Input.Title" class="form-label">Título</label>
+                <input asp-for="Input.Title" class="form-control" maxlength="180" required />
+            </div>
+            <div>
+                <label asp-for="Input.OwnerUserId" class="form-label">Propietario</label>
+                <select asp-for="Input.OwnerUserId" class="form-select" required>
+                    <option value="">Selecciona una persona activa</option>
+                    @foreach (var owner in Model.Owners)
+                    {
+                        <option value="@owner.Id">@owner.Name@(string.IsNullOrWhiteSpace(owner.Position) ? "" : $" · {owner.Position}")</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label asp-for="Input.Tags" class="form-label">Etiquetas</label>
+                <input asp-for="Input.Tags" class="form-control" maxlength="360" aria-describedby="idoc-tag-help" />
+                <div id="idoc-tag-help" class="form-text">Sepáralas con comas para facilitar la búsqueda.</div>
+            </div>
+            <div class="idoc-span">
+                <label asp-for="FileUpload" class="form-label">Archivo</label>
+                <input asp-for="FileUpload" type="file" class="form-control" required="@(!editing)" aria-describedby="idoc-file-help" />
+                <div id="idoc-file-help" class="form-text">
+                    Hasta 25 MB.
+                    @if (Model.Existing?.Latest is { } latest)
+                    {
+                        <span>Si dejas el campo vacío, la revisión usará @latest.FileName.</span>
+                    }
+                </div>
+            </div>
+            <div class="idoc-span">
+                <label asp-for="Input.ChangeNote" class="form-label">Nota de cambios</label>
+                <textarea asp-for="Input.ChangeNote" class="form-control" rows="3" maxlength="1000"></textarea>
+            </div>
+        </div>
+        @if (!Model.StorageConfigured)
+        {
+            <div class="alert alert-warning mt-3" role="status">Configura la cuenta de Nextcloud de la biblioteca para cargar archivos.</div>
+        }
+        <div class="idoc-footer">
+            <button class="btn btn-primary" type="submit" disabled="@(!Model.StorageConfigured && !editing)">Guardar borrador</button>
+        </div>
+    </form>
+</div>

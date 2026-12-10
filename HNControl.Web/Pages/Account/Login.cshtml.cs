@@ -97,7 +97,7 @@ public class LoginModel : PageModel
         PersistRememberedEmail(Input.Email, Input.RememberMe);
 
         var ip = GetClientIp();
-        if (IsTrustedDevice(user.Id, ip))
+        if (IsTrustedDevice(user, ip))
         {
             await _signInManager.SignInAsync(user, Input.RememberMe);
             return await RedirectByRoleAsync(user);
@@ -291,9 +291,9 @@ public class LoginModel : PageModel
         }
 
         var user = await _userManager.FindByIdAsync(challenge.UserId);
-        if (user == null)
+        if (user == null || await _userManager.IsLockedOutAsync(user))
         {
-            Error = "Usuario no encontrado.";
+            Error = "La cuenta ya no puede continuar con este acceso.";
             Input.AwaitingTwoFactor = false;
             return Page();
         }
@@ -302,7 +302,7 @@ public class LoginModel : PageModel
         await _db.SaveChangesAsync();
 
         await _signInManager.SignInAsync(user, Input.RememberMe);
-        SetTrustedDevice(user.Id, ip);
+        SetTrustedDevice(user, ip);
         return await RedirectByRoleAsync(user);
     }
 
@@ -332,7 +332,7 @@ public class LoginModel : PageModel
         return Convert.ToHexString(bytes);
     }
 
-    private bool IsTrustedDevice(string userId, string ip)
+    private bool IsTrustedDevice(ApplicationUser user, string ip)
     {
         if (!Request.Cookies.TryGetValue(TrustedCookieName, out var protectedValue) || string.IsNullOrWhiteSpace(protectedValue))
             return false;
@@ -341,7 +341,9 @@ public class LoginModel : PageModel
         {
             var payload = JsonSerializer.Deserialize<TrustPayload>(_protector.Unprotect(protectedValue));
             return payload != null
-                && string.Equals(payload.UserId, userId, StringComparison.Ordinal)
+                && string.Equals(payload.UserId, user.Id, StringComparison.Ordinal)
+                && !string.IsNullOrEmpty(user.SecurityStamp)
+                && string.Equals(payload.SessionStamp, HashCode(user.SecurityStamp), StringComparison.Ordinal)
                 && string.Equals(payload.Ip, ip, StringComparison.OrdinalIgnoreCase)
                 && payload.ExpiresAtUtc > DateTime.UtcNow;
         }
@@ -351,11 +353,12 @@ public class LoginModel : PageModel
         }
     }
 
-    private void SetTrustedDevice(string userId, string ip)
+    private void SetTrustedDevice(ApplicationUser user, string ip)
     {
         var payload = new TrustPayload
         {
-            UserId = userId,
+            UserId = user.Id,
+            SessionStamp = HashCode(user.SecurityStamp ?? ""),
             Ip = ip,
             ExpiresAtUtc = DateTime.UtcNow.AddHours(24)
         };
@@ -399,6 +402,7 @@ public class LoginModel : PageModel
     private sealed class TrustPayload
     {
         public string UserId { get; set; } = string.Empty;
+        public string SessionStamp { get; set; } = string.Empty;
         public string Ip { get; set; } = string.Empty;
         public DateTime ExpiresAtUtc { get; set; }
     }

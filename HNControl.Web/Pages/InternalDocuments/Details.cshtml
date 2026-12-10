@@ -1,0 +1,194 @@
+@page "{id:guid}"
+@using HNControl.Web.Models
+@using HNControl.Web.Services
+@using HNControl.Web.Services.InternalDocuments
+@model HNControl.Web.Pages.InternalDocuments.DetailsModel
+@{
+    var detail = Model.Detail;
+    var doc = detail.Document;
+    var selected = detail.Selected;
+    var latest = detail.Latest;
+    var isLatest = latest?.Id == selected.Id;
+    var archived = doc.ArchivedAt.HasValue;
+    var draft = selected.State == InternalDocumentState.Draft;
+    var inReview = selected.State == InternalDocumentState.InReview;
+    var current = selected.Number == doc.PublishedRevisionNumber;
+    ViewData["Title"] = "Documento interno";
+    string When(DateTime date) => AppTime.ToMx(date).ToString("dd/MM/yyyy HH:mm");
+}
+<link rel="stylesheet" href="~/css/hn-internal-documents.css" asp-append-version="true" />
+<div class="idoc">
+    <header class="idoc-hero" data-hn-own-heading>
+        <div>
+            <p>@doc.Library.Name() · @selected.Kind.Name()</p>
+            <h1>@selected.Title</h1>
+        </div>
+        <a asp-page="./Index" asp-route-library="@doc.Library" class="btn btn-light">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i> Biblioteca
+        </a>
+    </header>
+    @if (!string.IsNullOrWhiteSpace(Model.Notice))
+    {
+        <div class="alert alert-success" role="status">@Model.Notice</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.Error))
+    {
+        <div class="alert alert-danger" role="alert">@Model.Error</div>
+    }
+
+    <section class="idoc-panel">
+        <div class="idoc-section-head">
+            <div>
+                <div class="idoc-chips">
+                    <span class="idoc-chip">Revisión @selected.Number</span>
+                    <span class="idoc-chip idoc-chip-@selected.State.ToString().ToLowerInvariant()">
+                        @(archived ? "Archivado" : current ? "Vigente" : selected.PublishedAt.HasValue ? "Publicación anterior" : selected.State.Name())
+                    </span>
+                </div>
+                <h2>Archivo de la revisión</h2>
+            </div>
+            <a asp-page-handler="Download" asp-route-id="@doc.Id" asp-route-revisionId="@selected.Id" class="btn btn-primary">
+                <i class="bi bi-download" aria-hidden="true"></i> Descargar archivo
+            </a>
+        </div>
+        <dl class="idoc-facts">
+            <div><dt>Archivo</dt><dd>@selected.FileName</dd></div>
+            <div><dt>Propietario</dt><dd>@selected.OwnerName</dd></div>
+            <div><dt>Preparada</dt><dd>@When(selected.CreatedAt)</dd></div>
+            @if (selected.PublishedAt is { } published)
+            {
+                <div><dt>Publicada</dt><dd>@When(published)</dd></div>
+            }
+            @if (doc.ArchivedAt is { } archivedAt)
+            {
+                <div><dt>Archivado</dt><dd>@When(archivedAt)</dd></div>
+            }
+        </dl>
+        @if (selected.Tags.Length > 0)
+        {
+            <div class="idoc-chips">
+                @foreach (var tag in selected.Tags.Split(", ", StringSplitOptions.RemoveEmptyEntries))
+                {
+                    <span class="idoc-chip idoc-tag">@tag</span>
+                }
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(selected.ChangeNote))
+        {
+            <p class="idoc-note">@selected.ChangeNote</p>
+        }
+        <details class="idoc-details">
+            <summary>Huella SHA-256</summary>
+            <code>@selected.Sha256</code>
+        </details>
+    </section>
+
+    @if (latest is not null && !archived)
+    {
+        <section class="idoc-panel">
+            <div class="idoc-section-head">
+                <div>
+                    <h2>Flujo editorial</h2>
+                    <p>Revisión de trabajo @latest.Number · @latest.State.Name()</p>
+                </div>
+                @if (!isLatest)
+                {
+                    <a asp-page="./Details" asp-route-id="@doc.Id" asp-route-revisionId="@latest.Id" class="btn btn-outline-primary">
+                        Abrir revisión de trabajo
+                    </a>
+                }
+                else if (detail.CanEdit && !inReview)
+                {
+                    <a asp-page="./Edit" asp-route-id="@doc.Id" class="btn btn-outline-primary">Preparar nueva revisión</a>
+                }
+            </div>
+            @if (isLatest && draft && detail.CanEdit)
+            {
+                <form method="post" asp-page-handler="Submit" asp-route-id="@doc.Id">
+                    <input type="hidden" name="revisionId" value="@selected.Id" />
+                    <input type="hidden" name="version" value="@doc.WorkflowVersion" />
+                    <button type="submit" class="btn btn-primary">Enviar revisión @selected.Number</button>
+                </form>
+            }
+            @if (isLatest && inReview && detail.CanApprove)
+            {
+                <form method="post" asp-route-id="@doc.Id" class="idoc-approval">
+                    <input type="hidden" name="revisionId" value="@selected.Id" />
+                    <input type="hidden" name="version" value="@doc.WorkflowVersion" />
+                    <label for="idoc-review-note" class="form-label">Nota de revisión</label>
+                    <textarea name="reason" id="idoc-review-note" rows="2" maxlength="1000" class="form-control"></textarea>
+                    <div class="idoc-buttons">
+                        <button type="submit" asp-page-handler="Publish" asp-route-id="@doc.Id" class="btn btn-primary">
+                            Aprobar y publicar revisión @selected.Number
+                        </button>
+                        <button type="submit" asp-page-handler="Return" asp-route-id="@doc.Id" class="btn btn-outline-secondary">Devolver a borrador</button>
+                    </div>
+                </form>
+            }
+            @if (detail.CanApprove && isLatest)
+            {
+                <details class="idoc-details">
+                    <summary>Archivar documento</summary>
+                    <form method="post" asp-page-handler="Archive" asp-route-id="@doc.Id" class="idoc-approval">
+                        <input type="hidden" name="revisionId" value="@latest.Id" />
+                        <input type="hidden" name="version" value="@doc.WorkflowVersion" />
+                        <label for="idoc-archive-note" class="form-label">Motivo de archivo</label>
+                        <textarea name="reason" id="idoc-archive-note" rows="2" maxlength="1000" class="form-control"></textarea>
+                        <div class="idoc-buttons">
+                            <button class="btn btn-outline-danger" type="submit">Confirmar archivo</button>
+                        </div>
+                    </form>
+                </details>
+            }
+        </section>
+    }
+
+    <section class="idoc-panel">
+        <h2>Historial publicado</h2>
+        @if (detail.PublishedHistory.Count == 0)
+        {
+            <p class="mb-0 text-muted">Aún no hay revisiones publicadas.</p>
+        }
+        else
+        {
+            <ul class="idoc-list">
+                @foreach (var publication in detail.PublishedHistory)
+                {
+                    <li>
+                        <span><strong>Revisión @publication.Number</strong> · @publication.Title
+                            @if (publication.Number == doc.PublishedRevisionNumber && !archived)
+                            {
+                                <span class="idoc-chip idoc-chip-published">Vigente</span>
+                            }
+                        </span>
+                        <a asp-page="./Details" asp-route-id="@doc.Id" asp-route-revisionId="@publication.RevisionId"
+                           class="btn btn-sm btn-outline-secondary" aria-current="@(selected.Id == publication.RevisionId ? "page" : null)"
+                           aria-label="Abrir revisión @publication.Number de @publication.Title">Abrir</a>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    @if (detail.Events.Count > 0)
+    {
+        <section class="idoc-panel">
+            <h2>Actividad reciente</h2>
+            <ol class="idoc-list">
+                @foreach (var entry in detail.Events)
+                {
+                    <li>
+                        <div>
+                            <strong>@entry.Kind.Name()</strong> · Revisión @entry.RevisionNumber · @entry.ActorName
+                            @if (!string.IsNullOrWhiteSpace(entry.Note))
+                            {
+                                <p class="idoc-note">@entry.Note</p>
+                            }
+                        </div>
+                        <span class="text-muted small">@When(entry.CreatedAt)</span>
+                    </li>
+                }
+            </ol>
+        </section>
+    }
+</div>

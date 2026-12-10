@@ -250,14 +250,16 @@ public sealed partial class NextcloudProjectDocuments(IHttpClientFactory clients
     private ConnectionSettings Connection() => ReadConnection()
         ?? throw new InvalidOperationException("Nextcloud todavía no está configurado para este expediente.");
 
-    private ConnectionSettings? ReadConnection()
+    private ConnectionSettings? ReadConnection() => ReadConnection(configuration, "Projects:Nextcloud");
+
+    private static ConnectionSettings? ReadConnection(IConfiguration configuration, string section)
     {
-        var canonical = HttpsRoot(configuration["Projects:Nextcloud:BaseUrl"]);
-        var api = configuration["Projects:Nextcloud:ApiBaseUrl"]?.Trim().TrimEnd('/');
+        var canonical = HttpsRoot(configuration[$"{section}:BaseUrl"]);
+        var api = configuration[$"{section}:ApiBaseUrl"]?.Trim().TrimEnd('/');
         var isDocker = string.Equals(api, LocalNextcloud, StringComparison.OrdinalIgnoreCase);
         var root = isDocker ? new Uri(LocalNextcloud + "/") : string.IsNullOrEmpty(api) ? canonical : HttpsRoot(api);
-        var user = configuration["Projects:Nextcloud:UserName"]?.Trim();
-        var password = configuration["Projects:Nextcloud:AppPassword"]?.Trim();
+        var user = configuration[$"{section}:UserName"]?.Trim();
+        var password = configuration[$"{section}:AppPassword"]?.Trim();
         if (root is null || !IsSafeName(user) || string.IsNullOrEmpty(password) || password.Any(char.IsControl)
             || isDocker && canonical is not { AbsolutePath: "/" }) return null;
         var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{password}"));

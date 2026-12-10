@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
+using HNControl.Web.Services.SecurityManagement;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,10 +18,12 @@ namespace HNControl.Web.Pages.Admin.Security.Roles
     public class EditModel : PageModel
     {
         private readonly ApplicationDbContext _db;
+        private readonly SgsiAuditWriter _audit;
 
-        public EditModel(ApplicationDbContext db)
+        public EditModel(ApplicationDbContext db, SgsiAuditWriter audit)
         {
             _db = db;
+            _audit = audit;
         }
 
         [BindProperty]
@@ -170,7 +173,6 @@ namespace HNControl.Web.Pages.Admin.Security.Roles
 
             try
             {
-                await _db.SaveChangesAsync();
                 _db.PermissionAuditLogs.Add(new PermissionAuditLog
                 {
                     EventType = "role.update",
@@ -180,7 +182,9 @@ namespace HNControl.Web.Pages.Admin.Security.Roles
                     ActorName = User.Identity?.Name ?? "-",
                     Details = $"Rol actualizado. Modulos: {wantedModules.Count}, acciones: {wantedActions.Count}"
                 });
-                await _db.SaveChangesAsync();
+                var entry = _audit.Add(User, "Control", "Role.Changed", role.Id.ToString("D"));
+                await _db.SaveChangesAsync(HttpContext.RequestAborted);
+                _audit.LogPersisted(entry);
                 TempData["Success"] = "Rol actualizado.";
                 return RedirectToPage("./Index");
             }
@@ -216,7 +220,9 @@ namespace HNControl.Web.Pages.Admin.Security.Roles
                 [AppModules.Exams] = "Capital Humano",
                 [AppModules.Leaves] = "Capital Humano",
                 [AppModules.Performance] = "Capital Humano",
-                [AppModules.Security] = "Sistema"
+                [AppModules.Security] = "Sistema",
+                [AppModules.InternalDocuments] = "Seguridad y cumplimiento",
+                [AppModules.SecurityManagement] = "Seguridad y cumplimiento"
             };
 
             ModuleGroups = ModuleOptions
@@ -241,6 +247,8 @@ namespace HNControl.Web.Pages.Admin.Security.Roles
                 if (key.StartsWith("Monitoring.", StringComparison.OrdinalIgnoreCase)) return "Monitoreo";
                 if (key.StartsWith("Templates.", StringComparison.OrdinalIgnoreCase)) return "Plantillas";
                 if (key.StartsWith("Employees.", StringComparison.OrdinalIgnoreCase)) return "Empleados";
+                if (key.StartsWith("InternalDocuments.", StringComparison.OrdinalIgnoreCase)) return "Documentos internos";
+                if (key.StartsWith("SecurityManagement.", StringComparison.OrdinalIgnoreCase)) return "Seguridad y cumplimiento";
                 return "Otros";
             }
 

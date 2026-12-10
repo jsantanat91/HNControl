@@ -48,11 +48,17 @@ public class ModuleAccessService : IModuleAccessService
             return result;
         }
 
-        Guid? roleId = await _db.UserPermissionRoles
+        var assigned = await _db.UserPermissionRoles
             .AsNoTracking()
             .Where(x => x.UserId == userId)
-            .Select(x => (Guid?)x.PermissionRoleId)
+            .Select(x => new { x.PermissionRoleId, Active = x.PermissionRole != null && x.PermissionRole.IsActive })
             .FirstOrDefaultAsync();
+        if (assigned is { Active: false })
+        {
+            Store(httpCtx, result);
+            return result;
+        }
+        Guid? roleId = assigned?.PermissionRoleId;
 
         if (roleId == null)
         {

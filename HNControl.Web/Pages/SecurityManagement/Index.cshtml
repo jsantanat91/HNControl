@@ -1,0 +1,81 @@
+@page
+@model HNControl.Web.Pages.SecurityManagement.IndexModel
+@inject ModuleAvailability Features
+@inject IModuleAccessService Modules
+@{
+    ViewData["Title"] = "Gestión de seguridad de la información";
+    var tabs = new[] { ("alcance", "Alcance", "bi-bounding-box"), ("inventario", "Activos y proveedores", "bi-box-seam"),
+        ("riesgos", "Riesgos", "bi-shield-exclamation"), ("soa", "Aplicabilidad (SoA)", "bi-list-check") };
+}
+
+<link rel="stylesheet" href="~/css/sgsi-registry.css" asp-append-version="true" />
+<div class="sgsi-registry">
+    <header class="sgsi-heading">
+        <h1>Gestión de seguridad de la información</h1>
+        <div class="d-flex flex-wrap gap-2">
+            @if (Features.SgsiOperationsEnabled)
+            {
+                <a class="btn btn-sm" asp-page="/SecurityManagement/Operations"><i class="bi bi-diagram-3" aria-hidden="true"></i> Operación SGSI</a>
+            }
+            @if (await Modules.HasAccessAsync(User, HNControl.Web.Models.AppModules.InternalDocuments))
+            {
+                <a class="btn btn-sm" asp-page="/InternalDocuments/Index"><i class="bi bi-folder2-open" aria-hidden="true"></i> Biblioteca interna</a>
+            }
+        </div>
+    </header>
+    <nav class="sgsi-nav" aria-label="Registro del SGSI">
+        @foreach (var (key, label, icon) in tabs)
+        {
+            <a asp-page="./Index" asp-route-tab="@key" aria-current="@(Model.Tab == key ? "page" : null)"><i class="bi @icon" aria-hidden="true"></i> @label</a>
+        }
+    </nav>
+    @if (Model.Notice is { } notice) { <div class="alert alert-success" role="status">@notice</div> }
+    @if (Model.Error is { } error) { <div class="alert alert-danger" role="alert">@error</div> }
+    <div asp-validation-summary="All" class="text-danger small"></div>
+    @switch (Model.Tab)
+    {
+        case "inventario":
+            <partial name="_RegistryInventory" model="Model" />
+            break;
+        case "riesgos":
+            <partial name="_RegistryRisks" model="Model" />
+            break;
+        case "soa":
+            <partial name="_RegistryControls" model="Model" />
+            break;
+        default:
+            <partial name="_RegistryScope" model="Model" />
+            break;
+    }
+    @if (Model.Events.Count > 0)
+    {
+        <details class="sgsi-card">
+            <summary>Historial de cambios</summary>
+            <ul class="sgsi-list mt-3">
+                @foreach (var entry in Model.Events)
+                {
+                    var label = entry.Action switch
+                    {
+                        "scope.saved" => "Alcance actualizado",
+                        "inventory.saved" => "Inventario actualizado",
+                        "risk.saved" => "Evaluación actualizada",
+                        "risk.accepted" => "Riesgo residual aceptado",
+                        "risk.control.linked" => "Control vinculado",
+                        "risk.control.unlinked" => "Vínculo de control retirado",
+                        "risk.control.updated" => "Control asociado actualizado",
+                        "control.saved" => "Datos del control guardados",
+                        "control.verified" => "Verificación registrada",
+                        "control.evidence.linked" => "Evidencia vinculada",
+                        "control.evidence.unlinked" => "Vínculo de evidencia retirado",
+                        _ => "Registro actualizado"
+                    };
+                    <li><strong>@label</strong><div class="sgsi-subtle">@entry.ActorName · @AppTime.ToMx(entry.CreatedAt).ToString("dd/MM/yyyy HH:mm")</div></li>
+                }
+            </ul>
+        </details>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/sgsi-registry.js" asp-append-version="true"></script>
+}

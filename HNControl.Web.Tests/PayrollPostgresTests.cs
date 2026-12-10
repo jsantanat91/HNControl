@@ -47,7 +47,13 @@ internal static class PayrollPostgresTests
             var row = panel.PayrollRows.Single();
             check(row.Deductions == 500 && row.Bonuses == 150 && row.NetEstimated == 11650,
                 "PostgreSQL: panel resta 500 de deducciones y suma 150 de bonos al 80% fijo de 12000");
-            var export = (FileContentResult)await new HNControl.Web.Pages.Performance.ExportPayrollModel(db).OnGetAsync(start, end);
+            var audit = new HNControl.Web.Services.SecurityManagement.SgsiAuditWriter(db, new Microsoft.AspNetCore.Http.HttpContextAccessor(),
+                NullLogger<HNControl.Web.Services.SecurityManagement.SgsiAuditWriter>.Instance);
+            var exportPage = new HNControl.Web.Pages.Performance.ExportPayrollModel(db, audit)
+            {
+                PageContext = new Microsoft.AspNetCore.Mvc.RazorPages.PageContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() }
+            };
+            var export = (FileContentResult)await exportPage.OnGetAsync(start, end);
             using (var workbook = new XLWorkbook(new MemoryStream(export.FileContents)))
             {
                 var sheet = workbook.Worksheet(1);

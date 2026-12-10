@@ -3,9 +3,15 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.16";
+    public const string Version = "2.6.17";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.17", new DateOnly(2026, 12, 10), "Documentos internos y gestión del SGSI", new[]
+        {
+            new ReleaseChange("Documentos internos", "Bibliotecas por área en Nextcloud para políticas, reglamentos, procedimientos, formatos y evidencias con revisiones aprobadas."),
+            new ReleaseChange("SGSI", "Alcance, activos, proveedores, riesgos, controles y evidencias. La fase operativa habilita incidentes, cambios, continuidad, auditorías y revisiones."),
+            new ReleaseChange("Acceso y continuidad", "Revocación de sesiones en Control, bitácora de consultas sensibles y recuperación mediante infraestructura.")
+        }),
         new ReleaseNote("2.6.16", new DateOnly(2026, 12, 8), "Contactos e historial de HN Support", new[]
         {
             new ReleaseChange("Contactos", "Agrega a la ficha los contactos verificados vinculados en HN Support y evita duplicados por correo."),
