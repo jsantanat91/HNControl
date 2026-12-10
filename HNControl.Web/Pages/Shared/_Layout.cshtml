@@ -126,7 +126,8 @@
     var pageTitle = (ViewData["Title"] as string) ?? "HN Control";
     var isAdmin = AppRoles.IsGlobalAdmin(User);
     var sgsiAccess = Has(AppModules.SecurityManagement) && CanAction(AppActions.SecurityManagementView);
-    var securityNavigation = (Documents: Has(AppModules.InternalDocuments),
+    var securityNavigation = (EmployeeRecords: Has(AppModules.EmployeeRecords) && CanAction(AppActions.EmployeeRecordsView),
+        Documents: Has(AppModules.InternalDocuments),
         Sgsi: sgsiAccess,
         Operations: sgsiAccess && Features.SgsiOperationsEnabled,
         Audit: sgsiAccess && CanAction(AppActions.SecurityManagementAudit));

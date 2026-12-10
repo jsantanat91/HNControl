@@ -142,6 +142,9 @@ public static class AppActions
     public const string SecurityManagementIncidents = "SecurityManagement.Incidents";
     public const string SecurityManagementApprove = "SecurityManagement.Approve";
     public const string SecurityManagementAudit = "SecurityManagement.Audit";
+    public const string EmployeeRecordsView = "EmployeeRecords.View";
+    public const string EmployeeRecordsEdit = "EmployeeRecords.Edit";
+    public const string EmployeeRecordsRevoke = "EmployeeRecords.Revoke";
     public const string InternalDocumentsGeneralView = "InternalDocuments.General.View";
 
     private static readonly (string Key, string Label)[] DocumentLibraries =
@@ -203,6 +206,9 @@ public static class AppActions
         SecurityManagementIncidents,
         SecurityManagementApprove,
         SecurityManagementAudit,
+        EmployeeRecordsView,
+        EmployeeRecordsEdit,
+        EmployeeRecordsRevoke,
         ..DocumentLibraries.SelectMany(l => new[] { $"InternalDocuments.{l.Key}.View", $"InternalDocuments.{l.Key}.Edit", $"InternalDocuments.{l.Key}.Approve" })
     ];
 
@@ -253,6 +259,8 @@ public static class AppActions
         [SecurityManagementIncidents] = [SecurityManagementView],
         [SecurityManagementApprove] = [SecurityManagementView],
         [SecurityManagementAudit] = [SecurityManagementView],
+        [EmployeeRecordsEdit] = [EmployeeRecordsView],
+        [EmployeeRecordsRevoke] = [EmployeeRecordsView],
         [BillingManage] = [BillingViewOwn],
         [BillingSend] = [BillingManage, BillingViewOwn],
         [InventoryManage] = [InventoryView],
@@ -350,6 +358,9 @@ public static class AppActions
         SecurityManagementIncidents => "SGSI · acceder a incidentes restringidos",
         SecurityManagementApprove => "SGSI · aprobar expedientes",
         SecurityManagementAudit => "SGSI · consultar bitácora",
+        EmployeeRecordsView => "Expediente laboral · consultar",
+        EmployeeRecordsEdit => "Expediente laboral · cargar y verificar",
+        EmployeeRecordsRevoke => "Expediente laboral · retirar documentos",
         _ when key.StartsWith("InternalDocuments.", StringComparison.Ordinal) => DocumentLibraryLabel(key),
         _ => key
     };

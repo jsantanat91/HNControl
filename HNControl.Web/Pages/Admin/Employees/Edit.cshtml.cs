@@ -3,6 +3,7 @@ using System.Security.Claims;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
+using HNControl.Web.Services.EmployeeRecords;
 using HNControl.Web.Services.SecurityManagement;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -20,14 +21,17 @@ public class EditModel : PageModel
     private readonly ApplicationDbContext _db;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IFileStorage _storage;
+    private readonly EmployeePhotoService _photos;
     private readonly SgsiAuditWriter _audit;
 
-    public EditModel(ApplicationDbContext db, UserManager<ApplicationUser> userManager, IFileStorage storage, SgsiAuditWriter audit)
+    public EditModel(ApplicationDbContext db, UserManager<ApplicationUser> userManager, IFileStorage storage,
+        SgsiAuditWriter audit, EmployeePhotoService photos)
     {
         _db = db;
         _userManager = userManager;
         _storage = storage;
         _audit = audit;
+        _photos = photos;
     }
 
     public EmployeeProfile? Employee { get; set; }
@@ -163,6 +167,9 @@ public class EditModel : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
+        if (!Input.RemovePhoto && Input.PhotoFile is { } photo
+            && await EmployeePhotoService.ValidationErrorAsync(photo, HttpContext.RequestAborted) is { } photoError)
+            ModelState.AddModelError("Input.PhotoFile", photoError);
         if (Input.ServiceOrderCommissionEnabled && Input.ServiceOrderCommissionAmount <= 0)
             ModelState.AddModelError("Input.ServiceOrderCommissionAmount", "Indica un importe mayor a cero para activar la comisión.");
         Employee = await _db.EmployeeProfiles.FirstOrDefaultAsync(e => e.UserId == Input.UserId);
@@ -217,28 +224,12 @@ public class EditModel : PageModel
         Employee.Email = Input.Email.Trim();
         Employee.UpdatedAt = DateTime.UtcNow;
 
+        var removedPhotoPath = Input.RemovePhoto ? Employee.ProfilePhotoStoragePath : null;
         if (Input.RemovePhoto)
         {
-            await _storage.DeleteIfExistsAsync(Employee.ProfilePhotoStoragePath);
             Employee.ProfilePhotoStoragePath = "";
             Employee.ProfilePhotoContentType = "";
             Employee.ProfilePhotoOriginalFileName = "";
-        }
-        else if (Input.PhotoFile is { Length: > 0 })
-        {
-            if (!string.IsNullOrWhiteSpace(Employee.ProfilePhotoStoragePath))
-                await _storage.DeleteIfExistsAsync(Employee.ProfilePhotoStoragePath);
-
-            var (path, _, ct, originalName) = await _storage.SaveFileAsync(
-                Input.PhotoFile,
-                $"employees/{Employee.UserId}/profile",
-                $"photo_{DateTime.UtcNow:yyyyMMddHHmmss}",
-                new[] { ".jpg", ".jpeg", ".png", ".webp" },
-                5 * 1024 * 1024);
-
-            Employee.ProfilePhotoStoragePath = path;
-            Employee.ProfilePhotoContentType = ct;
-            Employee.ProfilePhotoOriginalFileName = originalName;
         }
 
         // Update Identity email/username
@@ -327,6 +318,16 @@ public class EditModel : PageModel
             .Select(x => (Guid?)x.PermissionRoleId).SingleOrDefaultAsync();
         if (globalRoleChanged || previousPermission != currentPermission)
             await _audit.RecordAsync(User, "Control", "Employee.Permissions", Input.UserId, true, HttpContext.RequestAborted);
+        if (!string.IsNullOrWhiteSpace(removedPhotoPath)) await _storage.DeleteIfExistsAsync(removedPhotoPath);
+        if (!Input.RemovePhoto && Input.PhotoFile is { } uploaded)
+        {
+            try { await _photos.ReplaceAsync(Input.UserId, uploaded, HttpContext.RequestAborted); }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                TempData["EmployeeRecordPhotoWarning"] = "Los datos se guardaron. Vuelve a intentar la carga de la foto desde el expediente.";
+                return RedirectToPage("/EmployeeRecords/Details", new { userId = Input.UserId });
+            }
+        }
         return RedirectToPage("./Details", new { userId = Input.UserId });
     }
 

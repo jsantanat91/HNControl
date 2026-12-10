@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using HNControl.Web.Services;
+using HNControl.Web.Services.EmployeeRecords;
 using System.Text.RegularExpressions;
 
 namespace HNControl.Web.Pages.Admin.Employees;
@@ -20,13 +21,13 @@ public class CreateModel : PageModel
     private const string EmployeeNumberPrefix = "HN-NOM-5";
     private readonly UserManager<ApplicationUser> _userMgr;
     private readonly ApplicationDbContext _db;
-    private readonly IFileStorage _storage;
+    private readonly EmployeePhotoService _photos;
 
-    public CreateModel(UserManager<ApplicationUser> userMgr, ApplicationDbContext db, IFileStorage storage)
+    public CreateModel(UserManager<ApplicationUser> userMgr, ApplicationDbContext db, EmployeePhotoService photos)
     {
         _userMgr = userMgr;
         _db = db;
-        _storage = storage;
+        _photos = photos;
     }
 
     [BindProperty]
@@ -112,6 +113,8 @@ public class CreateModel : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
+        if (Input.PhotoFile is { } photo && await EmployeePhotoService.ValidationErrorAsync(photo, HttpContext.RequestAborted) is { } photoError)
+            ModelState.AddModelError("Input.PhotoFile", photoError);
         if (Input.ServiceOrderCommissionEnabled && Input.ServiceOrderCommissionAmount <= 0)
             ModelState.AddModelError("Input.ServiceOrderCommissionAmount", "Indica un importe mayor a cero para activar la comisión.");
         if (!ModelState.IsValid)
@@ -187,26 +190,6 @@ public class CreateModel : PageModel
 
         await _db.SaveChangesAsync();
 
-        if (Input.PhotoFile is { Length: > 0 })
-        {
-            var (path, _, ct, originalName) = await _storage.SaveFileAsync(
-                Input.PhotoFile,
-                $"employees/{user.Id}/profile",
-                $"photo_{DateTime.UtcNow:yyyyMMddHHmmss}",
-                new[] { ".jpg", ".jpeg", ".png", ".webp" },
-                5 * 1024 * 1024);
-
-            var p = await _db.EmployeeProfiles.FirstOrDefaultAsync(x => x.UserId == user.Id);
-            if (p != null)
-            {
-                p.ProfilePhotoStoragePath = path;
-                p.ProfilePhotoContentType = ct;
-                p.ProfilePhotoOriginalFileName = originalName;
-                p.UpdatedAt = DateTime.UtcNow;
-                await _db.SaveChangesAsync();
-            }
-        }
-
         // Asignación de rol de permisos por módulo (solo para Employee)
         if (!IsGlobalRole(Input.AppRole))
         {
@@ -227,6 +210,15 @@ public class CreateModel : PageModel
                     AssignedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? ""
                 });
                 await _db.SaveChangesAsync();
+            }
+        }
+        if (Input.PhotoFile is { } uploaded)
+        {
+            try { await _photos.ReplaceAsync(user.Id, uploaded, HttpContext.RequestAborted); }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                TempData["EmployeeRecordPhotoWarning"] = "El empleado se creó. Vuelve a intentar la carga de la foto desde su expediente.";
+                return RedirectToPage("/EmployeeRecords/Details", new { userId = user.Id });
             }
         }
         return RedirectToPage("/Admin/Employees/Index");

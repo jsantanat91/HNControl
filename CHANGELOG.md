@@ -1,5 +1,10 @@
 # HN Control — notas de versión
 
+## Web 2.6.18 · 10 de diciembre de 2026
+
+- Expedientes laborales con foto y checklist de INE, comprobante de domicilio, constancia fiscal y comprobante de NSS. Se pueden agregar CURP, contrato laboral y otros documentos.
+- Documentos privados en Nextcloud desde una cuenta separada con acceso por rol, historial, verificación y retiro de versiones. Los expedientes siguen disponibles para RH cuando el empleado causa baja.
+
 ## Web 2.6.17 · 10 de diciembre de 2026
 
 - Biblioteca de documentos internos en Nextcloud con permisos por área y publicación de revisiones exactas.

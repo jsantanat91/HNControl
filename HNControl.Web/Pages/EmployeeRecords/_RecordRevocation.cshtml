@@ -1,0 +1,14 @@
+@model HNControl.Web.Pages.EmployeeRecords.DetailsModel.Revocation
+@{
+    var reasonId = $"record-revoke-{Model.VersionId:N}";
+}
+<details class="hn-record-upload">
+    <summary class="btn btn-sm btn-outline-danger">@(Model.Current ? "Revocar" : "Revocar versión") <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+    <form method="post" asp-page-handler="Revoke" asp-route-userId="@Model.EmployeeId" asp-route-panel="@Model.Panel">
+        <input type="hidden" name="versionId" value="@Model.VersionId" />
+        <p class="small mb-2">Se bloqueará la consulta y descarga de esta versión. Su registro seguirá en el historial.</p>
+        <label class="form-label" for="@reasonId">Motivo</label>
+        <textarea class="form-control" id="@reasonId" name="reason" rows="2" maxlength="500" required></textarea>
+        <button type="submit" class="btn btn-sm btn-danger mt-3">Revocar acceso</button>
+    </form>
+</details>

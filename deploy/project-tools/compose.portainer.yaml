@@ -31,6 +31,9 @@ services:
       InternalDocuments__Nextcloud__BaseUrl: "https://${HN_NEXTCLOUD_HOST:?Configura HN_NEXTCLOUD_HOST}"
       InternalDocuments__Nextcloud__ApiBaseUrl: "http://hn-project-tools-nextcloud:80"
       InternalDocuments__Nextcloud__UserName: "hn_control_library"
+      EmployeeRecords__Nextcloud__BaseUrl: "https://${HN_NEXTCLOUD_HOST:?Configura HN_NEXTCLOUD_HOST}"
+      EmployeeRecords__Nextcloud__ApiBaseUrl: "http://hn-project-tools-nextcloud:80"
+      EmployeeRecords__Nextcloud__UserName: "hn_control_hr_records"
     networks:
       infra_net:
       project_api:
@@ -309,6 +312,7 @@ services:
         }
         provision hn_control_files Projects__Nextcloud__AppPassword .hncontrol-files-login
         provision hn_control_library InternalDocuments__Nextcloud__AppPassword .hncontrol-library-login
+        provision hn_control_hr_records EmployeeRecords__Nextcloud__AppPassword .hncontrol-hr-records-login
     depends_on:
       nextcloud-web: { condition: service_healthy }
     networks: [cloud_data]

@@ -9,6 +9,7 @@
     var initials = string.Join("", (employee.FullName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => x.Substring(0, 1))).ToUpperInvariant();
     var photoUrl = Url.Page("/Admin/Employees/Details", "Photo", new { userId = employee.UserId });
     var selectedTab = Request.Query["tab"].ToString();
+    var inPanel = Request.Query["panel"] == "1";
     var activeTab = new[] { "datos", "desempeno", "viaticos" }.Contains(selectedTab) ? selectedTab : "resumen";
     string Display(string? value) => string.IsNullOrWhiteSpace(value) ? "Sin registrar" : value;
     string TabClass(string name) => activeTab == name ? "active" : "";
@@ -19,6 +20,10 @@
     <div class="hn-profile-toolbar">
         <a class="hn-profile-back" asp-page="./Index" data-module-panel-close><i class="bi bi-arrow-left" aria-hidden="true"></i>Empleados</a>
         <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-primary" asp-page="/EmployeeRecords/Details" asp-route-userId="@employee.UserId"
+               asp-route-panel="@(inPanel ? "1" : null)" data-module-panel="@(inPanel ? null : $"Expediente · {employee.FullName}")">
+                <i class="bi bi-person-vcard me-2" aria-hidden="true"></i>Expediente
+            </a>
             <a class="btn btn-outline-secondary" asp-page="/Admin/Viaticos/Index" asp-route-UserId="@employee.UserId"><i class="bi bi-wallet2 me-2" aria-hidden="true"></i>Viáticos</a>
             <a class="btn btn-outline-secondary" asp-page="/Admin/Employees/Deductions/Index" asp-route-userId="@employee.UserId">Ajustes de nómina</a>
             <a class="btn btn-outline-primary" asp-page="/Admin/Performance/Rate" asp-route-employeeId="@employee.UserId" asp-route-ym="@now.ToString("yyyy-MM")" asp-route-half="@(now.Day <= 15 ? 1 : 2)">Calificar KPI</a>

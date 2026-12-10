@@ -3,9 +3,14 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.17";
+    public const string Version = "2.6.18";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.18", new DateOnly(2026, 12, 10), "Expedientes laborales", new[]
+        {
+            new ReleaseChange("Empleados", "Actualiza la foto y revisa el checklist de documentos desde la ficha o el directorio de expedientes."),
+            new ReleaseChange("Recursos Humanos", "Archivos privados en Nextcloud con versiones, verificación, retiro y bitácora por empleado.")
+        }),
         new ReleaseNote("2.6.17", new DateOnly(2026, 12, 10), "Documentos internos y gestión del SGSI", new[]
         {
             new ReleaseChange("Documentos internos", "Bibliotecas por área en Nextcloud para políticas, reglamentos, procedimientos, formatos y evidencias con revisiones aprobadas."),

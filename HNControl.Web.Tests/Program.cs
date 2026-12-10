@@ -5,6 +5,23 @@ using HNControl.Web.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
 
+if (args.FirstOrDefault() == "--employee-records")
+{
+    var checks = 0;
+    void Verify(bool ok, string label)
+    {
+        if (!ok) throw new Exception("FAIL: " + label);
+        checks++;
+        Console.WriteLine("PASS: " + label);
+    }
+    await EmployeeRecordStorageTests.RunAsync(Verify);
+    await EmployeeRecordWorkflowTests.RunAsync(Verify);
+    await EmployeeRecordPhotoTests.RunAsync(Verify);
+    await EmployeeRecordPageTests.RunAsync(Verify);
+    Console.WriteLine($"All {checks} employee record checks passed.");
+    return;
+}
+
 if (args.FirstOrDefault() is "--sgsi" or "--sgsi-registry" or "--internal-documents" or "--sgsi-operations")
 {
     var checks = 0;
@@ -226,6 +243,10 @@ await InternalDocumentsTests.RunAsync(Check);
 await SgsiRegistryTests.RunAsync(Check);
 await SgsiOperationsTests.RunAsync(Check);
 await SgsiFoundationTests.RunAsync(Check);
+await EmployeeRecordStorageTests.RunAsync(Check);
+await EmployeeRecordWorkflowTests.RunAsync(Check);
+await EmployeeRecordPhotoTests.RunAsync(Check);
+await EmployeeRecordPageTests.RunAsync(Check);
 await LevantamientoIntegrationTests.RunAsync(Check);
 SignatureLayoutTests.Run(service, Check);
 EventContractTests.Run(service, Check);

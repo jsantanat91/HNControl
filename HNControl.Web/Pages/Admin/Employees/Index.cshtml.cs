@@ -216,6 +216,12 @@ public class IndexModel : PageModel
             return RedirectToPage(new { includeInactive = true });
         }
 
+        if (await _db.Set<EmployeeRecordDocument>().AnyAsync(x => x.EmployeeUserId == userId, HttpContext.RequestAborted))
+        {
+            FlashError = "El expediente laboral sigue disponible para RH. Conserva al empleado en estado de baja.";
+            return RedirectToPage(new { includeInactive = true });
+        }
+
         // Si tiene historial operativo, no permitimos eliminación física.
         var hasHistory =
             await _db.PerformanceReviews.AnyAsync(x => x.UserId == userId) ||

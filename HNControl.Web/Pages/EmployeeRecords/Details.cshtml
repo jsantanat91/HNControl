@@ -1,0 +1,114 @@
+@page "{userId}"
+@model HNControl.Web.Pages.EmployeeRecords.DetailsModel
+@using HNControl.Web.Services.EmployeeRecords
+@{
+    ViewData["Title"] = "Expediente del empleado";
+    var record = Model.Record;
+    var panel = Model.Embedded ? "1" : null;
+    var initials = string.Concat(record.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => word[..1])).ToUpperInvariant();
+    var required = record.Checklist.Count(slot => slot.Required);
+    var completed = record.Checklist.Count(slot => slot.Required && slot.Current?.Status == EmployeeRecordDocumentStatus.Verified);
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/hn-employee-records.css" asp-append-version="true" />
+}
+<div class="hn-employee-record" data-hn-own-heading>
+    <nav class="hn-record-actions justify-content-between" aria-label="Navegación del expediente">
+        <a class="hn-record-back" asp-page="./Index" asp-route-panel="@panel"><i class="bi bi-arrow-left" aria-hidden="true"></i> Expedientes</a>
+        @if (Model.CanOpenAdminProfile)
+        {
+            <a class="btn btn-sm btn-outline-secondary" asp-page="/Admin/Employees/Details" asp-route-userId="@record.EmployeeId" asp-route-panel="@panel">Ver ficha del empleado</a>
+        }
+    </nav>
+
+    <header class="hn-record-hero">
+        <div class="hn-record-identity">
+            @if (record.HasPhoto)
+            {
+                <img class="hn-record-avatar" src="@Url.Page("./Details", "Photo", new { userId = record.EmployeeId })" width="70" height="70" alt="Foto de @record.FullName" />
+            }
+            else
+            {
+                <span class="hn-record-avatar" aria-hidden="true">@(initials.Length == 0 ? "EM" : initials)</span>
+            }
+            <div>
+                <p class="hn-record-hero-label">Expediente del empleado</p>
+                <h1>@record.FullName</h1>
+                <p class="hn-record-code">
+                    @if (!string.IsNullOrWhiteSpace(record.EmployeeNumber)) { <span>@record.EmployeeNumber</span> }
+                    <span class="hn-record-badge" data-record-status="@(record.IsActive ? "verified" : "revoked")">@(record.IsActive ? "Activo" : "Baja")</span>
+                </p>
+            </div>
+        </div>
+        @if (required > 0)
+        {
+            <div class="hn-record-progress">
+                <strong>@completed de @required verificados</strong>
+                <progress value="@completed" max="@required" aria-label="Documentos requeridos verificados"></progress>
+                <span>Documentos requeridos</span>
+            </div>
+        }
+    </header>
+
+    @if (Model.Notice is { } notice) { <div class="alert alert-success mb-0" role="status">@notice</div> }
+    @if (Model.Error is { } error) { <div class="alert alert-warning mb-0" role="alert">@error</div> }
+    @if (TempData["EmployeeRecordPhotoWarning"] is string photoWarning) { <div class="alert alert-warning mb-0" role="alert">@photoWarning</div> }
+
+    @if (record.Permissions.CanEdit)
+    {
+        <details class="hn-record-photo">
+            <summary class="btn btn-sm btn-outline-primary"><i class="bi bi-camera me-1" aria-hidden="true"></i> @(record.HasPhoto ? "Cambiar foto" : "Agregar foto")</summary>
+            <form class="hn-record-card mt-2" method="post" enctype="multipart/form-data" asp-page-handler="Photo" asp-route-userId="@record.EmployeeId" asp-route-panel="@panel">
+                <label class="form-label" for="record-photo-file">Foto del empleado</label>
+                <input class="form-control" id="record-photo-file" name="file" type="file" accept=".jpg,.jpeg,.png,.webp" required />
+                <div class="form-text">JPG, PNG o WebP de hasta 5 MB.</div>
+                <button class="btn btn-sm btn-primary mt-3" type="submit">Guardar foto</button>
+            </form>
+        </details>
+    }
+
+    @if (!Model.StorageConfigured)
+    {
+        <div class="alert alert-warning mb-0" role="status">El almacenamiento privado del expediente está pendiente de configuración.</div>
+    }
+
+    <section aria-labelledby="required-records-title">
+        <header class="hn-record-section-heading"><h2 id="required-records-title">Documentos requeridos</h2></header>
+        <div class="hn-record-grid">
+            @foreach (var slot in record.Checklist.Where(slot => slot.Required))
+            {
+                <partial name="_RecordDocument" model="Model.ForSlot(slot)" />
+            }
+        </div>
+    </section>
+
+    @if (record.Checklist.Any(slot => !slot.Required))
+    {
+        <section aria-labelledby="optional-records-title">
+            <header class="hn-record-section-heading"><h2 id="optional-records-title">Documentos adicionales</h2></header>
+            <div class="hn-record-grid">
+                @foreach (var slot in record.Checklist.Where(slot => !slot.Required))
+                {
+                    <partial name="_RecordDocument" model="Model.ForSlot(slot)" />
+                }
+            </div>
+        </section>
+    }
+
+    @if (record.Activity.Count > 0)
+    {
+        <details class="hn-record-card hn-record-history mt-0">
+            <summary>Actividad del expediente</summary>
+            <ul>
+                @foreach (var entry in record.Activity)
+                {
+                    <li>
+                        <strong>@EmployeeRecordCatalog.Name(entry.Action)</strong>
+                        <div class="hn-record-meta">@EmployeeRecordCatalog.Name(entry.Kind) · v@(entry.Version) · @entry.ActorName · @AppTime.ToMx(entry.CreatedAt).ToString("dd/MM/yyyy HH:mm")</div>
+                        <div class="hn-record-note">@entry.Note</div>
+                    </li>
+                }
+            </ul>
+        </details>
+    }
+</div>

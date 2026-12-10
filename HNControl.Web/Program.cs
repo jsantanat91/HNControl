@@ -4,6 +4,7 @@ using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
 using HNControl.Web.Services.Clients;
+using HNControl.Web.Services.EmployeeRecords;
 using HNControl.Web.Services.InternalDocuments;
 using HNControl.Web.Services.SecurityManagement;
 using HNControl.Web.Services.Monitoring;
@@ -142,6 +143,9 @@ builder.Services.AddScoped<NextcloudProjectDocuments>();
 builder.Services.AddScoped<InternalDocumentAccess>();
 builder.Services.AddScoped<InternalDocumentStorage>();
 builder.Services.AddScoped<InternalDocumentWorkflow>();
+builder.Services.AddScoped<EmployeeRecordStorage>();
+builder.Services.AddScoped<EmployeeRecordService>();
+builder.Services.AddScoped<EmployeePhotoService>();
 builder.Services.AddScoped<SgsiRegistryService>();
 builder.Services.AddScoped<SgsiOperationsService>();
 builder.Services.AddScoped<SgsiAuditWriter>();
@@ -232,6 +236,7 @@ builder.Services.AddRazorPages(options =>
     // Proyectos: admin + empleado
     options.Conventions.AuthorizeFolder("/Projects", "EmployeeOnly");
     options.Conventions.AuthorizeFolder("/InternalDocuments", "EmployeeOnly");
+    options.Conventions.AuthorizeFolder("/EmployeeRecords", "EmployeeOnly");
     options.Conventions.AuthorizeFolder("/SecurityManagement", "EmployeeOnly");
     options.Conventions.AuthorizeFolder("/Sales", "EmployeeOnly");
     options.Conventions.AuthorizeFolder("/Billing", "EmployeeOnly");

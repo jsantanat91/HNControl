@@ -1,0 +1,135 @@
+@model HNControl.Web.Pages.EmployeeRecords.DetailsModel.ChecklistCard
+@using HNControl.Web.Services.EmployeeRecords
+@using static HNControl.Web.Pages.EmployeeRecords.DetailsModel
+@{
+    var slot = Model.Slot;
+    var document = slot.Current;
+    var panel = Model.Embedded ? "1" : null;
+    var token = $"record-{slot.Kind}";
+    var status = document?.Status;
+    var (badge, state) = status switch
+    {
+        EmployeeRecordDocumentStatus.Verified => ("Verificado", "verified"),
+        EmployeeRecordDocumentStatus.Uploaded => ("Por verificar", "pending"),
+        _ when slot.History.Any(x => x.Status == EmployeeRecordDocumentStatus.Revoked) => ("Revocado", "revoked"),
+        _ => ("Sin archivo", "missing")
+    };
+    var icon = slot.Kind switch
+    {
+        EmployeeRecordDocumentKind.Ine => "bi-person-vcard",
+        EmployeeRecordDocumentKind.ProofOfAddress => "bi-geo-alt",
+        EmployeeRecordDocumentKind.TaxCertificate => "bi-receipt",
+        EmployeeRecordDocumentKind.SocialSecurity => "bi-shield-check",
+        EmployeeRecordDocumentKind.Curp => "bi-person-badge",
+        _ => "bi-file-earmark-text"
+    };
+    string When(DateTime value) => AppTime.ToMx(value).ToString("dd/MM/yyyy HH:mm");
+}
+<article class="hn-record-card" id="@token" aria-labelledby="@(token + "-title")">
+    <header class="hn-record-card-head">
+        <div class="hn-record-card-title">
+            <span class="hn-record-icon"><i class="bi @icon" aria-hidden="true"></i></span>
+            <div>
+                <h3 id="@(token + "-title")">@slot.Label</h3>
+                @if (slot.Kind == EmployeeRecordDocumentKind.Curp && !slot.Required)
+                {
+                    <small class="hn-record-meta text-muted">Sugerida</small>
+                }
+            </div>
+        </div>
+        <span class="hn-record-badge" data-record-status="@state">@badge</span>
+    </header>
+
+    @if (document is { } current)
+    {
+        <div class="hn-record-summary">
+            <strong class="hn-record-filename">@current.OriginalFileName</strong>
+            <span class="hn-record-meta">Versión @current.Version · @When(current.UploadedAt)</span>
+            @if (current.VerifiedAt is { } verification)
+            {
+                <span class="hn-record-meta">Verificado por @current.VerifiedBy · @When(verification)</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(current.Note))
+            {
+                <p class="hn-record-note small mb-0 mt-1">@current.Note</p>
+            }
+        </div>
+        @if (Model.StorageConfigured)
+        {
+            <div class="hn-record-actions">
+                @if (CanPreview(current.ContentType))
+                {
+                    <a class="btn btn-sm btn-outline-primary" aria-label="Ver @slot.Label" asp-page-handler="Preview" asp-route-userId="@Model.EmployeeId" asp-route-versionId="@current.Id" target="_blank" rel="noopener noreferrer"><i class="bi bi-eye" aria-hidden="true"></i> Ver</a>
+                }
+                <a class="btn btn-sm btn-outline-secondary" aria-label="Descargar @slot.Label" asp-page-handler="Download" asp-route-userId="@Model.EmployeeId" asp-route-versionId="@current.Id" download><i class="bi bi-download" aria-hidden="true"></i> Descargar</a>
+                @if (Model.Permissions.CanEdit && current.Status == EmployeeRecordDocumentStatus.Uploaded)
+                {
+                    <form method="post" asp-page-handler="Verify" asp-route-userId="@Model.EmployeeId" asp-route-panel="@panel">
+                        <input type="hidden" name="versionId" value="@current.Id" />
+                        <button type="submit" class="btn btn-sm btn-outline-success" aria-label="Verificar @slot.Label"><i class="bi bi-check-circle" aria-hidden="true"></i> Verificar</button>
+                    </form>
+                }
+            </div>
+        }
+    }
+
+    @if (Model.Permissions.CanEdit && Model.StorageConfigured)
+    {
+        <details class="hn-record-upload">
+            <summary class="btn btn-sm @(document != null ? "btn-outline-primary" : "btn-primary")">
+                <i class="bi @(document != null ? "bi-arrow-repeat" : "bi-plus-lg")" aria-hidden="true"></i>
+                @(document != null ? "Reemplazar" : "Agregar documento") <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <form method="post" enctype="multipart/form-data" asp-page-handler="Upload" asp-route-userId="@Model.EmployeeId" asp-route-panel="@panel">
+                <input type="hidden" name="kind" value="@slot.Kind" />
+                <input type="hidden" name="expectedCurrentId" value="@document?.Id" />
+                <label class="form-label" for="@(token + "-file")">Archivo</label>
+                <input type="file" class="form-control" id="@(token + "-file")" name="file" accept=".pdf,.jpg,.jpeg,.png" aria-describedby="@(token + "-types")" required />
+                <span class="form-text" id="@(token + "-types")">PDF, JPG o PNG de hasta 25 MB.</span>
+                <label class="form-label d-block mt-2" for="@(token + "-note")">Nota (opcional)</label>
+                <textarea class="form-control" id="@(token + "-note")" name="note" rows="2" maxlength="500"></textarea>
+                <button type="submit" class="btn btn-sm btn-primary mt-3">@(document != null ? "Guardar nueva versión" : "Guardar documento")</button>
+            </form>
+        </details>
+    }
+
+    @if (document is { } live && Model.Permissions.CanRevoke)
+    {
+        <partial name="_RecordRevocation" model="new HNControl.Web.Pages.EmployeeRecords.DetailsModel.Revocation(Model.EmployeeId, panel, live.Id, true)" />
+    }
+
+    @if (slot.History.Count > 0)
+    {
+        <details class="hn-record-history">
+            <summary>Versiones anteriores (@slot.History.Count)</summary>
+            <ul>
+                @foreach (var version in slot.History)
+                {
+                    var revoked = version.Status == EmployeeRecordDocumentStatus.Revoked;
+                    <li>
+                        <strong class="hn-record-filename">@version.OriginalFileName</strong>
+                        <div class="hn-record-meta">Versión @version.Version · @(revoked ? "Revocada" : "Reemplazada") · @When(version.UploadedAt)</div>
+                        @if (revoked)
+                        {
+                            <p class="hn-record-note small mb-0 mt-1">@version.RevocationReason</p>
+                        }
+                        else if (Model.StorageConfigured)
+                        {
+                            <div class="hn-record-actions">
+                                @if (CanPreview(version.ContentType))
+                                {
+                                    <a class="btn btn-sm btn-outline-primary" aria-label="Ver versión @version.Version de @slot.Label" asp-page-handler="Preview" asp-route-userId="@Model.EmployeeId" asp-route-versionId="@version.Id" target="_blank" rel="noopener noreferrer">Ver</a>
+                                }
+                                <a class="btn btn-sm btn-outline-secondary" aria-label="Descargar versión @version.Version de @slot.Label" asp-page-handler="Download" asp-route-userId="@Model.EmployeeId" asp-route-versionId="@version.Id" download>Descargar</a>
+                            </div>
+                        }
+                        @if (!revoked && Model.Permissions.CanRevoke)
+                        {
+                            <partial name="_RecordRevocation" model="new HNControl.Web.Pages.EmployeeRecords.DetailsModel.Revocation(Model.EmployeeId, panel, version.Id, false)" />
+                        }
+                    </li>
+                }
+            </ul>
+        </details>
+    }
+</article>

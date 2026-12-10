@@ -20,6 +20,7 @@ public static class AppModules
     public const string Sales = "Sales";
     public const string Billing = "Billing";
     public const string InternalDocuments = "InternalDocuments";
+    public const string EmployeeRecords = "EmployeeRecords";
     public const string SecurityManagement = "SecurityManagement";
 
     // Admin (solo para UI de permisos; admin bypass en runtime)
@@ -62,6 +63,7 @@ public static class AppModules
         Clients,
         Performance,
         InternalDocuments,
+        EmployeeRecords,
         SecurityManagement,
         Security
     ];
@@ -85,6 +87,7 @@ public static class AppModules
         Performance => "KPI / Nomina",
         Security => "Seguridad / Permisos",
         InternalDocuments => "Documentos internos",
+        EmployeeRecords => "Expedientes de empleados",
         SecurityManagement => "Seguridad y cumplimiento",
         _ => key
     };
@@ -116,6 +119,7 @@ public static class AppModules
             || viewEnginePath.StartsWith("/Billing/", StringComparison.OrdinalIgnoreCase)) return Billing;
         if (viewEnginePath.StartsWith("/Knowledge", StringComparison.OrdinalIgnoreCase)) return Knowledge;
         if (viewEnginePath.StartsWith("/InternalDocuments/", StringComparison.OrdinalIgnoreCase)) return InternalDocuments;
+        if (viewEnginePath.StartsWith("/EmployeeRecords/", StringComparison.OrdinalIgnoreCase)) return EmployeeRecords;
         if (viewEnginePath.StartsWith("/SecurityManagement/", StringComparison.OrdinalIgnoreCase)) return SecurityManagement;
         if (viewEnginePath.StartsWith("/Carriers", StringComparison.OrdinalIgnoreCase)) return Carriers;
         if (viewEnginePath.StartsWith("/Inventory", StringComparison.OrdinalIgnoreCase)) return Inventory;

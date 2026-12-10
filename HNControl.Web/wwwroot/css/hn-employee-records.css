@@ -1,0 +1,75 @@
+.hn-employee-record {
+    --record-ink: #152e47;
+    --record-muted: #48637e;
+    --record-border: #dce5ef;
+    --record-surface: #f5f8fc;
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.hn-record-hero {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 1.25rem;
+    align-items: center;
+    border-radius: 1rem;
+    background: linear-gradient(110deg, #14263d, #1c426d);
+    color: #fff;
+    padding: clamp(1.25rem, 3vw, 2rem);
+}
+
+.hn-record-identity { display: flex; align-items: center; gap: 1rem; min-width: 0; }
+.hn-record-identity > div:last-child { min-width: 0; }
+.hn-record-avatar { display: grid; place-items: center; width: 70px; height: 70px; flex: none; object-fit: cover; border-radius: 1.1rem; border: 1px solid #9cb8d66e; background: #f7faff1a; color: #d6e6fb; font-size: 1.45rem; font-weight: 700; }
+.hn-record-hero h1 { color: inherit; font-size: clamp(1.3rem, 2vw, 1.7rem); margin: .2rem 0 .35rem; overflow-wrap: anywhere; }
+.hn-record-code { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; color: #d3e3f5; margin: 0; }
+.hn-record-hero-label { color: #d3e3f5; font-weight: 650; font-size: .85rem; margin: 0; }
+.hn-record-progress { display: grid; gap: .45rem; width: min(100%, 16rem); color: #d3e3f5; font-size: .85rem; }
+.hn-record-progress strong { font-size: .95rem; color: #fff; }
+.hn-record-progress progress { accent-color: #5fe2c4; width: 100%; height: .5rem; border-radius: 1rem; appearance: none; overflow: hidden; background: #c1d9f344; }
+.hn-record-progress progress::-webkit-progress-bar { background: #c1d9f344; }
+.hn-record-progress progress::-webkit-progress-value { background: #5fe2c4; }
+.hn-record-progress progress::-moz-progress-bar { background: #5fe2c4; }
+.hn-record-back { width: fit-content; display: inline-flex; align-items: center; gap: .5rem; text-decoration: none; font-weight: 600; }
+.hn-record-section-heading { display: flex; gap: .7rem; align-items: baseline; justify-content: space-between; flex-wrap: wrap; margin-bottom: .75rem; }
+.hn-record-section-heading h2 { font-size: 1.1rem; color: var(--record-ink); margin: 0; }
+.hn-record-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.hn-record-card { min-width: 0; border: 1px solid var(--record-border); border-radius: .85rem; padding: 1rem; background: #fff; box-shadow: 0 3px 10px #183b6006; }
+.hn-record-card:target { outline: 2px solid #5b8dc8; outline-offset: 3px; }
+.hn-record-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .55rem; }
+.hn-record-card-title { display: flex; align-items: center; gap: .65rem; min-width: 0; }
+.hn-record-card-title h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; color: var(--record-ink); }
+.hn-record-icon { display: grid; place-items: center; width: 2.35rem; height: 2.35rem; flex: none; border-radius: .65rem; color: #3267a3; background: #eaf1fc; }
+.hn-record-badge { display: inline-flex; align-items: center; gap: .3rem; width: fit-content; border-radius: 2rem; padding: .25rem .55rem; color: #405e79; background: #edf2f8; font-size: .74rem; font-weight: 650; }
+.hn-record-badge[data-record-status="verified"] { color: #146350; background: #e3f5ef; }
+.hn-record-badge[data-record-status="pending"] { color: #79500d; background: #fbf0da; }
+.hn-record-badge[data-record-status="revoked"] { color: #993c4d; background: #fbecef; }
+.hn-record-summary { margin: .8rem 0; min-width: 0; color: var(--record-muted); overflow-wrap: anywhere; }
+.hn-record-filename { display: block; font-size: .9rem; color: var(--record-ink); }
+.hn-record-meta { display: block; margin-top: .18rem; font-size: .82rem; }
+.hn-record-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.hn-record-actions .btn, .hn-record-upload > summary { min-height: 2.2rem; }
+.hn-record-upload, .hn-record-history { margin-top: .75rem; }
+.hn-record-upload > summary { width: fit-content; display: flex; align-items: center; gap: .4rem; }
+.hn-record-upload > summary::-webkit-details-marker { display: none; }
+.hn-record-upload > summary .bi-chevron-down { font-size: .7rem; }
+.hn-record-upload[open] > summary .bi-chevron-down { transform: rotate(180deg); }
+.hn-record-upload form { padding: .8rem; background: var(--record-surface); border: 1px solid var(--record-border); border-radius: .65rem; margin: .65rem 0 .4rem; }
+.hn-record-history > summary { cursor: pointer; color: var(--record-muted); font-size: .85rem; }
+.hn-record-history ul { margin: .5rem 0 0; padding: 0; list-style: none; }
+.hn-record-history li { padding: .7rem 0; border-top: 1px solid var(--record-border); }
+.hn-record-history .hn-record-actions { margin-top: .45rem; }
+.hn-record-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.hn-record-note:empty { display: none; }
+
+@media (max-width: 680px) {
+    .hn-record-grid { grid-template-columns: minmax(0, 1fr); }
+    .hn-record-avatar { width: 58px; height: 58px; border-radius: .9rem; }
+}
+
+@media (max-width: 390px) {
+    .hn-record-card-head { flex-wrap: wrap; }
+    .hn-record-hero { gap: .85rem; }
+}

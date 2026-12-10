@@ -148,6 +148,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     {
         base.OnModelCreating(b);
         InternalDocumentSchema.Configure(b);
+        EmployeeRecordSchema.Configure(b);
         SgsiRegistrySchema.Configure(b);
         SgsiOperationsSchema.Configure(b);
         SgsiAuditEvent.Configure(b);

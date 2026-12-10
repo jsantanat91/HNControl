@@ -136,6 +136,8 @@ public class DetailsModel : PageModel
         {
             var name = string.IsNullOrWhiteSpace(p.ProfilePhotoOriginalFileName) ? "foto_empleado" : p.ProfilePhotoOriginalFileName;
             var (stream, contentType, _) = await _storage.OpenAsync(p.ProfilePhotoStoragePath, name);
+            Response.Headers.CacheControl = "private, no-store";
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
             return File(stream, contentType);
         }
         catch

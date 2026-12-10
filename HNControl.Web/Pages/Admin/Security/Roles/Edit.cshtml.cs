@@ -222,6 +222,7 @@ namespace HNControl.Web.Pages.Admin.Security.Roles
                 [AppModules.Performance] = "Capital Humano",
                 [AppModules.Security] = "Sistema",
                 [AppModules.InternalDocuments] = "Seguridad y cumplimiento",
+                [AppModules.EmployeeRecords] = "Capital Humano",
                 [AppModules.SecurityManagement] = "Seguridad y cumplimiento"
             };
 
@@ -247,6 +248,7 @@ namespace HNControl.Web.Pages.Admin.Security.Roles
                 if (key.StartsWith("Monitoring.", StringComparison.OrdinalIgnoreCase)) return "Monitoreo";
                 if (key.StartsWith("Templates.", StringComparison.OrdinalIgnoreCase)) return "Plantillas";
                 if (key.StartsWith("Employees.", StringComparison.OrdinalIgnoreCase)) return "Empleados";
+                if (key.StartsWith("EmployeeRecords.", StringComparison.OrdinalIgnoreCase)) return "Expedientes de empleados";
                 if (key.StartsWith("InternalDocuments.", StringComparison.OrdinalIgnoreCase)) return "Documentos internos";
                 if (key.StartsWith("SecurityManagement.", StringComparison.OrdinalIgnoreCase)) return "Seguridad y cumplimiento";
                 return "Otros";
