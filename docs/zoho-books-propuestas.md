@@ -7,11 +7,19 @@ El estado comercial en Zoho y las firmas en Control son independientes. Un estad
 ## Activar una organización
 
 1. En Zoho Books, confirma el dominio de la cuenta y consulta el ID de la organización en **Manage Organizations**.
-2. En la consola de desarrolladores de esa región, utiliza el cliente OAuth de HN Control. Genera un código de autorización con `ZohoBooks.contacts.READ,ZohoBooks.estimates.READ,ZohoBooks.estimates.CREATE,ZohoBooks.invoices.READ,ZohoBooks.invoices.CREATE,ZohoBooks.settings.READ`. Canjéalo en el endpoint de tokens de esa región antes de que expire y conserva el `refresh_token` y las credenciales del cliente.
+2. En la consola de desarrolladores de esa región, utiliza el cliente OAuth de HN Control. Genera un código de autorización con `ZohoBooks.contacts.READ,ZohoBooks.contacts.CREATE,ZohoBooks.contacts.UPDATE,ZohoBooks.estimates.READ,ZohoBooks.estimates.CREATE,ZohoBooks.invoices.READ,ZohoBooks.invoices.CREATE,ZohoBooks.settings.READ`. Conserva también los permisos que ya uses para timbrado, envío y facturación recurrente. Canjea el código en el endpoint de tokens de esa región antes de que expire y conserva el `refresh_token` y las credenciales del cliente.
 3. En Control, abre [**Configuración → Zoho Books**](/Admin/System/Configuration?tab=zoho), completa los campos y guarda la conexión. El Client Secret y el Refresh Token se guardan cifrados y permanecen ocultos. Al editar la misma conexión puedes dejar ambos campos en blanco para conservarlos. Si instalaste la integración de lectura anterior, guarda un nuevo token de renovación con los permisos de creación, contactos y facturas.
-4. En **Propuestas → Nueva estimación**, elige al cliente y captura los conceptos. Control usa el RFC propio de la ficha de HN Control para verificar una cuenta activa de Zoho. Busca por su nombre, correo o ID de cliente en Zoho si aparece con otra razón comercial. Si la búsqueda devuelve varias cuentas con el mismo RFC, comprueba el ID que usa la empresa. El principal y las copias deben estar registrados en ese contacto de Zoho. Comprueba el PDF y los destinatarios antes del envío.
+4. En **Propuestas → Nueva estimación**, elige al cliente y captura los conceptos. El principal y las copias deben estar registrados en el contacto de Zoho. Comprueba el PDF y los destinatarios antes del envío.
 
 Una conexión guardada desde Control tiene prioridad sobre las credenciales del servidor. Si ya hay propuestas, se conserva la organización y región de la conexión para mantener válidos los vínculos existentes. Puedes renovar las credenciales de esa organización. Mantén persistente el volumen de llaves de Data Protection (`/app/dp-keys`) al actualizar o recrear el contenedor.
+
+## Sincronizar un cliente
+
+Usa **Clientes → Ver ficha → Datos y facturación → Sincronizar con Zoho**. El botón también aparece en **Propuestas → Nueva estimación** al elegir el cliente, cuando tu cuenta tiene permisos para sincronizar. Con RFC propio, Control busca una cuenta activa con el mismo RFC en la organización configurada. Revisa el contacto que se reutilizará, los datos que cambiarán o el alta propuesta y confirma. Si aparecen cuentas con el mismo RFC, resuelve la duplicidad en Zoho y vuelve a intentar.
+
+Si el RFC está vacío o es genérico, puedes vincular un contacto exclusivo del cliente y cotizar como **Provisional**. La estimación queda ligada a ese contacto y su conversión a factura en Control requiere una estimación nueva. Cuando recibas la información fiscal, guárdala en **Clientes**, confirma nuevamente **Sincronizar con Zoho** y genera una estimación con la cuenta fiscal verificada. Las estimaciones previas conservan su registro.
+
+Una prueba de conexión comprueba la lectura. Si la sincronización solicita permisos adicionales, renueva el token con `ZohoBooks.contacts.CREATE` y `ZohoBooks.contacts.UPDATE`. [Permisos de la API de contactos](https://www.zoho.com/books/api/v3/contacts/)
 
 ## Variables del servidor
 
@@ -23,7 +31,7 @@ Cuando no hay una conexión guardada desde Control, puedes suministrar la config
 | `HN_ZOHO_BOOKS_ORGANIZATION_ID` | ID numérico de la organización de Books. |
 | `HN_ZOHO_BOOKS_CLIENT_ID` | Identificador del cliente OAuth. |
 | `HN_ZOHO_BOOKS_CLIENT_SECRET` | Secreto del cliente OAuth. |
-| `HN_ZOHO_BOOKS_REFRESH_TOKEN` | Token autorizado para leer contactos e impuestos y para leer, crear y enviar estimaciones y facturas. |
+| `HN_ZOHO_BOOKS_REFRESH_TOKEN` | Token autorizado para leer, crear y actualizar contactos, leer impuestos y operar estimaciones y facturas. |
 
 Para una ejecución fuera de Docker, usa las claves equivalentes `ZohoBooks:DataCenter`, `ZohoBooks:OrganizationId`, `ZohoBooks:ClientId`, `ZohoBooks:ClientSecret` y `ZohoBooks:RefreshToken`, por ejemplo a través de .NET User Secrets en desarrollo.
 

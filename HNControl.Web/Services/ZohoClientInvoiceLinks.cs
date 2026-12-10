@@ -43,6 +43,9 @@ public sealed class ZohoClientInvoiceLinks(ApplicationDbContext db, IActionAcces
             .Where(x => x.ClientId == id && x.ZohoCustomerId != null)
             .Select(x => new ZohoCustomerReference(x.ZohoOrganizationId!, x.ZohoDataCenter!, x.ZohoCustomerId!))
             .Distinct().ToListAsync(ct);
+        known.InsertRange(0, await db.Set<ZohoClientBinding>().AsNoTracking()
+            .Where(x => x.ClientId == id && !x.IsProvisional && x.ContactId != null)
+            .Select(x => new ZohoCustomerReference(x.OrganizationId, x.DataCenter, x.ContactId!)).ToListAsync(ct));
         var candidates = await zoho.FindDocumentCustomersAsync(client, customerId, known, cache, ct);
         var index = new ClientIndex(clients);
         var accounts = candidates.Where(x => index.Match(x)?.Id == id)

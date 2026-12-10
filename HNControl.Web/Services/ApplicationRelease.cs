@@ -3,9 +3,15 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.18";
+    public const string Version = "2.6.19";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.19", new DateOnly(2026, 12, 10), "Factibilidad y clientes de Zoho Books", new[]
+        {
+            new ReleaseChange("Factibilidad", "Levantamientos en tarjetas adaptables y dictamen con controles más claros y separados."),
+            new ReleaseChange("Clientes", "Sincroniza contactos con Zoho Books desde la ficha y prepara estimaciones provisionales cuando aún faltan datos fiscales."),
+            new ReleaseChange("Interfaz", "Botones, tarjetas e indicadores de estado con estilos compartidos en los módulos operativos y de seguridad.")
+        }),
         new ReleaseNote("2.6.18", new DateOnly(2026, 12, 10), "Expedientes laborales", new[]
         {
             new ReleaseChange("Empleados", "Actualiza la foto y revisa el checklist de documentos desde la ficha o el directorio de expedientes."),

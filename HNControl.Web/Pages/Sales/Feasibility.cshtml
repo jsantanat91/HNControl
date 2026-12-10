@@ -1,10 +1,8 @@
 @page
 @model HNControl.Web.Pages.Sales.FeasibilityModel
-@using HNControl.Web.Models
 @using HNControl.Web.Pages.Sales
 @{
-    Layout = "_Layout";
-    ViewData["Title"] = "Ventas · Factibilidades";
+    ViewData["Title"] = "Factibilidades";
     string Link(LevantamientoSurveyStatus? status = null, string? cliente = null, int p = 1, bool keepStatus = true, bool keepClient = true) =>
         "/Ventas/Factibilidad?" + string.Join("&", new[]
         {
@@ -14,123 +12,164 @@
             p > 1 ? "p=" + p : null
         }.Where(x => x != null));
     var pages = (Model.Total + FeasibilityModel.PageSize - 1) / FeasibilityModel.PageSize;
+    var allActive = Model.Status == null && Model.Cliente != "sin";
 }
 
-<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
-    <div>
-        <h1 class="h4 mb-0">Factibilidades</h1>
-        <div class="text-muted small">Evalúa los requerimientos recibidos del formulario web. Los viables pasan a Propuesta de solución.</div>
-    </div>
-    <a class="btn btn-outline-secondary btn-sm" href="https://hubnet-solutions.net/levantamiento/" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Abrir formulario</a>
-</div>
-
-@if (!string.IsNullOrWhiteSpace(Model.Message)) { <div class="alert alert-success py-2">@Model.Message</div> }
-@if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-danger py-2">@Model.Error</div> }
-
-<form method="get" class="card shadow-soft border-0 mb-3">
-    <div class="card-body pb-0">
-        <div class="hn-filter-chips">
-            <a class="hn-filter-chip @(Model.Status == null && Model.Cliente != "sin" ? "is-active" : "")" href="@Link(null, null, 1, false, false)">Todas <span>@Model.AllCount</span></a>
-            @foreach (var s in Enum.GetValues<LevantamientoSurveyStatus>())
-            {
-                <a class="hn-filter-chip @(Model.Status == s ? "is-active" : "")" href="@Link(s, null, 1, false)">@FeasibilityModel.StatusLabel(s) <span>@(Model.Counts.GetValueOrDefault(s))</span></a>
-            }
-            <a class="hn-filter-chip hn-filter-chip-warn @(Model.Cliente == "sin" ? "is-active" : "")" href="@Link(null, "sin", 1, false, false)"><i class="bi bi-person-exclamation"></i> Sin cliente <span>@Model.Unlinked</span></a>
-        </div>
-    </div>
-    <div class="card-body row g-2 align-items-end">
-        <div class="col-12 col-md-5">
-            <label class="form-label small mb-1">Buscar</label>
-            <input class="form-control" name="q" value="@Model.Q" placeholder="Empresa, RFC, contacto, correo o servicio" />
-        </div>
-        <div class="col-12 col-md-4">
-            <label class="form-label small mb-1">Cliente</label>
-            <select class="form-select" name="cliente">
-                <option value="">Todos los clientes</option>
-                <option value="sin" selected="@(Model.Cliente == "sin")">Sin cliente en Control</option>
-                @foreach (var c in Model.ClientOptions)
-                {
-                    <option value="@c.Id" selected="@(Model.Cliente == c.Id.ToString())">@c.Label (@c.Count)</option>
-                }
-            </select>
-        </div>
-        @if (Model.Status != null) { <input type="hidden" name="status" value="@Model.Status" /> }
-        <div class="col-12 col-md-3 d-flex gap-2">
-            <button class="btn btn-primary flex-fill" type="submit"><i class="bi bi-search"></i> Filtrar</button>
-            <a class="btn btn-outline-secondary" href="/Ventas/Factibilidad">Limpiar</a>
-        </div>
-    </div>
-</form>
-
-@if (Model.FilteredClientName != null)
-{
-    <div class="alert alert-info py-2 small">Mostrando las factibilidades de <b>@Model.FilteredClientName</b>.</div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/hn-feasibility-list.css" asp-append-version="true" />
 }
 
-<div class="card shadow-soft border-0">
-    <div class="card-header fw-semibold d-flex justify-content-between">
-        <span>Levantamientos</span><span class="text-muted small">@Model.Total resultado(s)</span>
-    </div>
-    @if (!Model.Rows.Any())
-    {
-        <div class="card-body text-muted">
-            @(Model.AllCount == 0
-                ? "Aún no llega ningún levantamiento. Cada envío del formulario web aparecerá aquí con su PDF."
-                : "Sin resultados con estos filtros.")
+<div class="hn-feasibility-list" data-hn-own-heading>
+    <header class="hn-feasibility-hero">
+        <div class="hn-feasibility-hero-heading">
+            <span class="hn-feasibility-hero-icon"><i class="bi bi-pin-map" aria-hidden="true"></i></span>
+            <div>
+                <h1>Factibilidades</h1>
+                <p>Revisa las solicitudes del formulario web y da seguimiento a su dictamen.</p>
+            </div>
         </div>
-    }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light small">
-                    <tr><th>Recibido</th><th>Empresa</th><th>Servicios</th><th>Cliente en Control</th><th>Estado</th><th></th></tr>
-                </thead>
-                <tbody>
-                @foreach (var x in Model.Rows)
+        <a class="btn btn-light hn-feasibility-action" href="https://hubnet-solutions.net/levantamiento/" target="_blank" rel="noopener noreferrer">
+            Formulario web <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+        </a>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message)) { <div class="alert alert-success mb-0" role="status">@Model.Message</div> }
+    @if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-danger mb-0" role="alert">@Model.Error</div> }
+
+    <section class="hn-feasibility-filters" aria-label="Filtros de factibilidades">
+        <div class="hn-feasibility-quick-filters">
+            <nav class="hn-feasibility-chip-list" aria-label="Estado de la factibilidad">
+                <a class="hn-feasibility-chip @(allActive ? "is-active" : "")" href="@Link(null, null, 1, false, false)"
+                   aria-current="@(allActive ? "true" : null)">Todas <span>@Model.AllCount</span></a>
+                @foreach (var status in Enum.GetValues<LevantamientoSurveyStatus>())
                 {
-                    <tr>
-                        <td class="small text-nowrap">@x.ReceivedAt.ToLocalTime().ToString("dd/MM/yyyy")<div class="text-muted">@x.ReceivedAt.ToLocalTime().ToString("HH:mm")</div></td>
-                        <td>
-                            <div class="fw-semibold">@x.Company</div>
-                            <div class="small text-muted">@x.ContactName @(string.IsNullOrEmpty(x.Phone) ? "" : "· " + x.Phone)</div>
-                            @if (!string.IsNullOrEmpty(x.Rfc)) { <div class="small text-muted">RFC @x.Rfc</div> }
-                        </td>
-                        <td class="small" style="max-width:280px">
-                            @x.Services
-                            @if (!string.IsNullOrEmpty(x.Urgency)) { <div class="text-muted">Urgencia: @x.Urgency</div> }
-                            @if (x.HasSites) { <span class="badge text-bg-light border"><i class="bi bi-file-earmark-spreadsheet"></i> Varios sitios</span> }
-                        </td>
-                        <td class="small">
-                            @if (x.ClientId != null)
-                            {
-                                <a href="/Ventas/Factibilidad?cliente=@x.ClientId">@x.ClientName</a>
-                                <div class="text-muted">@x.ClientCode</div>
-                            }
-                            else
-                            {
-                                <span class="badge text-bg-warning">Sin cliente</span>
-                            }
-                        </td>
-                        <td>
-                            <span class="badge @FeasibilityModel.StatusBadge(x.Status)">@FeasibilityModel.StatusLabel(x.Status)</span>
-                            @if (x.HasOrder) { <div class="small text-success mt-1"><i class="bi bi-clipboard-check"></i> Con orden</div> }
-                        </td>
-                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/Ventas/Factibilidad/@x.Id">Abrir</a></td>
-                    </tr>
+                    var active = Model.Status == status;
+                    <a class="hn-feasibility-chip @(active ? "is-active" : "")" href="@Link(status, null, 1, false)"
+                       aria-current="@(active ? "true" : null)">@FeasibilityModel.StatusLabel(status) <span>@Model.Counts.GetValueOrDefault(status)</span></a>
                 }
-                </tbody>
-            </table>
+            </nav>
+            <a class="hn-feasibility-chip hn-feasibility-chip-unlinked @(Model.Cliente == "sin" ? "is-active" : "")"
+               href="@Link(null, "sin", 1, false, false)" aria-current="@(Model.Cliente == "sin" ? "true" : null)">
+                <i class="bi bi-person-exclamation" aria-hidden="true"></i> Sin cliente <span>@Model.Unlinked</span>
+            </a>
         </div>
-        @if (pages > 1)
+        <form method="get" class="hn-feasibility-filter-form">
+            <div class="hn-feasibility-field">
+                <label class="form-label" for="feasibility-search">Buscar solicitud</label>
+                <input type="search" class="form-control" id="feasibility-search" name="q" value="@Model.Q" placeholder="Empresa, RFC, contacto, correo o servicio" />
+            </div>
+            <div class="hn-feasibility-field">
+                <label class="form-label" for="feasibility-client">Cliente</label>
+                <select class="form-select" id="feasibility-client" name="cliente">
+                    <option value="">Todos los clientes</option>
+                    <option value="sin" selected="@(Model.Cliente == "sin")">Sin cliente en Control</option>
+                    @foreach (var client in Model.ClientOptions)
+                    {
+                        <option value="@client.Id" selected="@(Model.Cliente == client.Id.ToString())">@client.Label (@client.Count)</option>
+                    }
+                </select>
+            </div>
+            @if (Model.Status != null) { <input type="hidden" name="status" value="@Model.Status" /> }
+            <div class="hn-feasibility-filter-actions">
+                <button class="btn btn-primary hn-feasibility-action" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Filtrar</button>
+                <a class="btn btn-outline-secondary hn-feasibility-action" href="/Ventas/Factibilidad">Limpiar</a>
+            </div>
+        </form>
+    </section>
+
+    <section aria-labelledby="feasibility-results-title">
+        <div class="hn-feasibility-results-heading">
+            <div>
+                <h2 id="feasibility-results-title">Levantamientos</h2>
+                @if (Model.FilteredClientName is { } clientName)
+                {
+                    <p class="mb-0">Cliente <strong>@clientName</strong></p>
+                }
+            </div>
+            <span class="hn-feasibility-count">@Model.Total @(Model.Total == 1 ? "resultado" : "resultados")</span>
+        </div>
+        @if (Model.Rows.Count == 0)
         {
-            <div class="card-footer d-flex justify-content-between align-items-center small">
-                <span>Página @Model.PageNumber de @pages</span>
-                <div class="btn-group">
-                    <a class="btn btn-sm btn-outline-secondary @(Model.PageNumber <= 1 ? "disabled" : "")" href="@Link(p: Model.PageNumber - 1)">Anterior</a>
-                    <a class="btn btn-sm btn-outline-secondary @(Model.PageNumber >= pages ? "disabled" : "")" href="@Link(p: Model.PageNumber + 1)">Siguiente</a>
+            <div class="hn-feasibility-empty">
+                <i class="bi bi-inbox" aria-hidden="true"></i>
+                <div>
+                    <h3>@(Model.AllCount == 0 ? "Aún no hay levantamientos" : "Sin resultados con estos filtros")</h3>
+                    @if (Model.AllCount == 0) { <p class="mb-0">Las solicitudes del formulario web aparecerán aquí.</p> }
                 </div>
             </div>
         }
-    }
+        else
+        {
+            <ul class="hn-feasibility-cards">
+                @foreach (var row in Model.Rows)
+                {
+                    var received = row.ReceivedAt.ToLocalTime();
+                    var titleId = $"feasibility-{row.Id:N}";
+                    <li class="hn-feasibility-card">
+                        <article aria-labelledby="@titleId">
+                            <header>
+                                <div class="hn-feasibility-card-top">
+                                    <span class="hn-feasibility-status" data-status="@row.Status">@FeasibilityModel.StatusLabel(row.Status)</span>
+                                    <time datetime="@row.ReceivedAt.ToString("O")"><i class="bi bi-calendar3" aria-hidden="true"></i> @received.ToString("dd/MM/yyyy HH:mm")</time>
+                                </div>
+                                <h3 id="@titleId">@row.Company</h3>
+                                @if (!string.IsNullOrWhiteSpace(row.ContactName) || !string.IsNullOrWhiteSpace(row.Phone))
+                                {
+                                    <div class="hn-feasibility-contact">
+                                        @if (!string.IsNullOrWhiteSpace(row.ContactName)) { <span><i class="bi bi-person" aria-hidden="true"></i> @row.ContactName</span> }
+                                        @if (!string.IsNullOrWhiteSpace(row.Phone)) { <span><i class="bi bi-telephone" aria-hidden="true"></i> @row.Phone</span> }
+                                    </div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(row.Rfc)) { <p class="hn-feasibility-rfc mb-0">RFC @row.Rfc</p> }
+                            </header>
+                            <div class="hn-feasibility-card-body">
+                                @if (!string.IsNullOrWhiteSpace(row.Services))
+                                {
+                                    <div class="hn-feasibility-summary">
+                                        <strong>Servicios solicitados</strong>
+                                        <p>@row.Services</p>
+                                    </div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(row.Urgency) || row.HasSites || row.HasOrder)
+                                {
+                                    <div class="hn-feasibility-tags">
+                                        @if (!string.IsNullOrWhiteSpace(row.Urgency)) { <span><i class="bi bi-clock" aria-hidden="true"></i> Urgencia · @row.Urgency</span> }
+                                        @if (row.HasSites) { <span><i class="bi bi-geo-alt" aria-hidden="true"></i> Varios sitios</span> }
+                                        @if (row.HasOrder) { <span class="hn-feasibility-tag-order"><i class="bi bi-clipboard-check" aria-hidden="true"></i> Con orden</span> }
+                                    </div>
+                                }
+                            </div>
+                            <footer>
+                                @if (row.ClientId is { } linked)
+                                {
+                                    <div class="hn-feasibility-client">
+                                        <span>Cliente en Control</span>
+                                        <a href="/Ventas/Factibilidad?cliente=@linked" aria-label="Filtrar por el cliente @row.ClientName">@(row.ClientName ?? row.ClientCode ?? "Cliente vinculado")</a>
+                                        @if (!string.IsNullOrWhiteSpace(row.ClientName) && !string.IsNullOrWhiteSpace(row.ClientCode)) { <span>@row.ClientCode</span> }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="hn-feasibility-status" data-status="Unlinked"><i class="bi bi-person-exclamation" aria-hidden="true"></i> Sin cliente</span>
+                                }
+                                <a class="btn btn-outline-primary hn-feasibility-action" href="/Ventas/Factibilidad/@row.Id" aria-label="Abrir factibilidad de @row.Company">
+                                    Ver detalle <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                                </a>
+                            </footer>
+                        </article>
+                    </li>
+                }
+            </ul>
+            @if (pages > 1)
+            {
+                <nav class="hn-feasibility-pagination" aria-label="Páginas de factibilidades">
+                    <span>Página @Model.PageNumber de @pages</span>
+                    <div>
+                        @if (Model.PageNumber > 1) { <a class="btn btn-outline-secondary btn-sm" href="@Link(p: Model.PageNumber - 1)"><i class="bi bi-chevron-left" aria-hidden="true"></i> Anterior</a> }
+                        @if (Model.PageNumber < pages) { <a class="btn btn-outline-secondary btn-sm" href="@Link(p: Model.PageNumber + 1)">Siguiente <i class="bi bi-chevron-right" aria-hidden="true"></i></a> }
+                    </div>
+                </nav>
+            }
+        }
+    </section>
 </div>

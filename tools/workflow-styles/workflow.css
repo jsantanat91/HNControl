@@ -1,0 +1,70 @@
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+/* Compile with npm ci and npm run build. Razor serves the generated CSS directly. */
+.hn-main.hn-wf-surface :is(.card, .zb-card, .ph-project, .ph-results, .idoc-panel, .sgsi-card):not(.hn-head-card, .hn-feature-banner) {
+    @apply min-w-0 rounded-xl border-slate-200 shadow-xs;
+}
+
+.hn-main.hn-wf-surface .card.border-0 {
+    @apply border! border-slate-200!;
+}
+
+.hn-main.hn-wf-surface .card-header {
+    @apply border-slate-200;
+}
+
+.hn-refresh .hn-main.hn-wf-surface .btn:not(.btn-close, .btn-group > *, .input-group > *) {
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg!;
+}
+
+.hn-refresh .hn-main.hn-wf-surface .btn:focus-visible {
+    @apply outline-2 outline-offset-2 outline-blue-600;
+}
+
+.hn-main.hn-wf-surface :is(.card, .zb-card) .btn-outline-secondary {
+    @apply border-slate-200 text-slate-700;
+}
+
+.hn-main.hn-wf-surface :is(.card, .zb-card) .btn-outline-secondary:hover:not(:disabled, .disabled) {
+    @apply border-slate-300! bg-slate-100! text-slate-900!;
+}
+
+.hn-main.hn-wf-surface :is(.card, .zb-card) .btn-outline-danger:hover:not(:disabled, .disabled) {
+    @apply border-red-300! bg-red-50! text-red-800!;
+}
+
+.hn-main.hn-wf-surface :is(.badge, .zb-pill, .pw-badge, .idoc-chip, .sgsi-ops-badge, .hn-ops-state) {
+    @apply rounded-full px-2.5 py-1 font-semibold;
+}
+
+.hn-main.hn-wf-surface .badge.text-bg-primary {
+    @apply bg-blue-50! text-blue-800!;
+}
+
+.hn-main.hn-wf-surface .badge.text-bg-success {
+    @apply bg-emerald-50! text-emerald-800!;
+}
+
+.hn-main.hn-wf-surface .badge.text-bg-warning {
+    @apply bg-amber-50! text-amber-800!;
+}
+
+.hn-main.hn-wf-surface .badge.text-bg-danger {
+    @apply bg-red-50! text-red-800!;
+}
+
+.hn-main.hn-wf-surface .badge.text-bg-secondary {
+    @apply bg-slate-100! text-slate-700!;
+}
+
+.hn-main.hn-wf-surface .badge.text-bg-info {
+    @apply bg-teal-50! text-teal-800!;
+}
+
+@media (max-width: 639px) {
+    .hn-refresh .hn-main.hn-wf-surface .btn:not(.btn-close, .btn-sm, .btn-group > *, .input-group > *) {
+        @apply min-h-11;
+    }
+}

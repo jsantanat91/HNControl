@@ -158,6 +158,7 @@ builder.Services.AddScoped<ZohoBooksConnectionSettings>();
 builder.Services.AddSingleton<ZohoBooksEstimates>();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<ZohoClientInvoiceLinks>();
+builder.Services.AddScoped<ZohoClientContactSync>();
 builder.Services.AddScoped<ZohoInvoiceDraftWorkflow>();
 builder.Services.AddScoped<ZohoInvoiceDispatch>();
 builder.Services.AddHttpClient(ZohoBooksEstimates.ClientName).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
@@ -404,7 +405,7 @@ using (var scope = app.Services.CreateScope())
     try { await OnboardingSchema.EnsureAsync(db); }
     catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
     {
-        app.Logger.LogWarning("El nuevo flujo comercial requiere aplicar los scripts Sql/20261204_*.sql como propietario, en orden: propuestas, firmas y espacios de trabajo. {Message}", ex.MessageText);
+        app.Logger.LogWarning("El flujo comercial requiere aplicar como propietario los scripts de OnboardingSchema, incluidos Sql/20261210_zoho_*.sql. {Message}", ex.MessageText);
     }
     try { await SgsiSchema.EnsureAsync(db); }
     catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)

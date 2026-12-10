@@ -1,0 +1,70 @@
+@page "{id:guid}"
+@model HNControl.Web.Pages.Clients.SyncZohoModel
+@{
+    ViewData["Title"] = "Sincronizar cliente con Zoho";
+    var review = Model.Review;
+}
+
+<section class="card p-4" aria-labelledby="zoho-sync-title">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+        <div>
+            <h1 class="h3 mb-1" id="zoho-sync-title">Sincronizar cliente con Zoho</h1>
+            @if (review != null) { <div class="text-muted">@review.ClientName</div> }
+        </div>
+        <a class="btn btn-outline-secondary" asp-page="./Details" asp-route-id="@Model.ClientId"><i class="bi bi-arrow-left" aria-hidden="true"></i> Volver a la ficha</a>
+    </div>
+    @if (Model.Error is { } error)
+    {
+        <div class="alert alert-warning" role="alert">@error</div>
+        @if (error.Contains("ZohoBooks.contacts.", StringComparison.Ordinal))
+        {
+            <p class="text-muted">En Configuración de Zoho Books, renueva la autorización con <code>ZohoBooks.contacts.READ</code> y el permiso de escritura indicado para esta operación.</p>
+        }
+    }
+    @if (review == null || review.Mode == "pending")
+    {
+        @if (review?.Mode == "pending")
+        {
+            <p>Estamos esperando comprobar la creación anterior en Zoho Books. La próxima revisión buscará su referencia para recuperar el mismo contacto.</p>
+        }
+        <div><a class="btn btn-primary" asp-page="./SyncZoho" asp-route-id="@Model.ClientId" asp-route-returnTo="@Model.ReturnTo" asp-route-surveyId="@Model.SurveyId">Revisar de nuevo</a></div>
+    }
+    else
+    {
+        <dl class="row mb-3">
+            <div class="col-sm-5"><dt>Organización de Zoho Books</dt><dd>@review.OrganizationId</dd></div>
+            <div class="col-sm-7"><dt>Contacto</dt><dd>@(review.ContactName ?? "Nuevo contacto individual")@if (review.ContactId != null) { <span class="text-muted"> · @review.ContactId</span> }</dd></div>
+        </dl>
+        @if (review.Provisional)
+        {
+            <p class="alert alert-info">Contacto preliminar para cotizar. Al completar la ficha fiscal podrás sincronizar el RFC propio.</p>
+        }
+        @if (review.Changes.Count > 0)
+        {
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead><tr><th scope="col">Dato fiscal</th><th scope="col">En Zoho</th><th scope="col">Guardar en Zoho</th></tr></thead>
+                    <tbody>
+                        @foreach (var change in review.Changes)
+                        {
+                            <tr><th scope="row">@change.Field</th><td>@(change.Before.Length == 0 ? "—" : change.Before)</td><td>@change.After</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else if (review.Mode == "link")
+        {
+            <p>La identidad del contacto está verificada. Guarda el vínculo para usarlo en futuras operaciones.</p>
+        }
+        <form method="post" asp-page="./SyncZoho" asp-route-id="@review.ClientId">
+            <input type="hidden" name="signature" value="@review.Signature" />
+            <input type="hidden" asp-for="ReturnTo" /><input type="hidden" asp-for="SurveyId" />
+            <label class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" name="confirmed" value="true" required />
+                <span class="form-check-label">Revisé la ficha y confirmo la sincronización de este cliente.</span>
+            </label>
+            <button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> @(review.Mode == "create" ? "Crear y vincular contacto" : review.Mode == "link" ? "Confirmar vínculo" : "Guardar cambios en Zoho")</button>
+        </form>
+    }
+</section>

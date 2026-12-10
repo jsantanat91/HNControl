@@ -33,6 +33,7 @@ public sealed class ZohoEstimatesModel(ApplicationDbContext db, IActionAccessSer
         new Dictionary<string, ZohoClientInvoiceLinks.ClientLink>();
     public IReadOnlyList<ZohoClientInvoiceLinks.Account> CustomerOptions { get; private set; } = [];
     private Dictionary<string, LocalProposal> _proposals = new(StringComparer.Ordinal);
+    private HashSet<(string EstimateId, string? CustomerId)> _preliminary = [];
     private sealed record LocalProposal(Guid Id, string? CustomerId);
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
@@ -82,10 +83,13 @@ public sealed class ZohoEstimatesModel(ApplicationDbContext db, IActionAccessSer
         var ids = Estimates.Rows.Select(r => r.Id).ToList();
         var references = Estimates.Rows.Where(r => r.Reference.StartsWith("HN-", StringComparison.Ordinal))
             .Select(r => r.Reference).ToList();
-        _proposals = await db.SolutionProposals.AsNoTracking()
-            .Where(p => p.VoidedAt == null && p.ZohoOrganizationId == Estimates.OrganizationId && p.ZohoDataCenter == Estimates.DataCenter
+        var local = await db.SolutionProposals.AsNoTracking()
+            .Where(p => (p.VoidedAt == null || p.IsPreliminary) && p.ZohoOrganizationId == Estimates.OrganizationId && p.ZohoDataCenter == Estimates.DataCenter
                 && (ids.Contains(p.ZohoEstimateId) || references.Contains(p.ZohoEstimateId)))
-            .ToDictionaryAsync(p => p.ZohoEstimateId, p => new LocalProposal(p.Id, p.ZohoCustomerId), ct);
+            .Select(p => new { p.Id, p.ZohoCustomerId, p.ZohoEstimateId, p.VoidedAt, p.IsPreliminary }).ToListAsync(ct);
+        _proposals = local.Where(p => p.VoidedAt == null)
+            .ToDictionary(p => p.ZohoEstimateId, p => new LocalProposal(p.Id, p.ZohoCustomerId), StringComparer.Ordinal);
+        _preliminary = local.Where(p => p.IsPreliminary).Select(p => (p.ZohoEstimateId, p.ZohoCustomerId)).ToHashSet();
         try { Clients = await links.MatchAsync(User, Estimates.Rows.Select(r => r.CustomerId), ct); }
         catch (InvalidOperationException ex) { MatchError = ex.Message; }
         return Page();
@@ -113,6 +117,9 @@ public sealed class ZohoEstimatesModel(ApplicationDbContext db, IActionAccessSer
             return reserved.Id;
         return null;
     }
+
+    public bool IsPreliminary(ZohoBooksEstimates.EstimateSummary row) =>
+        _preliminary.Contains((row.Id, row.CustomerId)) || _preliminary.Contains((row.Reference, row.CustomerId));
 
     public static string StatusClass(string status) => status switch
     {

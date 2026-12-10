@@ -5,6 +5,14 @@ using HNControl.Web.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
 
+if (args.FirstOrDefault() == "--zoho-contact-sync")
+{
+    var checks = 0;
+    await ZohoContactSyncTests.RunAsync((ok, label) => { if (!ok) throw new Exception("FAIL: " + label); checks++; Console.WriteLine("PASS: " + label); });
+    Console.WriteLine($"All {checks} Zoho contact synchronization checks passed.");
+    return;
+}
+
 if (args.FirstOrDefault() == "--employee-records")
 {
     var checks = 0;
@@ -257,6 +265,7 @@ await ProjectReminderTests.RunAsync(Check);
 await NextcloudProjectDocumentsTests.RunAsync(Check);
 await ZohoBooksInvoiceTests.RunAsync(Check);
 await ZohoInvoiceDispatchTests.RunAsync(Check);
+await ZohoContactSyncTests.RunAsync(Check);
 await ZohoRecurringInvoiceTests.RunAsync(Check);
 await SolutionProposalSigningTests.RunAsync(Check);
 await ServiceOrderEditBindingTests.RunAsync(Check);

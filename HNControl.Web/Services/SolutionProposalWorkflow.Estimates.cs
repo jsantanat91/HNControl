@@ -6,18 +6,29 @@ namespace HNControl.Web.Services;
 
 public sealed partial class SolutionProposalWorkflow
 {
+    public static bool CanUsePreliminaryRfc(string? rfc) => string.IsNullOrWhiteSpace(rfc)
+        || LevantamientoSurveyService.NormalizeId(rfc) is "XAXX010101000" or "XEXX010101000";
+
     public async Task<IReadOnlyList<ZohoEstimateCustomer>> ListZohoCustomersAsync(Guid clientId, string? search,
         CancellationToken ct)
     {
         var client = await db.Clients.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == clientId && x.IsActive && !x.IsTemporaryLead, ct)
             ?? throw new InvalidOperationException("Selecciona un cliente activo de HN Control.");
-        var previous = string.IsNullOrWhiteSpace(search)
-            ? await db.SolutionProposals.AsNoTracking().Where(x => x.ClientId == client.Id && x.ZohoCustomerId != null && x.ZohoCustomerId != "")
+        if (CanUsePreliminaryRfc(client.Rfc)) return [(await GetBoundCustomerAsync(client.Id, ct)).Customer];
+        var previous = new List<ZohoCustomerReference>();
+        if (string.IsNullOrWhiteSpace(search))
+        {
+            previous = await db.Set<ZohoClientBinding>().AsNoTracking()
+                .Where(x => x.ClientId == client.Id && x.ContactId != null && !x.IsProvisional)
+                .Select(x => new ZohoCustomerReference(x.OrganizationId, x.DataCenter, x.ContactId!)).ToListAsync(ct);
+            var historical = await db.SolutionProposals.AsNoTracking()
+                .Where(x => x.ClientId == client.Id && x.ZohoCustomerId != null && x.ZohoCustomerId != "")
                 .OrderByDescending(x => x.CreatedAt).Take(10)
                 .Select(x => new ZohoCustomerReference(x.ZohoOrganizationId, x.ZohoDataCenter, x.ZohoCustomerId!))
-                .ToListAsync(ct)
-            : [];
+                .ToListAsync(ct);
+            previous.AddRange(historical);
+        }
         return await zoho.FindCustomersByRfcAsync(client.Rfc, search, ClientCommunicationTemplates.Recipient(client),
             client.Name, previous, ct);
     }
@@ -61,11 +72,12 @@ public sealed partial class SolutionProposalWorkflow
         }
         if (ValidateDraft(draft) is { } invalid) return (null, invalid);
 
+        var preliminary = CanUsePreliminaryRfc(client.Rfc);
         ZohoCustomerAccount customer;
         string? recipients;
         try
         {
-            customer = await zoho.GetVerifiedCustomerAsync(draft.CustomerId.Trim(), client.Rfc, null, null, ct);
+            customer = await VerifyEstimateCustomerAsync(client, draft.CustomerId.Trim(), null, null, preliminary, ct);
             draft.Contacts.Configured = true;
             recipients = await ClientContactRouting.CaptureAsync(db, client.Id, draft.Contacts);
             RequireMatchingRecipients(customer, ClientContactRouting.Resolve(recipients, client));
@@ -77,6 +89,7 @@ public sealed partial class SolutionProposalWorkflow
             Id = requestId,
             SurveyId = surveyId,
             ClientId = client.Id,
+            IsPreliminary = preliminary,
             CreatedByUserId = actor,
             ZohoOrganizationId = customer.Connection.OrganizationId,
             ZohoDataCenter = customer.Connection.DataCenter,
@@ -168,8 +181,8 @@ public sealed partial class SolutionProposalWorkflow
         ClientContactRoute route;
         try
         {
-            customer = await zoho.GetVerifiedCustomerAsync(proposal.ZohoCustomerId, client.Rfc,
-                proposal.ZohoOrganizationId, proposal.ZohoDataCenter, ct);
+            customer = await VerifyEstimateCustomerAsync(client, proposal.ZohoCustomerId, proposal.ZohoOrganizationId,
+                proposal.ZohoDataCenter, proposal.IsPreliminary, ct);
             route = ClientContactRouting.Resolve(proposal.ZohoRecipientsJson, client);
             var selection = ClientContactRouting.Selection(proposal.ZohoRecipientsJson);
             var latest = ClientContactRouting.Resolve(await ClientContactRouting.CaptureAsync(db, client.Id, selection), client);
@@ -239,6 +252,26 @@ public sealed partial class SolutionProposalWorkflow
     {
         if (!customer.Emails.Contains(route.Primary.Email) || route.Copies.Any(c => !customer.Emails.Contains(c.Email)))
             throw new InvalidOperationException("El contacto principal y las copias deben estar registrados en el cliente seleccionado de Zoho Books.");
+    }
+
+    private Task<ZohoCustomerAccount> GetBoundCustomerAsync(Guid clientId, CancellationToken ct) => clientSync is null
+        ? throw new InvalidOperationException("Sincroniza la cuenta individual del cliente en Zoho Books para continuar.")
+        : clientSync.GetVerifiedBoundCustomerAsync(clientId, ct);
+
+    private static ZohoCustomerReference AccountReference(ZohoCustomerAccount customer) =>
+        new(customer.Connection.OrganizationId, customer.Connection.DataCenter, customer.Customer.Id);
+
+    private async Task<ZohoCustomerAccount> VerifyEstimateCustomerAsync(Client client, string customerId,
+        string? organizationId, string? dataCenter, bool preliminary, CancellationToken ct)
+    {
+        if (!preliminary) return await zoho.GetVerifiedCustomerAsync(customerId, client.Rfc, organizationId, dataCenter, ct);
+        if (!CanUsePreliminaryRfc(client.Rfc) && ZohoBooksEstimates.ValidOwnRfc(client.Rfc).Length == 0)
+            throw new InvalidOperationException("Corrige el RFC inválido de la ficha del cliente para continuar.");
+        var account = await GetBoundCustomerAsync(client.Id, ct);
+        if (account.Customer.Id != customerId || (organizationId != null
+            && (account.Connection.OrganizationId != organizationId || account.Connection.DataCenter != dataCenter)))
+            throw new InvalidOperationException("La estimación preliminar debe usar la cuenta individual de Zoho vinculada a este cliente.");
+        return account;
     }
 
     private static void ApplyReceipt(SolutionProposal proposal, ZohoEstimateReceipt receipt)

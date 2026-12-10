@@ -38,7 +38,10 @@ public sealed record ZohoInvoiceTax(string Id, string Name, decimal Rate);
 public sealed record ZohoInvoiceCatalogItem(string Id, string Name, decimal? Rate, string ProductCode, string UnitCode, string TaxId);
 
 internal sealed record ZohoInvoiceEstimateSource(ZohoCustomerAccount Account, string Id, string Number, bool IncludesTax,
-    decimal Total, string Currency, ZohoInvoiceEstimateCharges Charges, List<ZohoInvoiceDraftLine> Lines);
+    decimal Total, string Currency, ZohoInvoiceEstimateCharges Charges, List<ZohoInvoiceDraftLine> Lines)
+{
+    public string Reference { get; init; } = "";
+}
 
 internal sealed record ZohoInvoiceEstimateCharges(decimal? Discount, string? DiscountType, bool? DiscountBeforeTax,
     decimal? ShippingCharge, decimal? Adjustment, string? AdjustmentDescription, decimal? ExchangeRate);
@@ -295,7 +298,10 @@ public sealed partial class ZohoBooksEstimates
             });
         }
         var number = ReadValue(estimate, "estimate_number");
-        return new(account, estimateId, number, InvoiceFlag(estimate, "is_inclusive_tax") is true, total.Value, currency, charges, items);
+        return new(account, estimateId, number, InvoiceFlag(estimate, "is_inclusive_tax") is true, total.Value, currency, charges, items)
+        {
+            Reference = ReadValue(estimate, "reference_number")
+        };
     }
 
     private static ZohoInvoiceEstimateCharges ReadEstimateCharges(JsonElement estimate, JsonElement rows)

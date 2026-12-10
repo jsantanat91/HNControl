@@ -16,7 +16,8 @@ public static class OnboardingSchema
                 "20261204_project_workspaces.sql", "20261204_zoho_books_connections.sql", "20261204_zoho_estimate_delivery.sql",
                 "20261204_standalone_estimates.sql", "20261204_zoho_invoice_draft_operations.sql", "20261204_zoho_recurring_invoices.sql",
                 "20261204_zoho_invoice_actions.sql", "20261205_project_handovers.sql", "20261205_project_plan_baselines.sql",
-                "20261205_project_plan_executions.sql", "20261205_project_reminder_dispatches.sql" })
+                "20261205_project_plan_executions.sql", "20261205_project_reminder_dispatches.sql",
+                "20261210_zoho_client_bindings.sql", "20261210_zoho_preliminary_estimates.sql" })
             {
                 using var stream = typeof(OnboardingSchema).Assembly.GetManifestResourceStream($"HNControl.Web.Sql.{file}")
                     ?? throw new InvalidOperationException($"Falta el script {file} en la aplicación.");

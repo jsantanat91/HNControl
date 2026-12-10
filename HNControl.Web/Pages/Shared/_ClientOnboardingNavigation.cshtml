@@ -11,7 +11,7 @@
         <span class="hn-side-text">Factibilidad</span>
         @if (Model.FeasibilityCount > 0)
         {
-            <span class="badge rounded-pill bg-danger ms-auto" title="Levantamientos nuevos">@Model.FeasibilityCount</span>
+            <span class="badge rounded-pill text-primary-emphasis bg-primary-subtle ms-auto" title="Levantamientos nuevos">@Model.FeasibilityCount</span>
         }
     </a>
 }
@@ -43,7 +43,7 @@
         <span class="hn-side-text">@(Model.Admin ? "Órdenes" : "Mis órdenes")</span>
         @if (Model.OrderCount > 0)
         {
-            <span class="badge rounded-pill bg-danger ms-auto">@Model.OrderCount</span>
+            <span class="badge rounded-pill text-primary-emphasis bg-primary-subtle ms-auto" title="Órdenes pendientes de tomar">@Model.OrderCount</span>
         }
     </a>
 }

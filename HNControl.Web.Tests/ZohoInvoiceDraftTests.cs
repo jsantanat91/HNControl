@@ -87,6 +87,25 @@ internal static class ZohoInvoiceDraftTests
             "Factura directa: recupera la factura por referencia exacta y cliente verificado");
 
         fixture.AmbiguousPost = false;
+        var preliminary = new SolutionProposal
+        {
+            ClientId = client.Id, ZohoOrganizationId = "12", ZohoDataCenter = "com",
+            ZohoCustomerId = "201", ZohoEstimateId = "777", IsPreliminary = true, VoidedAt = DateTime.UtcNow
+        };
+        db.SolutionProposals.Add(preliminary);
+        await db.SaveChangesAsync(ct);
+        var preliminaryForm = Form();
+        preliminaryForm.EstimateId = "777";
+        check(await preliminaryForm.OnGetAsync(null, ct) is PageResult && !preliminaryForm.Ready
+            && await preliminaryForm.OnPostAsync(ct) is PageResult && fixture.PostCount == 1,
+            "Facturar estimación: bloquea un origen provisional incluso con RFC propio y propuesta archivada");
+        preliminary.ZohoEstimateId = preliminary.ZohoDraftReference;
+        fixture.EstimateReference = preliminary.ZohoDraftReference;
+        await db.SaveChangesAsync(ct);
+        check(await preliminaryForm.OnGetAsync(null, ct) is PageResult && !preliminaryForm.Ready,
+            "Facturar estimación: reconoce un origen provisional pendiente de recuperar por referencia");
+        fixture.EstimateReference = null;
+
         var fromEstimate = Form();
         fromEstimate.EstimateId = "777";
         check(await fromEstimate.OnGetAsync(null, ct) is PageResult && fromEstimate.Ready && fromEstimate.Draft.IncludesTax
@@ -137,6 +156,7 @@ internal static class ZohoInvoiceDraftTests
         public string? Rfc { get; set; } = "CPR241107RV1";
         public string? FiscalZip { get; set; } = "05700";
         public bool AmbiguousPost { get; set; }
+        public string? EstimateReference { get; set; }
         public int PostCount { get; private set; }
         public string? LastBody { get; private set; }
         public Dictionary<string, Microsoft.Extensions.Primitives.StringValues>? LastQuery { get; private set; }
@@ -187,7 +207,7 @@ internal static class ZohoInvoiceDraftTests
                 {
                     code = 0, estimate = new
                     {
-                        estimate_id = "777", estimate_number = "EST-777", customer_id = "201", status = "accepted", is_inclusive_tax = true,
+                        estimate_id = "777", estimate_number = "EST-777", reference_number = EstimateReference, customer_id = "201", status = "accepted", is_inclusive_tax = true,
                         currency_code = "MXN", total = 2900, discount_type = "entity_level", is_discount_before_tax = false,
                         discount = "5%", discount_amount = 150, shipping_charge = 60, adjustment = -10,
                         line_items = new[] { new { item_id = "556", name = "Enlace de la estimación", quantity = 2, rate = 1500, sat_item_key_code = "81112100", unitkey_code = "E48", tax_id = "208" } }

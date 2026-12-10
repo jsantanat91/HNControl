@@ -1,0 +1,11 @@
+{
+  "name": "hncontrol-workflow-styles",
+  "private": true,
+  "scripts": {
+    "build": "tailwindcss -i workflow.css -o ../../HNControl.Web/wwwroot/css/hn-workflow-tailwind.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
+}

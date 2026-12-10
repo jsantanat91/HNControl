@@ -12,7 +12,8 @@ namespace HNControl.Web.Pages.Sales;
 [Authorize(Policy = "EmployeeOnly")]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 public sealed class ProposalCreateModel(ApplicationDbContext db, IActionAccessService actions,
-    UserManager<ApplicationUser> users, SolutionProposalWorkflow workflow, ZohoBooksEstimates zoho) : PageModel
+    UserManager<ApplicationUser> users, SolutionProposalWorkflow workflow, ZohoBooksEstimates zoho,
+    ZohoClientContactSync clientSync) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid? SurveyId { get; set; }
     [BindProperty(SupportsGet = true)] public Guid? ClientId { get; set; }
@@ -26,6 +27,9 @@ public sealed class ProposalCreateModel(ApplicationDbContext db, IActionAccessSe
     public bool CanConfigure => AppRoles.IsGlobalAdmin(User);
     public LevantamientoSurvey? Survey { get; private set; }
     public Client? Customer { get; private set; }
+    public bool Preliminary => Customer != null && SolutionProposalWorkflow.CanUsePreliminaryRfc(Customer.Rfc);
+    public bool CanSynchronizeCustomer { get; private set; }
+    public string? PreliminaryLinkError { get; private set; }
     public List<ClientOption> Clients { get; private set; } = [];
     public IReadOnlyList<ZohoEstimateCustomer> ZohoCustomers { get; private set; } = [];
     public List<IntakeOption> Intakes { get; private set; } = [];
@@ -118,8 +122,18 @@ public sealed class ProposalCreateModel(ApplicationDbContext db, IActionAccessSe
         }
         if (ZohoConfigured && Customer != null)
         {
+            CanSynchronizeCustomer = await clientSync.CanManageAsync(User, Customer, ct);
             try { ZohoCustomers = await workflow.ListZohoCustomersAsync(Customer.Id, CustomerSearch, ct); }
-            catch (InvalidOperationException ex) { ModelState.AddModelError(string.Empty, ex.Message); }
+            catch (InvalidOperationException ex)
+            {
+                if (Preliminary) PreliminaryLinkError = ex.Message;
+                else ModelState.AddModelError(string.Empty, ex.Message);
+            }
+            if (Preliminary && ZohoCustomers is [var bound])
+            {
+                Draft.CustomerId = bound.Id;
+                ModelState.Remove($"{nameof(Draft)}.{nameof(ZohoEstimateDraft.CustomerId)}");
+            }
         }
         return null;
     }

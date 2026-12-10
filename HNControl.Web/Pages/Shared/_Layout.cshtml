@@ -11,6 +11,10 @@
 
 @{
     var path = Context?.Request?.Path.Value ?? "";
+    var isWorkflowSurface = new PathString[] { "/Ventas/Factibilidad", "/Sales/Feasibility", "/Sales/FeasibilityDetail",
+        "/Ventas/Propuestas", "/Ventas/Propuesta",
+        "/Clients", "/Projects", "/ServiceOrders", "/Admin/ServiceOrders", "/Facturacion", "/Billing",
+        "/EmployeeRecords", "/InternalDocuments", "/SecurityManagement" }.Any(prefix => Context!.Request.Path.StartsWithSegments(prefix));
     string Active(string startsWith)
         => path.StartsWith(startsWith, StringComparison.OrdinalIgnoreCase) ? "active" : "";
     var isSystemPath = path.StartsWith("/Admin/System", StringComparison.OrdinalIgnoreCase)
@@ -163,6 +167,10 @@
     <link rel="stylesheet" href="~/css/hn-ui.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/hn-refresh.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/hn-forms.css" asp-append-version="true" />
+    @if (isWorkflowSurface)
+    {
+        <link rel="stylesheet" href="~/css/hn-workflow-tailwind.css" asp-append-version="true" />
+    }
 
     <!-- Charts: algunos pages traen <script> inline (fuera de section Scripts),
          as&iacute; que Chart.js debe estar disponible antes de parsear el body. -->
@@ -414,7 +422,7 @@
                 </div>
             </div>
 
-            <main class="hn-main">
+            <main class="hn-main @(isWorkflowSurface ? "hn-wf-surface" : "")">
                 <div class="container-xl">
 
                     @RenderBody()

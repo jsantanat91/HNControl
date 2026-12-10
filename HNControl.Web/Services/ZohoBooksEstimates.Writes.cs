@@ -280,7 +280,7 @@ public sealed partial class ZohoBooksEstimates
     }
 
     private async Task<JsonElement> WriteZohoJsonAsync(ZohoBooksCredentials settings, string endpoint, object? value,
-        CancellationToken ct, string scope = "ZohoBooks.estimates.CREATE")
+        CancellationToken ct, string scope = "ZohoBooks.estimates.CREATE", HttpMethod? method = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
@@ -293,7 +293,7 @@ public sealed partial class ZohoBooksEstimates
         }
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, WriteEndpoint(settings, endpoint))
+            using var request = new HttpRequestMessage(method ?? HttpMethod.Post, WriteEndpoint(settings, endpoint))
             {
                 Content = value is null ? null : JsonContent.Create(value, options: WriteOptions)
             };

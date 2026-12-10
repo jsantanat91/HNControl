@@ -7,336 +7,420 @@
     Layout = "_Layout";
     var s = Model.Survey;
     ViewData["Title"] = "Factibilidad · " + s.Company;
+    var viableNow = LevantamientoSurveyService.IsViable(s.Status) && Model.IsDecided;
+    var notViable = s.Status == LevantamientoSurveyStatus.NotFeasible;
+    var reviewOptions = new[] { (LevantamientoReview.Yes, "Sí", "yes"), (LevantamientoReview.No, "No", "no"), (LevantamientoReview.NotApplicable, "N/A", "skip") };
+    string Display(string? value) => string.IsNullOrWhiteSpace(value) ? "Sin registrar" : value;
+    string When(DateTime value) => AppTime.ToMx(value).ToString("dd/MM/yyyy HH:mm");
+
+    static List<(string? Name, List<LevantamientoSectionItem> Items)> Groups(LevantamientoSection section)
+    {
+        var groups = new List<(string?, List<LevantamientoSectionItem>)> { (null, []) };
+        foreach (var field in section.Items)
+        {
+            if (field.Heading is { } heading) groups.Add((heading, []));
+            else groups[^1].Item2.Add(field);
+        }
+        return groups;
+    }
 }
 
-<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
-    <div>
-        <a class="small text-decoration-none" href="/Ventas/Factibilidad"><i class="bi bi-arrow-left"></i> Factibilidades</a>
-        <h1 class="h4 mb-0 mt-1">@s.Company</h1>
-        <div class="text-muted small">
-            Recibido el @s.ReceivedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @s.Services
-        </div>
-    </div>
-    <div class="d-flex gap-2 flex-wrap">
-        <span class="badge fs-6 @FeasibilityModel.StatusBadge(s.Status)">@FeasibilityModel.StatusLabel(s.Status)</span>
-        @if (s.PdfBytes != null)
-        {
-            <a class="btn btn-outline-dark btn-sm" asp-page-handler="Pdf" asp-route-id="@s.Id" target="_blank"><i class="bi bi-file-earmark-pdf"></i> Ver PDF</a>
-        }
-        @if (s.SitesBytes != null)
-        {
-            <a class="btn btn-outline-success btn-sm" asp-page-handler="Sites" asp-route-id="@s.Id"><i class="bi bi-file-earmark-spreadsheet"></i> Excel de sitios</a>
-        }
-    </div>
-</div>
-
-@if (!string.IsNullOrWhiteSpace(Model.Message)) { <div class="alert alert-success py-2">@Model.Message</div> }
-@if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-danger py-2">@Model.Error</div> }
-
-<div class="row g-3">
-    <div class="col-12 col-xl-4 order-xl-2">
-
-        @* ---------- Paso 1: cliente ---------- *@
-        <div class="card shadow-soft border-0 mb-3">
-            <div class="card-header fw-semibold"><span class="badge text-bg-dark me-1">1</span> Cliente en Control</div>
-            <div class="card-body">
-                @if (Model.LinkedClient != null)
+@section Styles {
+    <link rel="stylesheet" href="~/css/hn-feasibility-detail.css" asp-append-version="true" />
+}
+<div class="hn-feasibility-detail" data-hn-own-heading>
+    <a class="hn-fd-back" href="/Ventas/Factibilidad"><i class="bi bi-arrow-left" aria-hidden="true"></i> Factibilidades</a>
+    <header class="hn-fd-hero">
+        <div>
+            <div class="hn-fd-title">
+                <h1>@s.Company</h1>
+                <span class="hn-fd-status" data-status="@s.Status">@FeasibilityModel.StatusLabel(s.Status)</span>
+            </div>
+            <div class="hn-fd-meta">
+                <span><i class="bi bi-calendar3" aria-hidden="true"></i> @When(s.ReceivedAt)</span>
+                @if (!string.IsNullOrWhiteSpace(s.Services))
                 {
-                    <div class="fw-semibold">@Model.LinkedClient.Name</div>
-                    <div class="small text-muted mb-2">@Model.LinkedClient.ClientCode @(string.IsNullOrEmpty(Model.LinkedClient.Rfc) ? "" : "· RFC " + Model.LinkedClient.Rfc)</div>
-                    <div class="d-flex gap-2 flex-wrap">
-                        <a class="btn btn-sm btn-outline-primary" href="/Clients/Details/@Model.LinkedClient.Id">Ficha del cliente</a>
-                        @if (Model.OtherSurveysOfClient > 0)
+                    <span><i class="bi bi-layers" aria-hidden="true"></i> @s.Services</span>
+                }
+            </div>
+        </div>
+        @if (s.PdfBytes != null || s.SitesBytes != null)
+        {
+            <div class="hn-fd-actions">
+                @if (s.PdfBytes != null)
+                {
+                    <a class="hn-fd-button is-inverse" asp-page-handler="Pdf" asp-route-id="@s.Id" target="_blank" rel="noopener">
+                        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Ver PDF
+                    </a>
+                }
+                @if (s.SitesBytes != null)
+                {
+                    <a class="hn-fd-button is-inverse" asp-page-handler="Sites" asp-route-id="@s.Id">
+                        <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel de sitios
+                    </a>
+                }
+            </div>
+        }
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message)) { <div class="alert alert-success mb-0" role="status">@Model.Message</div> }
+    @if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-danger mb-0" role="alert">@Model.Error</div> }
+
+    <div class="hn-fd-layout">
+        <div class="hn-fd-stack hn-fd-request">
+            <section class="hn-fd-card" aria-labelledby="feasibility-contact">
+                <header class="hn-fd-card-header">
+                    <span class="hn-fd-mark"><i class="bi bi-person-lines-fill" aria-hidden="true"></i></span>
+                    <h2 id="feasibility-contact">Contacto</h2>
+                </header>
+                <div class="hn-fd-body">
+                    <dl class="hn-fd-contact">
+                        <div><dt>Contacto</dt><dd>@Display(s.ContactName)@if (!string.IsNullOrWhiteSpace(s.ContactRole)) { <small>@s.ContactRole</small> }</dd></div>
+                        <div><dt>Correo</dt><dd>@if (string.IsNullOrWhiteSpace(s.Email)) { @Display(s.Email) } else { <a href="mailto:@s.Email">@s.Email</a> }</dd></div>
+                        <div><dt>Teléfono</dt><dd>@if (string.IsNullOrWhiteSpace(s.Phone)) { @Display(s.Phone) } else { <a href="tel:@s.Phone">@s.Phone</a> }</dd></div>
+                        <div><dt>RFC</dt><dd>@Display(s.Rfc)</dd></div>
+                        <div><dt>Ciudad</dt><dd>@Display(s.City)</dd></div>
+                        <div><dt>Dirección</dt><dd>@Display(s.Address)</dd></div>
+                        <div><dt>Urgencia</dt><dd>@Display(s.Urgency)</dd></div>
+                        @if (!string.IsNullOrEmpty(s.Budget)) { <div><dt>Presupuesto</dt><dd>@s.Budget</dd></div> }
+                        @if (!string.IsNullOrEmpty(s.Executive)) { <div><dt>Ejecutivo</dt><dd>@s.Executive</dd></div> }
+                        @if (!string.IsNullOrEmpty(s.Visit)) { <div><dt>Visita técnica</dt><dd>@s.Visit</dd></div> }
+                    </dl>
+                </div>
+            </section>
+
+            @if (Model.Sites.Any())
+            {
+                <section class="hn-fd-card" aria-labelledby="feasibility-sites">
+                    <header class="hn-fd-card-header">
+                        <span class="hn-fd-mark"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
+                        <h2 id="feasibility-sites">Sitios (@Model.Sites.Count)</h2>
+                        <span class="hn-fd-file-name">@s.SitesFileName</span>
+                    </header>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0 hn-fd-table">
+                            <thead><tr><th scope="col">#</th><th scope="col">Dirección</th><th scope="col" class="text-end">MB</th><th scope="col">Notas</th></tr></thead>
+                            <tbody>
+                            @for (var i = 0; i < Model.Sites.Count; i++)
+                            {
+                                var site = Model.Sites[i];
+                                <tr><td>@(i + 1)</td><td>@site.Address</td><td class="text-end">@site.Capacity</td><td>@site.Notes</td></tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+            else if (s.SitesBytes != null)
+            {
+                <div class="alert alert-secondary mb-0" role="status">Consulta las ubicaciones con «Excel de sitios».</div>
+            }
+
+            @foreach (var section in Model.Sections.Where(x => x.Title != "Datos de la empresa"))
+            {
+                <section class="hn-fd-card">
+                    <header class="hn-fd-card-header">
+                        <span class="hn-fd-mark"><i class="bi bi-card-list" aria-hidden="true"></i></span>
+                        <h2>@(section.Title)</h2>
+                    </header>
+                    <div class="hn-fd-body hn-fd-sections">
+                        @foreach (var group in Groups(section).Where(x => x.Items.Count > 0))
                         {
-                            <a class="btn btn-sm btn-outline-secondary" href="/Ventas/Factibilidad?cliente=@Model.LinkedClient.Id">+@Model.OtherSurveysOfClient factibilidad(es) más</a>
+                            <div class="hn-fd-section">
+                                @if (group.Name is { } heading) { <h3>@heading</h3> }
+                                <dl class="hn-fd-answers">
+                                    @foreach (var field in group.Items)
+                                    {
+                                        <div>
+                                            <dt>@field.Key</dt>
+                                            <dd>
+                                                @if (field.IsLink)
+                                                {
+                                                    <a class="hn-fd-button is-small" href="@field.Value" target="_blank" rel="noopener">
+                                                        <i class="bi bi-geo-alt" aria-hidden="true"></i> Abrir en Google Maps
+                                                    </a>
+                                                }
+                                                else { @field.Value }
+                                            </dd>
+                                        </div>
+                                    }
+                                </dl>
+                            </div>
                         }
                     </div>
-                }
-                else
-                {
-                    <div class="alert alert-warning small py-2">Liga el levantamiento a un cliente para avanzar a la propuesta cuando el dictamen sea viable.</div>
-                    @if (Model.CanCreateClient)
+                </section>
+            }
+        </div>
+
+        <div class="hn-fd-stack hn-fd-flow">
+            <section class="hn-fd-card" aria-labelledby="feasibility-client">
+                <header class="hn-fd-card-header">
+                    <span class="hn-fd-mark" aria-hidden="true">1</span>
+                    <h2 id="feasibility-client">Cliente en Control</h2>
+                </header>
+                <div class="hn-fd-body hn-fd-stack">
+                    @if (Model.LinkedClient is { } client)
                     {
-                        <form method="post" asp-page-handler="CreateClient" asp-route-id="@s.Id" class="mb-3"
-                              onsubmit="return confirm('¿Crear el cliente @s.Company.Replace("'", "") con los datos del levantamiento?');">
-                            <button class="btn btn-primary w-100" type="submit"><i class="bi bi-person-plus"></i> Crear cliente con estos datos</button>
-                            <div class="form-text">Se crea con razón social, RFC, correo, teléfono, dirección y contacto principal. Los datos fiscales se completan después en la ficha.</div>
+                        <div class="hn-fd-customer">
+                            <strong>@client.Name</strong>
+                            <div class="hn-fd-muted">@client.ClientCode @if (!string.IsNullOrWhiteSpace(client.Rfc)) { <span>· RFC @client.Rfc</span> }</div>
+                        </div>
+                        <div class="hn-fd-actions">
+                            <a class="hn-fd-button is-soft" asp-page="/Clients/Details" asp-route-id="@client.Id">
+                                <i class="bi bi-person-vcard" aria-hidden="true"></i> Ficha del cliente
+                            </a>
+                            @if (Model.OtherSurveysOfClient > 0)
+                            {
+                                <a class="hn-fd-button" href="/Ventas/Factibilidad?cliente=@client.Id">
+                                    @Model.OtherSurveysOfClient @(Model.OtherSurveysOfClient == 1 ? "factibilidad más" : "factibilidades más")
+                                </a>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="hn-fd-info">Vincula un cliente para crear la propuesta después de un dictamen viable.</p>
+                        @if (Model.CanCreateClient)
+                        {
+                            <form method="post" asp-page-handler="CreateClient" asp-route-id="@s.Id" class="hn-fd-fields"
+                                  onsubmit="return confirm('¿Crear el cliente con los datos del levantamiento?');">
+                                <button class="hn-fd-button is-soft" type="submit"><i class="bi bi-person-plus" aria-hidden="true"></i> Crear cliente con estos datos</button>
+                                <p class="hn-fd-help">Podrás completar el perfil fiscal desde la ficha del cliente.</p>
+                            </form>
+                        }
+                        @if (Model.CanReview)
+                        {
+                            <form method="post" asp-page-handler="Link" asp-route-id="@s.Id" class="hn-fd-fields">
+                                <label class="hn-fd-label" for="existing-client">Vincular cliente existente</label>
+                                <div class="hn-fd-form-row">
+                                    <select class="form-select" id="existing-client" name="LinkClientId" required>
+                                        <option value="">Selecciona un cliente</option>
+                                        @foreach (var choice in Model.ClientChoices) { <option value="@choice.Id">@choice.Label</option> }
+                                    </select>
+                                    <button class="hn-fd-button is-soft" type="submit">Vincular</button>
+                                </div>
+                            </form>
+                        }
+                    }
+                </div>
+            </section>
+
+            <section class="hn-fd-card hn-fd-review" id="dictamen" aria-labelledby="feasibility-decision">
+                <header class="hn-fd-card-header">
+                    <span class="hn-fd-mark" aria-hidden="true">2</span>
+                    <h2 id="feasibility-decision">Dictamen de viabilidad</h2>
+                </header>
+                <div class="hn-fd-body hn-fd-stack">
+                    @if (Model.IsDecided)
+                    {
+                        <div class="hn-fd-verdict" data-tone="@(notViable ? "no" : "yes")">
+                            <i class="bi @(notViable ? "bi-x-circle" : "bi-check-circle")" aria-hidden="true"></i>
+                            <div><strong>@(notViable ? "No viable" : "Viable")</strong><span>Dictaminado el @When(s.DecidedAt!.Value)</span></div>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(s.DecisionComments))
+                        {
+                            <div class="hn-fd-fields">
+                                <h3 class="hn-fd-label">Comentarios para el cliente</h3>
+                                <p class="hn-fd-written">@s.DecisionComments</p>
+                            </div>
+                        }
+                        @if (Model.ReviewResults.Any())
+                        {
+                            <ul class="hn-fd-results">
+                                @foreach (var criterion in LevantamientoReview.Checks)
+                                {
+                                    var answer = LevantamientoReview.ResultOf(Model.ReviewResults, criterion.Key);
+                                    <li><span>@criterion.Label</span><strong data-tone="@(answer == LevantamientoReview.Yes ? "yes" : answer == LevantamientoReview.No ? "no" : "skip")">@LevantamientoReview.ResultLabel(answer)</strong></li>
+                                }
+                            </ul>
+                        }
+                        <div class="hn-fd-email">
+                            @if (s.DecisionEmailSentAt is { } sentAt)
+                            {
+                                <p class="hn-fd-help"><i class="bi bi-envelope-check" aria-hidden="true"></i> Enviado a @s.DecisionEmailTo el @When(sentAt)</p>
+                            }
+                            else
+                            {
+                                <p class="hn-fd-help"><i class="bi bi-envelope" aria-hidden="true"></i> Correo al cliente pendiente.</p>
+                            }
+                            @if (Model.CanReview)
+                            {
+                                <form method="post" asp-page-handler="SendDecision" asp-route-id="@s.Id" class="hn-fd-fields">
+                                    <label class="visually-hidden" for="decision-email-resend">Correo del cliente</label>
+                                    <div class="hn-fd-form-row">
+                                        <input class="form-control" id="decision-email-resend" type="email" name="EmailTo" value="@Model.EmailTo" required />
+                                        <button class="hn-fd-button is-soft" type="submit">@(s.DecisionEmailSentAt != null ? "Reenviar" : "Enviar")</button>
+                                    </div>
+                                </form>
+                            }
+                            <div class="hn-fd-actions">
+                                <a class="hn-fd-button" asp-page-handler="DecisionPreview" asp-route-id="@s.Id" target="_blank" rel="noopener">
+                                    <i class="bi bi-eye" aria-hidden="true"></i> Ver correo
+                                </a>
+                            </div>
+                        </div>
+                    }
+
+                    @if (Model.CanReopen)
+                    {
+                        <details class="hn-fd-disclosure">
+                            <summary class="hn-fd-button"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Reabrir evaluación</summary>
+                            <form method="post" asp-page-handler="Reopen" asp-route-id="@s.Id" class="hn-fd-fields">
+                                <label class="hn-fd-label" for="reopen-reason">¿Qué condiciones cambiaron?</label>
+                                <textarea id="reopen-reason" name="reason" class="form-control" required minlength="5" maxlength="600" rows="3"></textarea>
+                                <button class="hn-fd-button is-soft" type="submit">Confirmar reapertura</button>
+                            </form>
+                        </details>
+                    }
+
+                    @if (Model.CanDecide)
+                    {
+                        <form method="post" asp-page-handler="Decision" asp-route-id="@s.Id" id="dictamen-form" class="hn-fd-decision"
+                              onsubmit="var v=this.querySelector('[name=Decision]:checked');return !!v && confirm(v.value==='viable' ? '¿Dictaminar la factibilidad como VIABLE?' : '¿Archivar la factibilidad como NO VIABLE? Podrá reabrirse después.');">
+                            @if (Model.DecisionError is { } error) { <div class="alert alert-danger mb-0" role="alert">@error</div> }
+                            <div class="hn-fd-criteria">
+                                @foreach (var criterion in LevantamientoReview.Checks)
+                                {
+                                    var answer = LevantamientoReview.ResultOf(Model.ReviewResults, criterion.Key);
+                                    var labelId = $"criteria-{criterion.Key}";
+                                    var hintId = $"{labelId}-hint";
+                                    <div class="hn-fd-criterion">
+                                        <div>
+                                            <strong id="@labelId">@criterion.Label</strong>
+                                            <p id="@hintId">@criterion.Hint</p>
+                                        </div>
+                                        <div class="hn-fd-options" role="radiogroup" aria-labelledby="@labelId" aria-describedby="@hintId">
+                                            @foreach (var (value, label, tone) in reviewOptions)
+                                            {
+                                                var id = $"chk-{criterion.Key}-{value}";
+                                                <input class="visually-hidden" type="radio" name="Checks[@criterion.Key]" id="@id" value="@value" checked="@(answer == value)" />
+                                                <label class="hn-fd-choice" data-tone="@tone" for="@id">@label</label>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                            <div class="hn-fd-fields">
+                                <label class="hn-fd-label" for="decision-comments">Comentarios para el cliente</label>
+                                <textarea class="form-control" id="decision-comments" name="ClientComments" rows="3" maxlength="4000"
+                                          aria-describedby="decision-comments-help" placeholder="Condiciones, tiempos o motivo del dictamen">@Model.ClientComments</textarea>
+                                <p id="decision-comments-help" class="hn-fd-help">Estos comentarios se incluyen al enviar el dictamen por correo.</p>
+                            </div>
+                            <fieldset class="hn-fd-fields">
+                                <legend class="hn-fd-label">Resultado</legend>
+                                <div class="hn-fd-options hn-fd-outcomes">
+                                    <input class="visually-hidden" type="radio" name="Decision" id="dec-yes" value="viable" checked="@(Model.Decision == "viable")" required />
+                                    <label class="hn-fd-choice" data-tone="yes" for="dec-yes"><i class="bi bi-check-circle" aria-hidden="true"></i> Viable</label>
+                                    <input class="visually-hidden" type="radio" name="Decision" id="dec-no" value="no_viable" checked="@(Model.Decision == "no_viable")" />
+                                    <label class="hn-fd-choice" data-tone="no" for="dec-no"><i class="bi bi-x-circle" aria-hidden="true"></i> No viable</label>
+                                </div>
+                            </fieldset>
+                            <div class="hn-fd-email">
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" name="SendEmail" value="true" id="send-email" checked="@(Model.DecisionError == null || Model.SendEmail)" />
+                                    <label class="form-check-label" for="send-email">Enviar el dictamen al cliente por correo</label>
+                                </div>
+                                <label class="visually-hidden" for="decision-email">Correo del cliente</label>
+                                <input class="form-control" id="decision-email" type="email" name="EmailTo" value="@Model.EmailTo" placeholder="correo@cliente.com" />
+                            </div>
+                            <button class="hn-fd-button is-primary hn-fd-emit" type="submit">Emitir dictamen</button>
+                        </form>
+                    }
+                    else if (!Model.IsDecided)
+                    {
+                        <p class="hn-fd-help">El dictamen sigue pendiente.</p>
+                    }
+
+                    @if (Model.DecisionHistory.Count > 0)
+                    {
+                        <details class="hn-fd-disclosure">
+                            <summary class="hn-fd-button"><i class="bi bi-clock-history" aria-hidden="true"></i> Historial de dictámenes (@Model.DecisionHistory.Count)</summary>
+                            <div class="hn-fd-fields">
+                                @foreach (var entry in Model.DecisionHistory.AsEnumerable().Reverse())
+                                {
+                                    <div class="hn-fd-history">
+                                        <strong>@FeasibilityModel.StatusLabel(entry.Status) @(entry.DecidedAt is { } decidedAt ? "· " + When(decidedAt) : "")</strong>
+                                        @if (!string.IsNullOrWhiteSpace(entry.Comments)) { <p class="hn-fd-written">@entry.Comments</p> }
+                                        <p class="hn-fd-help">Reabierta @When(entry.ReopenedAt) · @entry.Reason</p>
+                                    </div>
+                                }
+                            </div>
+                        </details>
+                    }
+                </div>
+            </section>
+
+            <section class="hn-fd-card" aria-labelledby="feasibility-proposal">
+                <header class="hn-fd-card-header">
+                    <span class="hn-fd-mark" aria-hidden="true">3</span>
+                    <h2 id="feasibility-proposal">Propuesta de solución</h2>
+                </header>
+                <div class="hn-fd-body hn-fd-fields">
+                    @if (Model.Order is { } order)
+                    {
+                        <p class="hn-fd-help">@order.Title</p>
+                        <a class="hn-fd-button is-soft" asp-page="/Admin/ServiceOrders/Details" asp-route-id="@order.Id">
+                            <i class="bi bi-clipboard" aria-hidden="true"></i> Ver orden histórica
+                        </a>
+                    }
+                    else if (notViable)
+                    {
+                        <p class="hn-fd-help">Reabre la evaluación para volver a revisar las condiciones.</p>
+                    }
+                    else if (Model.CurrentProposalId is { } proposalId && Model.CanOpenProposal)
+                    {
+                        <a class="hn-fd-button is-soft" asp-page="/Sales/ProposalDetail" asp-route-id="@proposalId">
+                            <i class="bi bi-file-earmark-text" aria-hidden="true"></i> Ver propuesta
+                        </a>
+                    }
+                    else if (viableNow && Model.LinkedClient is { IsActive: true } && Model.CanCreateProposal)
+                    {
+                        <a class="hn-fd-button is-primary" asp-page="/Sales/ProposalCreate" asp-route-surveyId="@s.Id">
+                            Crear estimación <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                        </a>
+                    }
+                    else
+                    {
+                        <p class="hn-fd-help">La propuesta requiere dictamen viable, cliente activo y permiso comercial.</p>
+                    }
+                </div>
+            </section>
+
+            <section class="hn-fd-card" aria-labelledby="feasibility-followup">
+                <header class="hn-fd-card-header">
+                    <span class="hn-fd-mark"><i class="bi bi-journal-text" aria-hidden="true"></i></span>
+                    <h2 id="feasibility-followup">Seguimiento</h2>
+                </header>
+                <div class="hn-fd-body">
+                    @if (Model.CanReview)
+                    {
+                        <form method="post" asp-page-handler="Status" asp-route-id="@s.Id" class="hn-fd-stack">
+                            <div class="hn-fd-fields">
+                                <label class="hn-fd-label" for="followup-status">Estado</label>
+                                <select class="form-select" id="followup-status" name="NewStatus">
+                                    @foreach (var status in FeasibilityDetailModel.AllowedStatuses(s.Status))
+                                    {
+                                        <option value="@status" selected="@(status == s.Status)">@FeasibilityModel.StatusLabel(status)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="hn-fd-fields">
+                                <label class="hn-fd-label" for="followup-notes">Notas internas</label>
+                                <textarea class="form-control" id="followup-notes" name="Notes" rows="4" maxlength="4000"
+                                          placeholder="Proveedor, costo estimado o siguiente paso">@s.InternalNotes</textarea>
+                            </div>
+                            <div class="hn-fd-actions">
+                                <button class="hn-fd-button is-soft" type="submit">Guardar seguimiento</button>
+                                @if (s.UpdatedByUserId != null) { <span class="hn-fd-help">Actualizado @When(s.UpdatedAt)</span> }
+                            </div>
                         </form>
                     }
                     else
                     {
-                        <div class="small text-muted mb-3">Tu perfil no tiene permiso para crear clientes; pide a un administrador que lo cree.</div>
+                        <p class="hn-fd-written">@(string.IsNullOrWhiteSpace(s.InternalNotes) ? "Sin notas internas." : s.InternalNotes)</p>
                     }
-                    @if (Model.CanReview)
-                    {
-                    <form method="post" asp-page-handler="Link" asp-route-id="@s.Id">
-                        <label class="form-label small mb-1">…o ligar a un cliente existente</label>
-                        <div class="input-group input-group-sm">
-                            <select class="form-select" name="LinkClientId" required>
-                                <option value="">Seleccione…</option>
-                                @foreach (var c in Model.ClientChoices) { <option value="@c.Id">@c.Label</option> }
-                            </select>
-                            <button class="btn btn-outline-primary" type="submit">Ligar</button>
-                        </div>
-                    </form>
-                    }
-                }
-            </div>
-        </div>
-
-        @* ---------- Paso 2: dictamen de viabilidad ---------- *@
-        @{
-            var viableNow = LevantamientoSurveyService.IsViable(s.Status) && Model.IsDecided;
-            var notViable = s.Status == LevantamientoSurveyStatus.NotFeasible;
-            var showForm = !Model.IsDecided || Model.DecisionError != null;
-            var decision = Model.Decision ?? (Model.IsDecided ? (notViable ? "no_viable" : "viable") : null);
-        }
-        <div class="card shadow-soft border-0 mb-3" id="dictamen">
-            <div class="card-header fw-semibold"><span class="badge text-bg-dark me-1">2</span> Dictamen de viabilidad</div>
-            <div class="card-body">
-                @if (Model.IsDecided)
-                {
-                    <div class="hn-verdict @(notViable ? "is-no" : "is-yes") mb-3">
-                        <i class="bi @(notViable ? "bi-x-octagon" : "bi-check2-circle")"></i>
-                        <div>
-                            <div class="fw-semibold">@(notViable ? "No viable · el flujo se detiene" : "Viable")</div>
-                            <div class="small">Dictaminado el @s.DecidedAt!.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
-                        </div>
-                    </div>
-                    @if (!string.IsNullOrWhiteSpace(s.DecisionComments))
-                    {
-                        <div class="small text-muted mb-1">Comentarios enviados al cliente</div>
-                        <div class="small mb-3" style="white-space:pre-line">@s.DecisionComments</div>
-                    }
-                    @if (Model.ReviewResults.Any())
-                    {
-                        <ul class="list-unstyled small mb-3">
-                            @foreach (var c in LevantamientoReview.Checks)
-                            {
-                                var r = LevantamientoReview.ResultOf(Model.ReviewResults, c.Key);
-                                <li class="d-flex justify-content-between border-bottom py-1">
-                                    <span>@c.Label</span>
-                                    <span class="fw-semibold @(r == LevantamientoReview.Yes ? "text-success" : r == LevantamientoReview.No ? "text-danger" : "text-muted")">@LevantamientoReview.ResultLabel(r)</span>
-                                </li>
-                            }
-                        </ul>
-                    }
-                    <div class="small mb-2">
-                        @if (s.DecisionEmailSentAt != null)
-                        {
-                            <span><i class="bi bi-envelope-check text-success"></i> Enviado a @s.DecisionEmailTo el @s.DecisionEmailSentAt.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span>
-                        }
-                        else
-                        {
-                            <span class="text-warning-emphasis"><i class="bi bi-envelope-exclamation"></i> Aún no se envía el correo al cliente.</span>
-                        }
-                    </div>
-                    @if (Model.CanReview)
-                    {
-                    <form method="post" asp-page-handler="SendDecision" asp-route-id="@s.Id" class="mb-2">
-                        <div class="input-group input-group-sm">
-                            <input class="form-control" type="email" name="EmailTo" value="@Model.EmailTo" required />
-                            <button class="btn btn-outline-primary" type="submit"><i class="bi bi-send"></i> @(s.DecisionEmailSentAt != null ? "Reenviar" : "Enviar")</button>
-                        </div>
-                    </form>
-                    }
-                    <div class="d-flex gap-2 flex-wrap">
-                        <a class="btn btn-sm btn-outline-secondary" asp-page-handler="DecisionPreview" asp-route-id="@s.Id" target="_blank"><i class="bi bi-eye"></i> Ver correo</a>
-                    </div>
-                }
-                @if (Model.CanReopen)
-                {
-                    <details class="mt-3 pt-3 border-top">
-                        <summary class="small fw-semibold">Reabrir evaluación</summary>
-                        <form method="post" asp-page-handler="Reopen" asp-route-id="@s.Id" class="mt-3">
-                            <label class="form-label small" for="reopen-reason">¿Qué condiciones cambiaron?</label>
-                            <textarea id="reopen-reason" name="reason" class="form-control mb-2" required minlength="5" maxlength="600" rows="2"></textarea>
-                            <button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-arrow-counterclockwise"></i> Reabrir</button>
-                        </form>
-                    </details>
-                }
-                @if (Model.CanDecide)
-                {
-                    <form method="post" asp-page-handler="Decision" asp-route-id="@s.Id" id="dictamen-form" class="collapse @(showForm ? "show" : "") @(Model.IsDecided ? "mt-3 pt-3 border-top" : "")"
-                          onsubmit="var v=this.querySelector('[name=Decision]:checked');return !!v && confirm(v.value==='viable' ? '¿Dictaminar la factibilidad como VIABLE?' : '¿Archivar la factibilidad como NO VIABLE? Podrá reabrirse después.');">
-                        @if (Model.DecisionError != null) { <div class="alert alert-danger small py-2">@Model.DecisionError</div> }
-                        <div class="small text-muted mb-2">Revisa cada punto antes de comprometer el proyecto.</div>
-                        @foreach (var c in LevantamientoReview.Checks)
-                        {
-                            var r = LevantamientoReview.ResultOf(Model.ReviewResults, c.Key);
-                            <div class="hn-check-row">
-                                <div>
-                                    <div class="small fw-semibold">@c.Label</div>
-                                    <div class="text-muted" style="font-size:11px">@c.Hint</div>
-                                </div>
-                                <div class="btn-group btn-group-sm" role="group">
-                                    @foreach (var (val, txt, cls) in new[] { (LevantamientoReview.Yes, "Sí", "success"), (LevantamientoReview.No, "No", "danger"), (LevantamientoReview.NotApplicable, "N/A", "secondary") })
-                                    {
-                                        var rid = $"chk-{c.Key}-{val}";
-                                        <input type="radio" class="btn-check" name="Checks[@c.Key]" id="@rid" value="@val" checked="@(r == val)" autocomplete="off" />
-                                        <label class="btn btn-outline-@cls" for="@rid">@txt</label>
-                                    }
-                                </div>
-                            </div>
-                        }
-                        <label class="form-label small mt-3 mb-1">Comentarios para el cliente</label>
-                        <textarea class="form-control form-control-sm mb-1" name="ClientComments" rows="4" maxlength="4000"
-                                  placeholder="Viable: condiciones, alcance o tiempos. No viable: la causa (sin cobertura, sin capacidad…).">@Model.ClientComments</textarea>
-                        <div class="form-text mb-3">Se incluyen en el correo al cliente. Las notas internas de Seguimiento no se envían.</div>
-                        <div class="d-flex gap-2 mb-3">
-                            <input type="radio" class="btn-check" name="Decision" id="dec-yes" value="viable" checked="@(decision == "viable")" required />
-                            <label class="btn btn-outline-success flex-fill" for="dec-yes"><i class="bi bi-check2-circle"></i> Viable</label>
-                            <input type="radio" class="btn-check" name="Decision" id="dec-no" value="no_viable" checked="@(decision == "no_viable")" />
-                            <label class="btn btn-outline-danger flex-fill" for="dec-no"><i class="bi bi-x-octagon"></i> No viable</label>
-                        </div>
-                        <div class="form-check mb-1">
-                            <input class="form-check-input" type="checkbox" name="SendEmail" value="true" id="send-email" checked="@(Model.DecisionError == null || Model.SendEmail)" />
-                            <label class="form-check-label small" for="send-email">Enviar el dictamen al cliente por correo</label>
-                        </div>
-                        <input class="form-control form-control-sm mb-3" type="email" name="EmailTo" value="@Model.EmailTo" placeholder="correo@cliente.com" />
-                        <button class="btn btn-primary w-100" type="submit"><i class="bi bi-clipboard2-check"></i> Emitir dictamen</button>
-                    </form>
-                }
-                @if (Model.DecisionHistory.Count > 0)
-                {
-                    <details class="mt-3 border-top pt-3">
-                        <summary class="fw-semibold small">Historial de dictámenes (@Model.DecisionHistory.Count)</summary>
-                        @foreach (var entry in Model.DecisionHistory.AsEnumerable().Reverse())
-                        {
-                            <div class="small border rounded bg-light p-2 mt-2">
-                                <div class="fw-semibold">@FeasibilityModel.StatusLabel(entry.Status) · @(entry.DecidedAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Sin fecha registrada")</div>
-                                @if (!string.IsNullOrWhiteSpace(entry.Comments)) { <div class="mt-1">@entry.Comments</div> }
-                                <div class="text-muted mt-1">Reabierta @entry.ReopenedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @entry.Reason</div>
-                            </div>
-                        }
-                    </details>
-                }
-            </div>
-        </div>
-
-        @* ---------- Paso 3: propuesta ---------- *@
-        <div class="card shadow-soft border-0 mb-3">
-            <div class="card-header fw-semibold"><span class="badge text-bg-dark me-1">3</span> Propuesta de solución</div>
-            <div class="card-body">
-                @if (Model.Order != null)
-                {
-                    <div class="small mb-2"><i class="bi bi-clipboard-check text-success"></i> Orden histórica · @Model.Order.Title</div>
-                    <a class="btn btn-sm btn-outline-success" asp-page="/Admin/ServiceOrders/Details" asp-route-id="@Model.Order.Id">Ver orden histórica</a>
-                }
-                else if (notViable)
-                {
-                    <p class="small text-muted mb-0">La evaluación queda archivada. Reábrela para volver a revisar las condiciones.</p>
-                }
-                else if (Model.CurrentProposalId is { } proposalId && Model.CanOpenProposal)
-                {
-                    <a class="btn btn-primary w-100" asp-page="/Sales/ProposalDetail" asp-route-id="@proposalId"><i class="bi bi-file-earmark-text"></i> Ver propuesta</a>
-                }
-                else if (viableNow && Model.LinkedClient is { IsActive: true } && Model.CanCreateProposal)
-                {
-                    <a class="btn btn-primary w-100" asp-page="/Sales/ProposalCreate" asp-route-surveyId="@s.Id"><i class="bi bi-arrow-right"></i> Crear estimación</a>
-                }
-                else
-                {
-                    <p class="small text-muted mb-0">La propuesta requiere dictamen viable y cliente activo. La administra el equipo comercial.</p>
-                }
-            </div>
-        </div>
-
-        @* ---------- Seguimiento ---------- *@
-        <div class="card shadow-soft border-0">
-            <div class="card-header fw-semibold">Seguimiento</div>
-            <div class="card-body">
-                @if (Model.CanReview)
-                {
-                <form method="post" asp-page-handler="Status" asp-route-id="@s.Id">
-                    <label class="form-label small mb-1">Estado</label>
-                    <select class="form-select form-select-sm mb-2" name="NewStatus">
-                        @foreach (var st in FeasibilityDetailModel.AllowedStatuses(s.Status))
-                        {
-                            <option value="@st" selected="@(st == s.Status)">@FeasibilityModel.StatusLabel(st)</option>
-                        }
-                    </select>
-                    <label class="form-label small mb-1">Notas internas</label>
-                    <textarea class="form-control form-control-sm mb-2" name="Notes" rows="4" maxlength="4000" placeholder="Cobertura, proveedor, costo estimado, siguiente paso…">@s.InternalNotes</textarea>
-                    <button class="btn btn-sm btn-primary" type="submit">Guardar</button>
-                    @if (s.UpdatedByUserId != null) { <span class="small text-muted ms-2">Actualizado @s.UpdatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span> }
-                </form>
-                }
-                else
-                {
-                    <p class="small mb-0">@(string.IsNullOrWhiteSpace(s.InternalNotes) ? "Sin notas internas." : s.InternalNotes)</p>
-                }
-            </div>
-        </div>
-    </div>
-
-    <div class="col-12 col-xl-8 order-xl-1">
-        <div class="card shadow-soft border-0 mb-3">
-            <div class="card-header fw-semibold">Contacto</div>
-            <div class="card-body row g-2 small">
-                <div class="col-md-6"><span class="text-muted">Contacto:</span> @s.ContactName @(string.IsNullOrEmpty(s.ContactRole) ? "" : "(" + s.ContactRole + ")")</div>
-                <div class="col-md-6"><span class="text-muted">Correo:</span> <a href="mailto:@s.Email">@s.Email</a></div>
-                <div class="col-md-6"><span class="text-muted">Teléfono:</span> <a href="tel:@s.Phone">@s.Phone</a></div>
-                <div class="col-md-6"><span class="text-muted">RFC:</span> @(string.IsNullOrEmpty(s.Rfc) ? "—" : s.Rfc)</div>
-                <div class="col-md-6"><span class="text-muted">Ciudad:</span> @s.City</div>
-                <div class="col-md-6"><span class="text-muted">Dirección:</span> @s.Address</div>
-                <div class="col-md-6"><span class="text-muted">Urgencia:</span> @s.Urgency</div>
-                @* El formulario 2.5 ya no pregunta presupuesto; solo se muestra en levantamientos anteriores. *@
-                @if (!string.IsNullOrEmpty(s.Budget)) { <div class="col-md-6"><span class="text-muted">Presupuesto:</span> @s.Budget</div> }
-                @if (!string.IsNullOrEmpty(s.Executive)) { <div class="col-md-6"><span class="text-muted">Ejecutivo:</span> @s.Executive</div> }
-                @if (!string.IsNullOrEmpty(s.Visit)) { <div class="col-md-6"><span class="text-muted">Visita técnica:</span> @s.Visit</div> }
-            </div>
-        </div>
-
-        @if (Model.Sites.Any())
-        {
-            <div class="card shadow-soft border-0 mb-3">
-                <div class="card-header fw-semibold d-flex justify-content-between">
-                    <span><i class="bi bi-geo-alt"></i> Sitios (@Model.Sites.Count)</span>
-                    <span class="small text-muted">@s.SitesFileName</span>
                 </div>
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0 small">
-                        <thead class="table-light"><tr><th>#</th><th>Dirección</th><th class="text-end">MB</th><th>Notas</th></tr></thead>
-                        <tbody>
-                        @for (var i = 0; i < Model.Sites.Count; i++)
-                        {
-                            var site = Model.Sites[i];
-                            <tr><td>@(i + 1)</td><td>@site.Address</td><td class="text-end">@site.Capacity</td><td class="text-muted">@site.Notes</td></tr>
-                        }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        }
-        else if (s.SitesBytes != null)
-        {
-            <div class="alert alert-secondary small">El archivo de sitios no se pudo leer aquí; descárgalo con el botón “Excel de sitios”.</div>
-        }
-
-        @foreach (var sec in Model.Sections.Where(x => x.Title != "Datos de la empresa"))
-        {
-            <div class="card shadow-soft border-0 mb-3">
-                <div class="card-header fw-semibold">@sec.Title</div>
-                <div class="card-body py-2">
-                    <dl class="row mb-0 small">
-                    @foreach (var it in sec.Items)
-                    {
-                        if (it.Heading != null)
-                        {
-                            <dt class="col-12 text-uppercase text-primary mt-2" style="font-size:.72rem;letter-spacing:.05em">@it.Heading</dt>
-                        }
-                        else
-                        {
-                            <dt class="col-sm-5 fw-normal text-muted">@it.Key</dt>
-                            <dd class="col-sm-7 mb-1" style="white-space:pre-line">
-                                @if (it.IsLink) { <a href="@it.Value" target="_blank" rel="noopener">Abrir en Google Maps</a> } else { @it.Value }
-                            </dd>
-                        }
-                    }
-                    </dl>
-                </div>
-            </div>
-        }
+            </section>
+        </div>
     </div>
 </div>

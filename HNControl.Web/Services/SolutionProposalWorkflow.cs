@@ -7,7 +7,8 @@ using Npgsql;
 
 namespace HNControl.Web.Services;
 
-public sealed partial class SolutionProposalWorkflow(ApplicationDbContext db, ZohoBooksEstimates zoho)
+public sealed partial class SolutionProposalWorkflow(ApplicationDbContext db, ZohoBooksEstimates zoho,
+    ZohoClientContactSync? clientSync = null)
 {
     public static async Task<bool> CanViewAsync(ClaimsPrincipal user, IActionAccessService actions) =>
         AppRoles.IsGlobalAdmin(user) || (await actions.HasActionAsync(user, AppActions.SalesFeasibilityView)
@@ -45,15 +46,25 @@ public sealed partial class SolutionProposalWorkflow(ApplicationDbContext db, Zo
         if (client is not { IsActive: true, IsTemporaryLead: false })
             return (null, "Selecciona un cliente activo de HN Control.");
 
-        if (await GetExistingLinkAsync(estimateId, client.Id, surveyId, ct) is { } existing) return existing;
+        var preliminary = CanUsePreliminaryRfc(client.Rfc);
+        if (await GetExistingLinkAsync(estimateId, client.Id, surveyId, ct) is { } existing)
+            return await VerifyExistingLinkAsync(existing, client, preliminary, ct);
 
         ZohoEstimateSnapshot snapshot;
         try
         {
-            ZohoBooksEstimates.RequireUniqueRfc(client.Rfc);
-            snapshot = await zoho.GetAsync(estimateId, ct);
-            await zoho.GetVerifiedCustomerAsync(snapshot.CustomerId, client.Rfc, snapshot.OrganizationId,
-                snapshot.DataCenter, ct);
+            if (preliminary)
+            {
+                var binding = await GetBoundCustomerAsync(client.Id, ct);
+                snapshot = await zoho.GetBoundEstimateAsync(estimateId, AccountReference(binding), ct);
+            }
+            else
+            {
+                ZohoBooksEstimates.RequireUniqueRfc(client.Rfc);
+                snapshot = await zoho.GetAsync(estimateId, ct);
+                await zoho.GetVerifiedCustomerAsync(snapshot.CustomerId, client.Rfc, snapshot.OrganizationId,
+                    snapshot.DataCenter, ct);
+            }
         }
         catch (InvalidOperationException ex) { return (null, ex.Message); }
         if (snapshot.ReferenceNumber.StartsWith("HN-", StringComparison.Ordinal)
@@ -75,6 +86,7 @@ public sealed partial class SolutionProposalWorkflow(ApplicationDbContext db, Zo
         {
             SurveyId = surveyId,
             ClientId = client.Id,
+            IsPreliminary = preliminary,
             ZohoEstimateId = estimateId,
             ZohoCustomerId = snapshot.CustomerId,
             ZohoOrganizationId = snapshot.OrganizationId,
@@ -93,11 +105,33 @@ public sealed partial class SolutionProposalWorkflow(ApplicationDbContext db, Zo
         catch (DbUpdateConcurrencyException) { return (null, "Cambió la factibilidad mientras se ligaba la propuesta. Actualiza y revisa su estado."); }
         catch (DbUpdateException ex)
         {
-            if (await GetExistingLinkAsync(estimateId, client.Id, surveyId, ct) is { } concurrent) return concurrent;
+            if (await GetExistingLinkAsync(estimateId, client.Id, surveyId, ct) is { } concurrent)
+                return await VerifyExistingLinkAsync(concurrent, client, preliminary, ct);
             if (ex.InnerException is not PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }) throw;
             return (null, "Ya existe una propuesta vigente. Actualiza la página.");
         }
         return (proposal.Id, null);
+    }
+
+    private async Task<(Guid? Id, string? Error)> VerifyExistingLinkAsync((Guid? Id, string? Error) result, Client client,
+        bool preliminary, CancellationToken ct)
+    {
+        if (!result.Id.HasValue) return result;
+        var stored = await db.SolutionProposals.AsNoTracking().Where(x => x.Id == result.Id && x.VoidedAt == null)
+            .Select(x => new { x.IsPreliminary, x.ZohoCustomerId, x.ZohoOrganizationId, x.ZohoDataCenter })
+            .SingleOrDefaultAsync(ct);
+        if (stored == null) return (null, "La propuesta ya no está disponible.");
+        if (!preliminary && !stored.IsPreliminary) return result;
+        if (!ZohoBooksCredentials.IsNumericId(stored.ZohoCustomerId)
+            || string.IsNullOrWhiteSpace(stored.ZohoOrganizationId) || string.IsNullOrWhiteSpace(stored.ZohoDataCenter))
+            return (null, "No se pudo verificar la cuenta original de la estimación preliminar.");
+        try
+        {
+            await VerifyEstimateCustomerAsync(client, stored.ZohoCustomerId!, stored.ZohoOrganizationId,
+                stored.ZohoDataCenter, true, ct);
+            return result;
+        }
+        catch (InvalidOperationException ex) { return (null, ex.Message); }
     }
 
     private async Task<(Guid? Id, string? Error)?> GetExistingLinkAsync(string estimateId, Guid clientId, Guid? surveyId,
@@ -117,6 +151,16 @@ public sealed partial class SolutionProposalWorkflow(ApplicationDbContext db, Zo
         if (proposal == null || proposal.VoidedAt.HasValue) return "La propuesta ya no está disponible para sincronizar.";
         try
         {
+            ZohoCustomerReference? binding = null;
+            if (proposal.IsPreliminary)
+            {
+                var client = await db.Clients.AsNoTracking().SingleOrDefaultAsync(x => x.Id == proposal.ClientId, ct);
+                if (client is not { IsActive: true, IsTemporaryLead: false } || proposal.ZohoCustomerId is not { Length: > 0 } boundId)
+                    return "La estimación preliminar requiere un cliente activo y su cuenta original de Zoho Books.";
+                var verified = await VerifyEstimateCustomerAsync(client, boundId, proposal.ZohoOrganizationId,
+                    proposal.ZohoDataCenter, true, ct);
+                binding = AccountReference(verified);
+            }
             if (!proposal.HasZohoEstimate)
             {
                 if (proposal.ZohoCustomerId is not { } customerId) return "Falta el cliente Zoho de la solicitud.";
@@ -127,7 +171,7 @@ public sealed partial class SolutionProposalWorkflow(ApplicationDbContext db, Zo
                 var syncError = await SaveAsync(ct);
                 if (syncError != null) return syncError;
             }
-            var snapshot = await zoho.GetAsync(proposal.ZohoEstimateId, ct);
+            var snapshot = await zoho.GetBoundEstimateAsync(proposal.ZohoEstimateId, binding, ct);
             if (proposal.ZohoOrganizationId != snapshot.OrganizationId || proposal.ZohoDataCenter != snapshot.DataCenter)
                 return "Conecta la organización original de Zoho Books para sincronizar esta propuesta.";
             if (proposal.ZohoCustomerId != null && proposal.ZohoCustomerId != snapshot.CustomerId)

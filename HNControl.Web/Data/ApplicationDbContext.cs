@@ -152,6 +152,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
         SgsiRegistrySchema.Configure(b);
         SgsiOperationsSchema.Configure(b);
         SgsiAuditEvent.Configure(b);
+        ZohoClientBindingSchema.Configure(b);
         b.Entity<SupportOrderLink>(e => {
             e.HasIndex(x => new { x.SourceId, x.TicketId }).IsUnique();
             e.HasOne(x => x.Order).WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);

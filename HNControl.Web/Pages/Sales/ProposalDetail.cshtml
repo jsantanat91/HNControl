@@ -24,6 +24,13 @@
 @if (Model.Message != null) { <div class="alert alert-success" role="status">@Model.Message</div> }
 @if (Model.ProposalCreateError != null) { <div class="alert alert-warning" role="alert">@Model.ProposalCreateError</div> }
 @if (Model.ProposalCreateMessage != null) { <div class="alert alert-success" role="status">@Model.ProposalCreateMessage</div> }
+@if (p?.IsPreliminary == true)
+{
+    <div class="alert alert-warning d-flex gap-2 align-items-baseline flex-wrap">
+        <span class="badge text-bg-warning">Provisional</span>
+        <span>Genera una nueva estimación con los datos fiscales verificados para convertirla a factura.</span>
+    </div>
+}
 
 @if (p == null)
 {

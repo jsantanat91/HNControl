@@ -17,6 +17,7 @@ public sealed partial class SolutionProposal
     [MaxLength(40)] public string ZohoStatus { get; set; } = "";
     [MaxLength(200)] public string ZohoCustomerName { get; set; } = "";
     [MaxLength(32)] public string? ZohoCustomerId { get; set; }
+    public bool IsPreliminary { get; set; }
     public string? ZohoRecipientsJson { get; set; }
     public DateTime? ZohoEmailAttemptedAt { get; set; }
     public DateTime? ZohoEmailSentAt { get; set; }

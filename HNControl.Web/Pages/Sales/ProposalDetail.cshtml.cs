@@ -45,7 +45,7 @@ public sealed class ProposalDetailModel(ApplicationDbContext db, IActionAccessSe
             if (Proposal == null) return NotFound();
             Survey = Proposal.Survey;
             Customer = Proposal.Client;
-            CanCreateInvoice = Proposal.HasZohoEstimate && Proposal.ZohoStatus == "accepted" && Proposal.VoidedAt == null
+            CanCreateInvoice = !Proposal.IsPreliminary && Proposal.HasZohoEstimate && Proposal.ZohoStatus == "accepted" && Proposal.VoidedAt == null
                 && Customer is { IsActive: true, IsTemporaryLead: false }
                 && (CanStartProject || (await actions.HasActionAsync(User, AppActions.BillingViewAll)
                     && await actions.HasActionAsync(User, AppActions.BillingManage)));

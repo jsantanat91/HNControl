@@ -29,13 +29,17 @@ public sealed partial class ZohoBooksEstimates(IHttpClientFactory clients, IConf
         return await scope.ServiceProvider.GetRequiredService<ZohoBooksConnectionSettings>().ReadAsync(ct);
     }
 
-    public async Task<ZohoEstimateSnapshot> GetAsync(string estimateId, CancellationToken ct)
+    public Task<ZohoEstimateSnapshot> GetAsync(string estimateId, CancellationToken ct) => GetBoundEstimateAsync(estimateId, null, ct);
+
+    internal async Task<ZohoEstimateSnapshot> GetBoundEstimateAsync(string estimateId, ZohoCustomerReference? expected, CancellationToken ct)
     {
         if (!ZohoBooksCredentials.IsNumericId(estimateId))
             throw new ArgumentException("Captura el ID numérico de la estimación de Zoho Books.", nameof(estimateId));
         var settings = await ReadSettingsAsync(ct);
         if (!settings.IsConfigured)
             throw new InvalidOperationException("Configura la conexión a Zoho Books para trabajar con estimaciones.");
+        if (expected != null && (expected.OrganizationId != settings.OrganizationId || expected.DataCenter != settings.DataCenter))
+            throw new InvalidOperationException("Conecta la organización original de Zoho Books para continuar.");
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
@@ -53,6 +57,9 @@ public sealed partial class ZohoBooksEstimates(IHttpClientFactory clients, IConf
             var number = ReadValue(estimate, "estimate_number");
             var status = ReadValue(estimate, "status").ToLowerInvariant();
             var customer = ReadValue(estimate, "customer_name");
+            var customerId = ReadValue(estimate, "customer_id");
+            if (expected != null && expected.CustomerId != customerId)
+                throw new InvalidOperationException("La estimación pertenece a otro cliente de Zoho Books.");
             if (string.IsNullOrWhiteSpace(number) || string.IsNullOrWhiteSpace(status) || string.IsNullOrWhiteSpace(customer))
                 throw new InvalidOperationException("Zoho Books devolvió una estimación sin número, estado o cliente.");
 
@@ -66,7 +73,7 @@ public sealed partial class ZohoBooksEstimates(IHttpClientFactory clients, IConf
             {
                 OrganizationId = settings.OrganizationId,
                 DataCenter = settings.DataCenter,
-                CustomerId = ReadValue(estimate, "customer_id"),
+                CustomerId = customerId,
                 ReferenceNumber = ReadValue(estimate, "reference_number")
             };
         }

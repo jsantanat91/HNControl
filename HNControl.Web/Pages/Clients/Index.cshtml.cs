@@ -320,6 +320,7 @@ public class IndexModel : PageModel
             await _db.QuoteRequests.AnyAsync(x => x.ClientId == id) ||
             await _db.MonitorTargets.AnyAsync(x => x.ClientId == id) ||
             await _db.BillingInvoicePlans.AnyAsync(x => x.ClientId == id) ||
+            await _db.Set<ZohoClientBinding>().AnyAsync(x => x.ClientId == id) ||
             await _db.ClientCarrierServices.AnyAsync(x => x.ClientId == id) ||
             await _db.ProjectDeliveryFormats.AnyAsync(x => x.ClientId == id);
 

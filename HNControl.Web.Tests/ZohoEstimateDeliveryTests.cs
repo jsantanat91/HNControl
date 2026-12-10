@@ -98,7 +98,7 @@ internal static class ZohoEstimateDeliveryTests
             var readsBefore = fixture.ContactReads;
             var result = await CreateForSurveyAsync(first, Draft());
             check(result is (null, not null) && fixture.Creates == 0 && fixture.ContactReads == readsBefore,
-                $"Zoho: se requiere un RFC identificable antes de crear estimación ({invalidRfc ?? "sin RFC"})");
+                $"Zoho: sin RFC propio ni vínculo individual verificado no se crea la estimación ({invalidRfc ?? "sin RFC"})");
         }
         client.Rfc = ClientRfc;
         await db.SaveChangesAsync(ct);
@@ -222,6 +222,95 @@ internal static class ZohoEstimateDeliveryTests
         check(fixture.ContactWrites == 0 && await db.Clients.CountAsync(ct) == 1,
             "Zoho: el flujo completo reutiliza contactos existentes y nunca crea ni modifica clientes");
         await VerifyClientLinksAsync(db, fixture, zoho, client, externalId, external.Id!.Value, check, ct);
+        await VerifyPreliminaryEstimatesAsync(db, fixture, zoho, check, ct);
+    }
+
+    private static async Task VerifyPreliminaryEstimatesAsync(ApplicationDbContext db, ZohoFixture fixture,
+        ZohoBooksEstimates zoho, Action<bool, string> check, CancellationToken ct)
+    {
+        var client = new Client
+        {
+            ClientCode = "HN-0040", Name = "Prospecto individual de prueba", ContactName = "Cliente de prueba",
+            Email = fixture.PreliminaryEmail, Type = ClientType.Fisica, Rfc = "XEXX010101000", IsActive = true
+        };
+        db.Clients.Add(client);
+        await db.SaveChangesAsync(ct);
+        var clientSync = new ZohoClientContactSync(db, new Actions(), zoho);
+        var workflow = new SolutionProposalWorkflow(db, zoho, clientSync);
+        var draft = new ZohoEstimateDraft { CustomerId = "107", Lines = [new() { Name = "Acceso preliminar", Rate = 80m }] };
+        Task<(Guid? Id, string? Error)> CreateAsync() => workflow.CreateAsync(client.Id, null, Guid.NewGuid(), draft, "vendedor", ct);
+
+        var creates = fixture.Creates;
+        var reads = fixture.ContactReads;
+        check(await CreateAsync() is (null, not null) && fixture.Creates == creates && fixture.ContactReads == reads,
+            "Estimación preliminar: un RFC genérico sin vínculo maestro nunca selecciona otro contacto");
+        var marker = $"HN-{client.Id:N}";
+        db.Add(new ZohoClientBinding
+        {
+            ClientId = client.Id, ContactId = "107", Marker = marker, IsProvisional = true,
+            OrganizationId = "14", DataCenter = "com", UpdatedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync(ct);
+        fixture.PreliminaryName = $"{client.Name} [{marker}]";
+        fixture.PreliminaryRfc = "XEXX010101000";
+        fixture.PreliminaryTaxTreatment = "non_mexico";
+        check((await workflow.ListZohoCustomersAsync(client.Id, "102", ct)) is [{ Id: "107" }],
+            "Estimación preliminar: preselecciona sólo la cuenta individual de la organización configurada");
+
+        draft.CustomerId = "102";
+        check(await CreateAsync() is (null, not null) && fixture.Creates == creates,
+            "Estimación preliminar: cambiar el ID enviado por el formulario no elige otra cuenta");
+        draft.CustomerId = "107";
+        var linkedName = fixture.PreliminaryName;
+        fixture.PreliminaryName = $"Público en general [{marker}]";
+        check(await CreateAsync() is (null, not null) && fixture.Creates == creates,
+            "Estimación preliminar: rechaza Público en general aunque tenga el mismo identificador de cliente");
+        fixture.PreliminaryName = linkedName;
+
+        var alien = fixture.AddExternalEstimate("803", "102");
+        var pdfReads = fixture.PdfReads;
+        check(await workflow.LinkAsync(client.Id, null, alien, "vendedor", ct) is (null, not null) && fixture.PdfReads == pdfReads,
+            "Estimación preliminar: verifica la cuenta de una estimación existente antes de recuperar su PDF");
+        var external = fixture.AddExternalEstimate("804", "107");
+        var import = await workflow.LinkAsync(client.Id, null, external, "vendedor", ct);
+        check(import is (not null, null) && await db.SolutionProposals.AnyAsync(x => x.Id == import.Id && x.IsPreliminary, ct),
+            "Estimación preliminar: permite importar la estimación del vínculo individual y marca su condición");
+
+        client.Rfc = null;
+        await db.SaveChangesAsync(ct);
+        fixture.PreliminaryRfc = "XAXX010101000";
+        fixture.PreliminaryTaxTreatment = "home_country_mexico";
+        var created = await CreateAsync();
+        var proposal = created.Id.HasValue ? await db.SolutionProposals.FindAsync([created.Id.Value], ct) : null;
+        check(created.Error == null && proposal is { IsPreliminary: true, ZohoCustomerId: "107", HasZohoEstimate: true }
+            && fixture.Creates == creates + 1, "Estimación preliminar: crea el borrador en la cuenta individual incluso si el RFC está vacío");
+        if (proposal is null) throw new InvalidOperationException(created.Error ?? "Falta estimación preliminar de prueba.");
+
+        var emails = fixture.Emails;
+        fixture.PreliminaryEmail = "nuevo@individual.test";
+        check(await workflow.SendAsync(proposal.Id, "vendedor", ct) != null && fixture.Emails == emails,
+            "Estimación preliminar: bloquea el envío cuando el destinatario ya no pertenece al contacto de Zoho");
+        fixture.PreliminaryEmail = client.Email!;
+        fixture.PreliminaryName = "Contacto individual sin la referencia de Control";
+        check(await workflow.SendAsync(proposal.Id, "vendedor", ct) != null && fixture.Emails == emails
+            && await workflow.SyncAsync(proposal.Id, ct) != null
+            && await workflow.LinkAsync(client.Id, null, external, "vendedor", ct) is (null, not null),
+            "Estimación preliminar: pérdida del marcador impide enviar, sincronizar y volver a verificar el expediente");
+        fixture.PreliminaryName = linkedName;
+        check(await workflow.SendAsync(proposal.Id, "vendedor", ct) == null && fixture.Emails == emails + 1,
+            "Estimación preliminar: confirma el envío sólo al destinatario registrado en Control y Zoho");
+
+        const string ownRfc = "DOC010101AX1";
+        var fiscal = new Client { ClientCode = "HN-0041", Name = "Razón registrada en Control", Rfc = ownRfc, IsActive = true };
+        db.Clients.Add(fiscal);
+        db.AddRange(
+            new ZohoClientBinding { ClientId = fiscal.Id, OrganizationId = "14", DataCenter = "com", ContactId = "108", UpdatedAt = DateTime.UtcNow },
+            new ZohoClientBinding { ClientId = fiscal.Id, OrganizationId = "19", DataCenter = "com", ContactId = "109", UpdatedAt = DateTime.UtcNow });
+        fixture.AdditionalContacts["108"] = ("Nombre diferente en Zoho", ownRfc);
+        fixture.AdditionalContacts["109"] = ("Organización ajena", ownRfc);
+        await db.SaveChangesAsync(ct);
+        check((await workflow.ListZohoCustomersAsync(fiscal.Id, null, ct)) is [{ Id: "108" }],
+            "Estimación fiscal: ofrece el vínculo guardado de la organización vigente aunque no coincida su nombre comercial");
     }
 
     private static async Task VerifyClientLinksAsync(ApplicationDbContext db, ZohoFixture fixture, ZohoBooksEstimates zoho,
@@ -288,7 +377,7 @@ internal static class ZohoEstimateDeliveryTests
 
     private sealed class ZohoFixture : HttpMessageHandler, IHttpClientFactory
     {
-        private sealed record Estimate(string Id, string Reference, string Status);
+        private sealed record Estimate(string Id, string Reference, string Status, string CustomerId = "101");
         private readonly List<Estimate> _estimates = [];
         public int Creates { get; private set; }
         public int Emails { get; private set; }
@@ -301,7 +390,12 @@ internal static class ZohoEstimateDeliveryTests
         public string EmailPayload { get; private set; } = "";
         public int ContactReads { get; private set; }
         public int ContactWrites { get; private set; }
+        public int PdfReads { get; private set; }
         public string PrimaryTaxRegNo { get; set; } = ClientRfc;
+        public string? PreliminaryName { get; set; }
+        public string PreliminaryEmail { get; set; } = "cotiza@individual.test";
+        public string PreliminaryRfc { get; set; } = "XAXX010101000";
+        public string PreliminaryTaxTreatment { get; set; } = "home_country_mexico";
         public bool HasDuplicate { get; set; }
         public bool PrimaryDiscoverable { get; set; } = true;
         public string FindQuery { get; private set; } = "";
@@ -309,10 +403,10 @@ internal static class ZohoEstimateDeliveryTests
         public string InvoiceListQuery { get; private set; } = "";
         public Dictionary<string, (string Name, string Rfc)> AdditionalContacts { get; } = [];
 
-        public string AddExternalEstimate()
+        public string AddExternalEstimate(string id = "802", string customerId = "101")
         {
-            _estimates.Add(new Estimate("802", "EXTERNA-802", "accepted"));
-            return "802";
+            _estimates.Add(new Estimate(id, $"EXTERNA-{id}", "accepted", customerId));
+            return id;
         }
 
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
@@ -363,6 +457,12 @@ internal static class ZohoEstimateDeliveryTests
                     return Json(new { code = 0, contact = Customer(id, additional.Name, "", additional.Rfc) });
                 return path switch
                 {
+                    "/books/v3/contacts/107" when PreliminaryName != null => Json(new { code = 0, contact = new
+                    {
+                        contact_id = "107", contact_name = PreliminaryName, email = PreliminaryEmail, status = "active",
+                        contact_type = "customer", customer_sub_type = "individual", tax_treatment = PreliminaryTaxTreatment,
+                        tax_reg_no = PreliminaryRfc, currency_id = "8", currency_code = "MXN"
+                    } }),
                     "/books/v3/contacts/101" => Json(new { code = 0, contact = Customer("101", "Nombre comercial en Zoho", "cuenta@cliente.test", PrimaryTaxRegNo) }),
                     "/books/v3/contacts/102" => Json(new { code = 0, contact = Customer("102", "Cuenta de prueba", "ana@cliente.test", OtherRfc) }),
                     "/books/v3/contacts/103" when HasDuplicate => Json(new { code = 0, contact = Customer("103", "Segunda cuenta existente", "ana@cliente.test", ClientRfc) }),
@@ -397,7 +497,8 @@ internal static class ZohoEstimateDeliveryTests
                     return Json(new { code = 101, message = "Corrige el concepto." }, HttpStatusCode.BadRequest);
                 }
                 using var json = JsonDocument.Parse(CreatePayload);
-                var estimate = new Estimate((201 + _estimates.Count).ToString(), json.RootElement.GetProperty("reference_number").GetString()!, "draft");
+                var estimate = new Estimate((201 + _estimates.Count).ToString(), json.RootElement.GetProperty("reference_number").GetString()!,
+                    "draft", json.RootElement.GetProperty("customer_id").GetString()!);
                 _estimates.Add(estimate);
                 if (LoseCreateResponse)
                 {
@@ -428,7 +529,10 @@ internal static class ZohoEstimateDeliveryTests
                     return Json(new { code = 0, message = "Sent" });
                 }
                 if (uri.Query.Contains("accept=pdf"))
+                {
+                    PdfReads++;
                     return new(HttpStatusCode.OK) { Content = new StringContent("%PDF-1.7 fixture", Encoding.ASCII, "application/pdf") };
+                }
                 return Json(new { code = 0, estimate = ToJson(found) });
             }
             throw new InvalidOperationException("Ruta inesperada en la prueba de Zoho.");
@@ -444,7 +548,7 @@ internal static class ZohoEstimateDeliveryTests
         private static object ToJson(Estimate estimate) => new
         {
             estimate_id = estimate.Id, estimate_number = "EST-" + estimate.Id, status = estimate.Status,
-            customer_name = "Cuenta de prueba", customer_id = "101", reference_number = estimate.Reference,
+            customer_name = "Cuenta de prueba", customer_id = estimate.CustomerId, reference_number = estimate.Reference,
             date = "2026-12-04", expiry_date = "2026-12-24", currency_code = "MXN", total = 3200m
         };
 

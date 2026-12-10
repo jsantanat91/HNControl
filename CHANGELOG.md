@@ -1,5 +1,11 @@
 # HN Control — notas de versión
 
+## Web 2.6.19 · 10 de diciembre de 2026
+
+- Factibilidades en tarjetas adaptables y dictamen con acciones separadas y estados de selección visibles.
+- Sincronización de clientes con Zoho Books y estimaciones provisionales cuando faltan datos fiscales.
+- Tarjetas, botones y distintivos coherentes en los módulos operativos y de seguridad.
+
 ## Web 2.6.18 · 10 de diciembre de 2026
 
 - Expedientes laborales con foto y checklist de INE, comprobante de domicilio, constancia fiscal y comprobante de NSS. Se pueden agregar CURP, contrato laboral y otros documentos.

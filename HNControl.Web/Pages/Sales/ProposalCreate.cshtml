@@ -97,13 +97,29 @@ else
                 <div>
                     <h2 class="h5 mb-1">@(survey is null ? "Cliente" : "Cliente y servicio")</h2>
                     <p class="mb-1">@(survey?.Services ?? client.Name)</p>
-                    <p class="text-muted small mb-0">RFC de HN Control · @(client.Rfc ?? "Pendiente de capturar")</p>
+                    @if (Model.Preliminary)
+                    {
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge rounded-pill text-bg-warning">Estimación preliminar</span>
+                            <span class="text-muted small">RFC propio pendiente</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted small mb-0">RFC de HN Control · @client.Rfc</p>
+                    }
                 </div>
                 <div class="d-flex gap-2 flex-wrap">
+                    @if (Model.CanSynchronizeCustomer && !Model.Preliminary)
+                    {
+                        <a class="btn btn-sm btn-outline-primary" asp-page="/Clients/SyncZoho" asp-route-id="@client.Id" asp-route-returnTo="proposal" asp-route-surveyId="@survey?.Id">
+                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Sincronizar con Zoho
+                        </a>
+                    }
                     @if (survey is not null)
                     {
                         <a asp-page="./FeasibilityDetail" asp-route-id="@survey.Id" class="btn btn-sm btn-outline-secondary">Ver factibilidad</a>
-                        @if (Model.ZohoConfigured)
+                        @if (Model.ZohoConfigured && (!Model.Preliminary || Model.ZohoCustomers.Count == 1))
                         {
                             <a asp-page="./ProposalDetail" asp-route-surveyId="@survey.Id" class="btn btn-sm btn-outline-secondary">Vincular una estimación existente</a>
                         }
@@ -111,14 +127,14 @@ else
                     else
                     {
                         <a asp-page="./ProposalCreate" class="btn btn-sm btn-outline-secondary">Cambiar cliente</a>
-                        @if (Model.ZohoConfigured)
+                        @if (Model.ZohoConfigured && (!Model.Preliminary || Model.ZohoCustomers.Count == 1))
                         {
                             <a asp-page="./ProposalDetail" asp-route-clientId="@client.Id" class="btn btn-sm btn-outline-secondary">Vincular una estimación existente</a>
                         }
                     }
                 </div>
             </div>
-            @if (Model.ZohoConfigured)
+            @if (Model.ZohoConfigured && !Model.Preliminary)
             {
                 <form method="get" class="row g-2 align-items-end mt-3">
                     <input type="hidden" asp-for="ClientId" />
@@ -146,17 +162,29 @@ else
                     <h2 class="h5 mb-3">Datos de la estimación</h2>
                     <div class="row g-3">
                         <div class="col-md-8">
-                            <label asp-for="Draft.CustomerId" class="form-label">Cuenta de Zoho con RFC verificado</label>
-                            <select asp-for="Draft.CustomerId" class="form-select" data-estimate-customer required>
-                                <option value="">Seleccionar cliente</option>
-                                @foreach (var customer in Model.ZohoCustomers)
-                                {
-                                    <option value="@customer.Id" data-currency="@customer.CurrencyCode">@customer.Name · ID @customer.Id · @customer.CurrencyCode</option>
-                                }
-                            </select>
-                            @if (Model.ZohoCustomers.Count > 1)
+                            @if (Model.Preliminary && Model.ZohoCustomers is [var bound])
                             {
-                                <p class="form-text mb-0">Varias cuentas comparten el RFC. Selecciona el ID de la cuenta que usan para este cliente.</p>
+                                <label for="estimate-linked-customer" class="form-label">Cuenta individual verificada</label>
+                                <select id="estimate-linked-customer" class="form-select" data-estimate-customer disabled>
+                                    <option data-currency="@bound.CurrencyCode">@bound.Name · ID @bound.Id · @bound.CurrencyCode</option>
+                                </select>
+                                <input type="hidden" asp-for="Draft.CustomerId" />
+                                <p class="form-text mb-0">Esta cuenta está vinculada a @client.Name. La estimación preliminar no se puede convertir en factura.</p>
+                            }
+                            else
+                            {
+                                <label asp-for="Draft.CustomerId" class="form-label">Cuenta de Zoho con RFC verificado</label>
+                                <select asp-for="Draft.CustomerId" class="form-select" data-estimate-customer required>
+                                    <option value="">Seleccionar cliente</option>
+                                    @foreach (var customer in Model.ZohoCustomers)
+                                    {
+                                        <option value="@customer.Id" data-currency="@customer.CurrencyCode">@customer.Name · ID @customer.Id · @customer.CurrencyCode</option>
+                                    }
+                                </select>
+                                @if (Model.ZohoCustomers.Count > 1)
+                                {
+                                    <p class="form-text mb-0">Varias cuentas comparten el RFC. Selecciona el ID de la cuenta que usan para este cliente.</p>
+                                }
                             }
                         </div>
                         <div class="col-md-4">
@@ -218,7 +246,29 @@ else
     }
     else if (Model.ZohoConfigured)
     {
-        <div class="alert alert-info">La búsqueda requiere una cuenta activa con el mismo RFC. Si el cliente usa otro nombre en Zoho, busca ese nombre o pega su ID de cliente.</div>
+        if (Model.Preliminary)
+        {
+            <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-3" role="status">
+                <div>
+                    <strong>Vincula la cuenta individual del cliente</strong>
+                    <div>@(Model.PreliminaryLinkError ?? "Sincroniza el cliente con Zoho Books para preparar su estimación preliminar.")</div>
+                </div>
+                @if (Model.CanSynchronizeCustomer)
+                {
+                    <a class="btn btn-primary" asp-page="/Clients/SyncZoho" asp-route-id="@client.Id" asp-route-returnTo="proposal" asp-route-surveyId="@survey?.Id">
+                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Sincronizar con Zoho
+                    </a>
+                }
+                else
+                {
+                    <p class="small mb-0">Pide a quien administra los clientes de Zoho Books que verifique el vínculo.</p>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-info">La búsqueda requiere una cuenta activa con el mismo RFC. Si el cliente usa otro nombre en Zoho, busca ese nombre o pega su ID de cliente.</div>
+        }
     }
 }
 @section Scripts {

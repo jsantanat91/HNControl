@@ -110,6 +110,7 @@
                                 @foreach (var row in estimates.Rows)
                                 {
                                     var proposalId = Model.ProposalId(row);
+                                    var preliminary = Model.IsPreliminary(row);
                                     Model.Clients.TryGetValue(row.CustomerId, out var client);
                                     <tr>
                                         <td>
@@ -123,7 +124,15 @@
                                                 <div class="text-secondary small">@row.Customer</div>
                                             }
                                         </td>
-                                        <td><span class="zb-pill @ZohoEstimatesModel.StatusClass(row.Status)">@ProposalsModel.ZohoLabel(row.Status)</span></td>
+                                        <td>
+                                            <div class="d-flex flex-wrap gap-1">
+                                                <span class="zb-pill @ZohoEstimatesModel.StatusClass(row.Status)">@ProposalsModel.ZohoLabel(row.Status)</span>
+                                                @if (preliminary)
+                                                {
+                                                    <span class="badge text-bg-warning">Provisional</span>
+                                                }
+                                            </div>
+                                        </td>
                                         <td class="text-nowrap">@(row.Date?.ToString("dd/MM/yyyy") ?? "—")</td>
                                         <td class="text-nowrap">@(row.ExpiryDate?.ToString("dd/MM/yyyy") ?? "—")</td>
                                         <td class="text-nowrap text-end">@(row.Total is { } amount ? $"{amount:N2} {row.Currency}" : "—")</td>
@@ -138,7 +147,7 @@
                                                 {
                                                     <a asp-page="./ProposalDetail" asp-route-clientId="@client.Id" asp-route-estimateId="@row.Id" class="btn btn-sm btn-outline-primary">Vincular</a>
                                                 }
-                                                @if (Model.CanCreateInvoice && row.Status == "accepted" && client is { RfcVerified: true })
+                                                @if (!preliminary && Model.CanCreateInvoice && row.Status == "accepted" && client is { RfcVerified: true })
                                                 {
                                                     <a asp-page="/Billing/Create" asp-route-estimateId="@row.Id" asp-route-clientId="@client.Id" class="btn btn-sm btn-primary">Convertir a factura</a>
                                                 }

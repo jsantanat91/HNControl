@@ -27,6 +27,9 @@ public sealed class ZohoInvoiceDraftWorkflow(ApplicationDbContext db, ZohoBooksE
                 .Where(x => x.ClientId == client.Id && x.ZohoCustomerId != null && x.ZohoCustomerId != "")
                 .OrderByDescending(x => x.CreatedAt).Take(10)
                 .Select(x => new ZohoCustomerReference(x.ZohoOrganizationId, x.ZohoDataCenter, x.ZohoCustomerId!)).ToListAsync(ct));
+            previous.InsertRange(0, await db.Set<ZohoClientBinding>().AsNoTracking()
+                .Where(x => x.ClientId == client.Id && !x.IsProvisional && x.ContactId != null)
+                .Select(x => new ZohoCustomerReference(x.OrganizationId, x.DataCenter, x.ContactId!)).ToListAsync(ct));
         }
         var email = string.IsNullOrWhiteSpace(client.BillingEmail) ? ClientCommunicationTemplates.Recipient(client) : client.BillingEmail;
         return await zoho.FindCustomersByRfcAsync(client.Rfc, search, email, client.Name, previous, ct);
@@ -38,7 +41,23 @@ public sealed class ZohoInvoiceDraftWorkflow(ApplicationDbContext db, ZohoBooksE
             || proposal.ZohoEstimateId != estimateId || string.IsNullOrWhiteSpace(proposal.ZohoOrganizationId)
             || string.IsNullOrWhiteSpace(proposal.ZohoDataCenter)))
             throw new InvalidOperationException("La estimación no está vinculada a un expediente vigente de este cliente.");
-        var source = await zoho.ReadAcceptedEstimateForInvoiceAsync(estimateId, client, proposal?.ZohoOrganizationId, proposal?.ZohoDataCenter, ct);
+        const string preliminaryMessage = "La estimación es provisional. Genera una nueva estimación con los datos fiscales verificados para convertirla a factura.";
+        if (proposal?.IsPreliminary == true)
+            throw new InvalidOperationException(preliminaryMessage);
+
+        var connection = await zoho.GetInvoiceConnectionAsync(ct);
+        if (await db.SolutionProposals.AsNoTracking().AnyAsync(x => x.IsPreliminary
+            && x.ZohoEstimateId == estimateId && x.ZohoOrganizationId == connection.OrganizationId
+            && x.ZohoDataCenter == connection.DataCenter, ct))
+            throw new InvalidOperationException(preliminaryMessage);
+
+        var source = await zoho.ReadAcceptedEstimateForInvoiceAsync(estimateId, client,
+            proposal?.ZohoOrganizationId ?? connection.OrganizationId, proposal?.ZohoDataCenter ?? connection.DataCenter, ct);
+        if (source.Reference.StartsWith("HN-", StringComparison.Ordinal)
+            && await db.SolutionProposals.AsNoTracking().AnyAsync(x => x.IsPreliminary
+                && x.ZohoEstimateId == source.Reference && x.ZohoOrganizationId == connection.OrganizationId
+                && x.ZohoDataCenter == connection.DataCenter && x.ZohoCustomerId == source.Account.Customer.Id, ct))
+            throw new InvalidOperationException(preliminaryMessage);
         if (proposal != null && source.Account.Customer.Id != proposal.ZohoCustomerId)
             throw new InvalidOperationException("La cuenta de la estimación no coincide con la registrada en la propuesta.");
         return source;

@@ -1,0 +1,101 @@
+.hn-feasibility-list {
+    --feasibility-ink: #162d46;
+    --feasibility-muted: #536780;
+    --feasibility-line: #dce5ef;
+    --feasibility-surface: #f5f8fc;
+    display: grid;
+    gap: 1.15rem;
+    min-width: 0;
+}
+
+.hn-feasibility-hero {
+    align-items: center;
+    background: linear-gradient(115deg, #142337, #193c66);
+    border-radius: 1rem;
+    color: #fff;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    justify-content: space-between;
+    padding: clamp(1.15rem, 3vw, 2rem);
+}
+
+.hn-feasibility-hero-heading { display: flex; align-items: center; gap: 1rem; min-width: 0; }
+.hn-feasibility-hero-icon { display: grid; place-items: center; width: 2.9rem; height: 2.9rem; flex: none; border: 1px solid #a7c8f661; border-radius: .85rem; background: #e6f0ff18; color: #d9eaff; font-size: 1.25rem; }
+.hn-feasibility-hero h1 { color: inherit; font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 700; margin: 0; }
+.hn-feasibility-hero p { color: #d0dff0; margin: .3rem 0 0; }
+
+.hn-feasibility-filters, .hn-feasibility-card, .hn-feasibility-empty {
+    background: #fff;
+    border: 1px solid var(--feasibility-line);
+    border-radius: .95rem;
+    box-shadow: 0 .17rem .65rem #152f4d08;
+    min-width: 0;
+}
+
+.hn-feasibility-filters { padding: 1rem; }
+.hn-feasibility-quick-filters, .hn-feasibility-chip-list, .hn-feasibility-contact, .hn-feasibility-tags { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.hn-feasibility-quick-filters { justify-content: space-between; gap: .75rem; padding-bottom: .85rem; border-bottom: 1px solid var(--feasibility-line); }
+.hn-feasibility-chip { display: inline-flex; align-items: center; gap: .4rem; min-height: 2rem; padding: .32rem .55rem .32rem .7rem; border-radius: 2rem; color: #2f4e6b; border: 1px solid var(--feasibility-line); background: #fff; font-size: .82rem; font-weight: 650; text-decoration: none; white-space: nowrap; }
+.hn-feasibility-chip > span { background: var(--feasibility-surface); border-radius: 2rem; padding: .08rem .35rem; font-size: .73rem; font-variant-numeric: tabular-nums; }
+.hn-feasibility-chip:hover, .hn-feasibility-chip.is-active { color: #1b4f96; background: #ecf4ff; border-color: #bbd3f5; }
+.hn-feasibility-chip.is-active > span { background: #dceaff; }
+.hn-feasibility-chip-unlinked.is-active { color: #6d4b19; background: #fff4df; border-color: #edd7a8; }
+.hn-feasibility-chip-unlinked.is-active > span { background: #f8e8ca; }
+.hn-feasibility-chip:focus-visible, .hn-feasibility-client a:focus-visible { outline: 2px solid #2b61ad; outline-offset: 2px; }
+
+.hn-feasibility-filter-form { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto; gap: .75rem; align-items: end; margin-top: .85rem; }
+.hn-feasibility-field { min-width: 0; }
+.hn-feasibility-field label { margin-bottom: .33rem; font-size: .82rem; font-weight: 650; color: var(--feasibility-ink); }
+.hn-feasibility-field :is(input, select) { min-height: 2.5rem; }
+.hn-feasibility-filter-actions, .hn-feasibility-pagination > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.hn-feasibility-action { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.5rem; white-space: nowrap; }
+
+.hn-feasibility-results-heading { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
+.hn-feasibility-results-heading h2 { font-size: 1.12rem; font-weight: 700; color: var(--feasibility-ink); margin: 0; }
+.hn-feasibility-results-heading p { color: var(--feasibility-muted); font-size: .83rem; margin: .2rem 0 0; overflow-wrap: anywhere; }
+.hn-feasibility-count { color: var(--feasibility-muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
+.hn-feasibility-empty { display: flex; align-items: center; gap: .85rem; padding: 1.15rem; color: var(--feasibility-muted); }
+.hn-feasibility-empty > i { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; flex: none; border-radius: .65rem; color: #3e6b9f; background: #edf4fd; }
+.hn-feasibility-empty h3 { color: var(--feasibility-ink); font-size: .95rem; margin: 0; }
+.hn-feasibility-empty p { margin-top: .35rem; }
+
+.hn-feasibility-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: .9rem; padding: 0; margin: 0; list-style: none; }
+.hn-feasibility-card article { display: flex; flex-direction: column; min-height: 100%; padding: 1rem; }
+.hn-feasibility-card-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .4rem; margin-bottom: .75rem; }
+.hn-feasibility-card-top time { color: var(--feasibility-muted); display: inline-flex; align-items: center; gap: .33rem; font-size: .78rem; white-space: nowrap; }
+.hn-feasibility-card h3 { color: var(--feasibility-ink); font-size: 1.04rem; font-weight: 700; margin: 0 0 .4rem; line-height: 1.35; overflow-wrap: anywhere; }
+.hn-feasibility-contact, .hn-feasibility-rfc, .hn-feasibility-client span { color: var(--feasibility-muted); font-size: .8rem; overflow-wrap: anywhere; }
+.hn-feasibility-contact { gap: .25rem .75rem; }
+.hn-feasibility-contact i, .hn-feasibility-card-top time i { color: #5d7da6; }
+.hn-feasibility-rfc { margin-top: .23rem; }
+.hn-feasibility-card-body { flex: 1; }
+.hn-feasibility-summary { margin: .85rem 0; padding: .65rem .75rem; border-radius: .65rem; background: var(--feasibility-surface); overflow-wrap: anywhere; }
+.hn-feasibility-summary strong { font-size: .8rem; color: var(--feasibility-muted); }
+.hn-feasibility-summary p { color: var(--feasibility-ink); margin: .3rem 0 0; font-size: .88rem; white-space: pre-line; }
+.hn-feasibility-tags { gap: .35rem; margin-top: .6rem; }
+.hn-feasibility-tags > span { border-radius: .35rem; padding: .2rem .42rem; color: #465f7a; background: #edf2fa; font-size: .73rem; overflow-wrap: anywhere; }
+.hn-feasibility-tags .hn-feasibility-tag-order { color: #24644f; background: #e5f3ec; }
+
+.hn-feasibility-status { display: inline-flex; align-items: center; gap: .25rem; border-radius: 2rem; padding: .28rem .62rem; background: #edf2fa; color: #3c5673; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.hn-feasibility-status[data-status="New"] { background: #e7f0fe; color: #1c509e; }
+.hn-feasibility-status:is([data-status="InReview"], [data-status="Unlinked"]) { background: #fff1d9; color: #745017; }
+.hn-feasibility-status[data-status="Feasible"] { background: #e2f4eb; color: #18634d; }
+.hn-feasibility-status[data-status="NotFeasible"] { background: #fae9ed; color: #903954; }
+.hn-feasibility-status[data-status="Quoted"] { background: #eaeefb; color: #46548a; }
+
+.hn-feasibility-card footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem; padding-top: .7rem; margin-top: .9rem; border-top: 1px solid var(--feasibility-line); }
+.hn-feasibility-client { flex: 1 1 7.5rem; min-width: 0; display: grid; gap: .12rem; }
+.hn-feasibility-client a { color: #1c5197; font-weight: 650; font-size: .84rem; overflow-wrap: anywhere; }
+.hn-feasibility-pagination { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem; margin-top: 1rem; color: var(--feasibility-muted); font-size: .86rem; }
+
+@media (max-width: 52rem) {
+    .hn-feasibility-filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hn-feasibility-filter-actions { grid-column: 1 / -1; }
+}
+
+@media (max-width: 32rem) {
+    .hn-feasibility-filter-form { grid-template-columns: minmax(0, 1fr); }
+    .hn-feasibility-hero-icon { width: 2.4rem; height: 2.4rem; }
+    .hn-feasibility-card article { padding: .85rem; }
+}
