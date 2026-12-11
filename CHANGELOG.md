@@ -1,5 +1,10 @@
 # HN Control — notas de versión
 
+## Web 2.6.21 · 11 de diciembre de 2026
+
+- **Clientes → Ver ficha** abre la página completa del cliente.
+- Tarjetas adaptables en Propuestas, Estimaciones de Zoho Books, Proyectos, Facturación, Expedientes de empleados y los registros y la bitácora del SGSI.
+
 ## Web 2.6.20 · 10 de diciembre de 2026
 
 - API comercial de solo lectura para HN Check-In: búsqueda paginada de clientes, contratos y resumen local de facturación.

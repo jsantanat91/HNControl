@@ -113,7 +113,7 @@ else
                         <div class="hn-client-card-metrics"><div><span>Contratos registrados</span><strong>@c.ContractsCount</strong></div><div><span>Próximos a vencer</span><strong class="@(c.ExpiringCount > 0 ? "text-warning" : "")">@c.ExpiringCount</strong></div></div>
                         <div class="hn-client-card-date">Alta: @c.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</div>
                         <div class="mt-auto hn-client-card-actions d-flex flex-wrap gap-2">
-                            <a class="btn btn-sm hn-client-open" asp-page="/Clients/Details" asp-route-id="@c.Id" data-module-panel="@c.Name" data-module-panel-kind="client">Ver ficha<i class="bi bi-window ms-2" aria-hidden="true"></i></a>
+                            <a class="btn btn-sm hn-client-open" asp-page="/Clients/Details" asp-route-id="@c.Id">Ver ficha<i class="bi bi-arrow-right" aria-hidden="true"></i></a>
                             @if (Model.CanEdit)
                             {
                                 <a class="btn btn-sm btn-outline-secondary" asp-page="/Clients/Edit" asp-route-id="@c.Id">Editar</a>

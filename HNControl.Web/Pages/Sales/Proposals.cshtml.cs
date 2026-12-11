@@ -23,7 +23,8 @@ public sealed class ProposalsModel(ApplicationDbContext db, IActionAccessService
     public List<PendingRow> Pending { get; set; } = [];
 
     public sealed record ProposalRow(Guid Id, string Company, string Request, string Estimate, string ZohoStatus,
-        DateTime? IssuedAt, DateTime? ClientSignedAt, DateTime? ProviderSignedAt, Guid? ContractId, Guid? ProjectId, DateTime? VoidedAt)
+        DateTime? IssuedAt, DateTime? ClientSignedAt, DateTime? ProviderSignedAt, Guid? ContractId, Guid? ProjectId, DateTime? VoidedAt,
+        bool IsPreliminary)
     {
         public string Stage => VoidedAt.HasValue ? "Sustituida" : ProjectId.HasValue ? "En proyecto" : ContractId.HasValue ? "En contratación"
             : ProviderSignedAt.HasValue && ClientSignedAt.HasValue ? "Firmada" : ClientSignedAt.HasValue ? "Pendiente firma HN"
@@ -59,7 +60,7 @@ public sealed class ProposalsModel(ApplicationDbContext db, IActionAccessService
         Rows = await query.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Skip((Number - 1) * PageSize).Take(PageSize)
             .Select(x => new ProposalRow(x.Id, x.Client!.Name, x.Survey == null ? "Estimación directa" : x.Survey.Services,
                 x.EstimateNumber, x.ZohoStatus, x.SigningIssuedAt,
-                x.ClientSignedAt, x.ProviderSignedAt, x.ClientServiceContractId, x.ProjectId, x.VoidedAt)).ToListAsync(ct);
+                x.ClientSignedAt, x.ProviderSignedAt, x.ClientServiceContractId, x.ProjectId, x.VoidedAt, x.IsPreliminary)).ToListAsync(ct);
         if (!History)
             Pending = await pending.OrderByDescending(x => x.DecidedAt).Take(20)
                 .Select(x => new PendingRow(x.Id, x.Client!.Name, x.Services, x.ExternalId)).ToListAsync(ct);

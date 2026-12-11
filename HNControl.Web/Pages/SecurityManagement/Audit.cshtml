@@ -32,30 +32,38 @@
             <a class="btn btn-outline-secondary" asp-page="./Operations">Operación del SGSI</a>
         </div>
     </form>
-    <div class="card shadow-sm">
-        <div class="table-responsive">
-            <table class="table align-middle mb-0">
-                <caption class="visually-hidden">Eventos de seguridad en hora de Ciudad de México</caption>
-                <thead><tr><th scope="col">Fecha (CDMX)</th><th scope="col">Evento</th><th scope="col">Actor</th><th scope="col">Referencia</th><th scope="col">Resultado</th></tr></thead>
-                <tbody>
-                @foreach (var item in Model.Events)
-                {
-                    <tr>
-                        <td><time datetime="@item.At.ToString("O")">@TimeZoneInfo.ConvertTime(item.At, mexico).ToString("dd/MM/yyyy HH:mm:ss")</time></td>
-                        <td>@Model.Types.GetValueOrDefault(item.Action, item.Action)<div class="small text-muted">@item.Source</div></td>
-                        <td class="text-break">@(Model.Actors.GetValueOrDefault(item.ActorId) ?? item.ActorId)</td>
-                        <td class="text-break"><span>@item.SubjectId</span><div class="small text-muted" title="Identificador de evidencia">@item.Id</div></td>
-                        <td><span class="badge rounded-pill @(item.Succeeded ? "text-bg-success" : "text-bg-warning")">@(item.Succeeded ? "Registrado" : "Fallido")</span></td>
-                    </tr>
-                }
-                @if (Model.Events.Count == 0)
-                {
-                    <tr><td colspan="5" class="text-center text-muted py-4">No hay eventos que coincidan con el filtro.</td></tr>
-                }
-                </tbody>
-            </table>
-        </div>
-    </div>
+    @if (Model.Events.Count == 0)
+    {
+        <p class="hn-record-empty">No hay eventos que coincidan con el filtro.</p>
+    }
+    else
+    {
+        <ul class="hn-record-grid" role="list" aria-label="Eventos de seguridad en hora de Ciudad de México">
+            @foreach (var item in Model.Events)
+            {
+                <li>
+                    <article class="hn-record-card">
+                        <div class="hn-record-meta">
+                            <time class="hn-record-ref" datetime="@item.At.ToString("O")">@TimeZoneInfo.ConvertTime(item.At, mexico).ToString("dd/MM/yyyy HH:mm:ss")</time>
+                            <span class="badge @(item.Succeeded ? "text-bg-success" : "text-bg-warning")">@(item.Succeeded ? "Registrado" : "Fallido")</span>
+                        </div>
+                        <div>
+                            <h2 class="hn-record-title">@Model.Types.GetValueOrDefault(item.Action, item.Action)</h2>
+                            <p class="hn-record-subtitle">@item.Source</p>
+                        </div>
+                        <dl class="hn-record-facts">
+                            <div class="hn-record-wide"><dt>Actor</dt><dd>@(Model.Actors.GetValueOrDefault(item.ActorId) ?? item.ActorId)</dd></div>
+                            @if (!string.IsNullOrWhiteSpace(item.SubjectId))
+                            {
+                                <div class="hn-record-wide"><dt>Referencia</dt><dd>@item.SubjectId</dd></div>
+                            }
+                        </dl>
+                        <footer class="hn-record-footer"><small class="text-muted">Evidencia @item.Id</small></footer>
+                    </article>
+                </li>
+            }
+        </ul>
+    }
     @if (Model.PageNumber > 1 || Model.HasMore)
     {
         <nav class="my-3 d-flex justify-content-end gap-2" aria-label="Páginas de bitácora">

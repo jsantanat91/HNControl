@@ -109,39 +109,39 @@
         }
         else
         {
-            <div class="ph-grid">
+            <ul class="hn-record-grid" role="list">
                 @foreach (var project in Model.Rows)
                 {
                     var status = project.WentLive ? "Go Live" : project.Status == ProjectStatus.Closed ? "Cerrado"
                         : project.IsOverdue ? "Entrega vencida" : "En ejecución";
                     var tone = project.Status == ProjectStatus.Closed ? "pw-badge-done" : project.IsOverdue ? "ph-badge-late" : "ph-badge-live";
-                    <article class="ph-project">
-                        <div class="ph-project-top">
-                            <div class="ph-client"><i class="bi bi-building" aria-hidden="true"></i> @project.ClientName</div>
-                            <span class="pw-badge @tone">@status</span>
-                        </div>
-                        <h3><a asp-page="./Workspace" asp-route-id="@project.Id">@project.Title</a></h3>
-                        <dl>
-                            <div><dt>Responsable</dt><dd>@(project.Responsible ?? "Sin responsable visible")</dd></div>
-                            <div><dt>Inicio</dt><dd>@project.StartDate.ToString("dd/MM/yyyy")</dd></div>
-                            <div><dt>Entrega prevista</dt><dd>@project.DeliveryDate.ToString("dd/MM/yyyy")</dd></div>
-                        </dl>
-                        <div class="ph-project-footer">
-                            <a class="ph-open" asp-page="./Workspace" asp-route-id="@project.Id">Expediente <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-                            @if (!Model.IsHistory)
-                            {
-                                <div class="ph-shortcuts">
-                                    @if (project.HasPlan)
+                    <li>
+                        <article class="hn-record-card">
+                            <div class="hn-record-meta">
+                                <span class="hn-record-ref"><i class="bi bi-building" aria-hidden="true"></i> @project.ClientName</span>
+                                <span class="pw-badge @tone">@status</span>
+                            </div>
+                            <h3 class="hn-record-title">@project.Title</h3>
+                            <dl class="hn-record-facts">
+                                <div class="hn-record-wide"><dt>Responsable</dt><dd>@(project.Responsible ?? "Sin responsable visible")</dd></div>
+                                <div><dt>Inicio</dt><dd>@project.StartDate.ToString("dd/MM/yyyy")</dd></div>
+                                <div><dt>Entrega prevista</dt><dd>@project.DeliveryDate.ToString("dd/MM/yyyy")</dd></div>
+                            </dl>
+                            <footer class="hn-record-footer justify-content-start">
+                                <a class="btn btn-sm btn-outline-primary" asp-page="./Workspace" asp-route-id="@project.Id">Abrir expediente <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                                @if (!Model.IsHistory)
+                                {
+                                    if (project.HasPlan)
                                     {
-                                        <a asp-page="./Plan" asp-route-id="@project.Id" aria-label="Plan de @project.Title" title="Plan de trabajo"><i class="bi bi-list-task" aria-hidden="true"></i></a>
+                                        <a class="btn btn-sm btn-outline-secondary" asp-page="./Plan" asp-route-id="@project.Id" aria-label="Plan de @project.Title"><i class="bi bi-list-task" aria-hidden="true"></i> Plan</a>
                                     }
-                                    <a asp-page="./Documents" asp-route-id="@project.Id" aria-label="Documentos de @project.Title" title="Documentos"><i class="bi bi-folder2-open" aria-hidden="true"></i></a>
-                                </div>
-                            }
-                        </div>
-                    </article>
+                                    <a class="btn btn-sm btn-outline-secondary" asp-page="./Documents" asp-route-id="@project.Id" aria-label="Documentos de @project.Title"><i class="bi bi-folder2-open" aria-hidden="true"></i> Documentos</a>
+                                }
+                            </footer>
+                        </article>
+                    </li>
                 }
-            </div>
+            </ul>
         }
     </section>
 

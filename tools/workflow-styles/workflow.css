@@ -3,7 +3,7 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 
 /* Compile with npm ci and npm run build. Razor serves the generated CSS directly. */
-.hn-main.hn-wf-surface :is(.card, .zb-card, .ph-project, .ph-results, .idoc-panel, .sgsi-card):not(.hn-head-card, .hn-feature-banner) {
+.hn-main.hn-wf-surface :is(.card, .zb-card, .ph-results, .idoc-panel, .sgsi-card):not(.hn-head-card, .hn-feature-banner) {
     @apply min-w-0 rounded-xl border-slate-200 shadow-xs;
 }
 
@@ -61,6 +61,68 @@
 
 .hn-main.hn-wf-surface .badge.text-bg-info {
     @apply bg-teal-50! text-teal-800!;
+}
+
+.hn-record-grid {
+    @apply m-0 grid list-none gap-4 p-0;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+}
+
+.hn-record-card {
+    @apply flex h-full min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 text-slate-800 shadow-xs sm:p-5;
+    overflow-wrap: anywhere;
+}
+
+.hn-record-meta, .hn-record-footer {
+    @apply flex flex-wrap items-center justify-between gap-2;
+}
+
+.hn-record-ref {
+    @apply min-w-0 text-xs font-semibold text-slate-600;
+}
+
+.hn-record-title {
+    @apply m-0 text-base leading-snug font-bold text-slate-900;
+}
+
+.hn-record-subtitle {
+    @apply m-0 mt-1 text-sm leading-snug text-slate-600;
+}
+
+.hn-record-facts {
+    @apply m-0 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-sm;
+}
+
+.hn-record-facts dt {
+    @apply text-xs font-medium text-slate-600;
+}
+
+.hn-record-facts dd {
+    @apply m-0 mt-1 leading-snug font-semibold text-slate-800;
+}
+
+.hn-record-wide {
+    @apply col-span-full;
+}
+
+.hn-record-facts .badge {
+    @apply max-w-full text-left whitespace-normal;
+}
+
+.hn-record-footer {
+    @apply mt-auto border-t border-slate-100 pt-3;
+}
+
+.hn-record-empty {
+    @apply m-0 rounded-xl border border-dashed border-slate-200 bg-white p-4 text-sm text-slate-600;
+}
+
+.hn-record-results {
+    @apply min-w-0;
+}
+
+.zoho-billing .hn-record-results > :is(.zb-card-heading, .zb-pagination) {
+    @apply px-0 py-2;
 }
 
 @media (max-width: 639px) {

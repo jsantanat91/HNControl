@@ -98,47 +98,48 @@
         }
         @if (invoices is not null)
         {
-            <section class="zb-card" aria-labelledby="invoice-list">
+            <section class="hn-record-results" aria-labelledby="invoice-list">
                 <header class="zb-card-heading">
                     <h2 id="invoice-list">Facturas</h2>
                     <span>Página @Model.PageNumber</span>
                 </header>
                 @if (invoices.Rows.Count == 0)
                 {
-                    <p class="text-secondary p-4 mb-0">No se encontraron facturas para estos filtros.</p>
+                    <p class="hn-record-empty">No se encontraron facturas para estos filtros.</p>
                 }
                 else
                 {
-                    <div class="table-responsive">
-                        <table class="table align-middle mb-0 zb-invoice-table">
-                            <thead>
-                                <tr><th scope="col">Folio y cliente</th><th scope="col">Estado</th><th scope="col">Emisión</th><th scope="col">Vencimiento</th><th scope="col" class="text-end">Total</th><th scope="col" class="text-end">Saldo</th><th scope="col"><span class="visually-hidden">Detalle</span></th></tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var row in invoices.Rows)
-                                {
-                                    <tr>
-                                        <td>
-                                            <strong>@(string.IsNullOrWhiteSpace(row.Number) ? row.Id : row.Number)</strong>
-                                            <div class="text-secondary small">@row.Customer</div>
-                                            @if (Model.ClientLinks.TryGetValue(row.CustomerId, out var linkedClient))
-                                            {
-                                                <a asp-page="/Clients/Details" asp-route-id="@linkedClient.Id" class="small" title="@linkedClient.Name">
-                                                    <i class="bi bi-link-45deg" aria-hidden="true"></i> @(string.IsNullOrEmpty(linkedClient.Code) ? linkedClient.Name : linkedClient.Code)
-                                                </a>
-                                            }
-                                        </td>
-                                        <td><span class="zb-pill @IndexModel.StatusClass(row.Status)">@IndexModel.StatusLabel(row.Status)</span></td>
-                                        <td class="text-nowrap">@IndexModel.Date(row.Date)</td>
-                                        <td class="text-nowrap">@IndexModel.Date(row.DueDate)</td>
-                                        <td class="text-nowrap text-end">@IndexModel.Money(row.Total, row.Currency)</td>
-                                        <td class="text-nowrap text-end fw-semibold">@IndexModel.Money(row.Balance, row.Currency)</td>
-                                        <td class="text-end"><a asp-page="./Details" asp-route-invoiceId="@row.Id" class="btn btn-sm btn-outline-primary">Ver factura</a></td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
+                    <ul class="hn-record-grid" role="list">
+                        @foreach (var row in invoices.Rows)
+                        {
+                            <li>
+                                <article class="hn-record-card">
+                                    <div class="hn-record-meta">
+                                        <span class="hn-record-ref">@(string.IsNullOrWhiteSpace(row.Number) ? row.Id : row.Number)</span>
+                                        <span class="zb-pill @IndexModel.StatusClass(row.Status)">@IndexModel.StatusLabel(row.Status)</span>
+                                    </div>
+                                    <div>
+                                        <h3 class="hn-record-title">@row.Customer</h3>
+                                        @if (Model.ClientLinks.TryGetValue(row.CustomerId, out var linkedClient))
+                                        {
+                                            <a asp-page="/Clients/Details" asp-route-id="@linkedClient.Id" class="small" title="@linkedClient.Name">
+                                                <i class="bi bi-link-45deg" aria-hidden="true"></i> @(string.IsNullOrEmpty(linkedClient.Code) ? linkedClient.Name : linkedClient.Code)
+                                            </a>
+                                        }
+                                    </div>
+                                    <dl class="hn-record-facts">
+                                        <div><dt>Emisión</dt><dd>@IndexModel.Date(row.Date)</dd></div>
+                                        <div><dt>Vencimiento</dt><dd>@IndexModel.Date(row.DueDate)</dd></div>
+                                        <div><dt>Total</dt><dd>@IndexModel.Money(row.Total, row.Currency)</dd></div>
+                                        <div><dt>Saldo</dt><dd>@IndexModel.Money(row.Balance, row.Currency)</dd></div>
+                                    </dl>
+                                    <footer class="hn-record-footer">
+                                        <a asp-page="./Details" asp-route-invoiceId="@row.Id" class="btn btn-sm btn-outline-primary">Ver factura <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                                    </footer>
+                                </article>
+                            </li>
+                        }
+                    </ul>
                 }
                 @if (Model.PageNumber > 1 || invoices.HasMore)
                 {

@@ -66,20 +66,28 @@
     }
     else
     {
-        <div class="table-responsive"><table class="table align-middle mb-0">
-            <thead><tr><th scope="col">Riesgo</th><th scope="col">Inherente</th><th scope="col">Residual</th><th scope="col">Aceptación vigente</th></tr></thead>
-            <tbody>
-                @foreach (var row in Model.Risks)
-                {
-                    var current = Model.AcceptedRevisions.GetValueOrDefault(row.Id) == row.Revision;
-                    <tr>
-                        <td><a asp-page="./Index" asp-route-tab="riesgos" asp-route-id="@row.Id" class="fw-semibold">@row.Title</a><div class="sgsi-subtle">@Model.Owner(row.OwnerUserId)</div></td>
-                        <td>@row.InherentScore</td><td>@(row.ResidualScore?.ToString() ?? "Por evaluar")</td>
-                        <td><span class="sgsi-pill @(current ? "good" : "attention")">@(current ? "Aceptada" : "Pendiente")</span></td>
-                    </tr>
-                }
-            </tbody>
-        </table></div>
+        <ul class="hn-record-grid" role="list" aria-label="Riesgos registrados">
+            @foreach (var row in Model.Risks)
+            {
+                var current = Model.AcceptedRevisions.GetValueOrDefault(row.Id) == row.Revision;
+                <li>
+                    <article class="hn-record-card">
+                        <div class="hn-record-meta">
+                            <span class="hn-record-ref">Aceptación vigente</span>
+                            <span class="badge @(current ? "text-bg-success" : "text-bg-warning")">@(current ? "Aceptada" : "Pendiente")</span>
+                        </div>
+                        <div><h3 class="hn-record-title">@row.Title</h3><p class="hn-record-subtitle">@Model.Owner(row.OwnerUserId)</p></div>
+                        <dl class="hn-record-facts">
+                            <div><dt>Inherente</dt><dd>@row.InherentScore</dd></div>
+                            <div><dt>Residual</dt><dd>@(row.ResidualScore?.ToString() ?? "Por evaluar")</dd></div>
+                        </dl>
+                        <footer class="hn-record-footer">
+                            <a class="btn btn-sm btn-outline-primary" asp-page="./Index" asp-route-tab="riesgos" asp-route-id="@row.Id">Ver evaluación <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                        </footer>
+                    </article>
+                </li>
+            }
+        </ul>
     }
 </section>
 @if (risk != null && !Model.Editing)

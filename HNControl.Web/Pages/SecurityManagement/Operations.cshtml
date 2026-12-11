@@ -155,20 +155,25 @@
                 }
                 else
                 {
-                    <ul class="sgsi-ops-list">
+                    <ul class="hn-record-grid" role="list">
                     @foreach (var row in Model.Rows)
                     {
                         var isLate = row.Status != SgsiOperationStatus.Closed && row.DueOn < Model.Today;
                         <li>
-                            <div>
-                                <div class="sgsi-ops-kicker">@KindLabel(row.Kind)</div>
-                                <a class="sgsi-ops-title" asp-page="./Operations" asp-route-id="@row.Id">@row.Title</a>
-                                <div class="small text-muted">@row.Owner</div>
-                            </div>
-                            <div class="sgsi-ops-list-meta">
-                                <span class="sgsi-ops-badge" data-status="@row.Status">@StatusLabel(row.Status)</span>
-                                <span class="small @(isLate ? "text-danger" : "text-muted")">@(isLate ? "Venció" : "Fecha límite") @row.DueOn.ToString("dd/MM/yyyy")</span>
-                            </div>
+                            <article class="hn-record-card">
+                                <div class="hn-record-meta">
+                                    <span class="hn-record-ref">@KindLabel(row.Kind)</span>
+                                    <span class="sgsi-ops-badge" data-status="@row.Status">@StatusLabel(row.Status)</span>
+                                </div>
+                                <h3 class="hn-record-title">@row.Title</h3>
+                                <dl class="hn-record-facts">
+                                    <div><dt>Responsable</dt><dd>@row.Owner</dd></div>
+                                    <div><dt>@(isLate ? "Venció" : "Fecha límite")</dt><dd class="@(isLate ? "text-danger" : null)">@row.DueOn.ToString("dd/MM/yyyy")</dd></div>
+                                </dl>
+                                <footer class="hn-record-footer">
+                                    <a class="btn btn-sm btn-outline-primary" asp-page="./Operations" asp-route-id="@row.Id">Abrir expediente <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                                </footer>
+                            </article>
                         </li>
                     }
                     </ul>

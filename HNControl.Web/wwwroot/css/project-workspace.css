@@ -205,35 +205,6 @@
 .ph-dates summary { width: fit-content; cursor: pointer; padding: .24rem 0; }
 .ph-dates > div { display: flex; flex-wrap: wrap; gap: .45rem .6rem; margin-top: .35rem; }
 
-.ph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: .7rem; }
-.ph-project {
-    display: flex;
-    flex-direction: column;
-    gap: .7rem;
-    min-width: 0;
-    border: 1px solid var(--ph-line);
-    border-radius: .7rem;
-    padding: .82rem;
-    background: #fff;
-    box-shadow: 0 2px 8px #152c4209;
-}
-.ph-project-top, .ph-project-footer { display: flex; justify-content: space-between; align-items: flex-start; gap: .45rem; }
-.ph-project-top .pw-badge { flex-shrink: 0; }
-.ph-client { color: var(--ph-muted); font-size: .75rem; font-weight: 650; overflow-wrap: anywhere; }
-.ph-client i { color: #62819e; margin-right: .15rem; }
-.ph-project h3 { margin: 0; font-size: 1rem; line-height: 1.3; font-weight: 740; overflow-wrap: anywhere; }
-.ph-project h3 a { color: var(--ph-navy); text-decoration: none; }
-.ph-project h3 a:hover { text-decoration: underline; }
-.ph-project dl { display: grid; grid-template-columns: 1fr 1fr; margin: 0; gap: .52rem; }
-.ph-project dl > div:first-child { grid-column: 1 / -1; }
-.ph-project dt { color: var(--ph-muted); font-size: .72rem; font-weight: 500; }
-.ph-project dd { margin: .085rem 0 0; color: var(--ph-navy); font-size: .84rem; font-weight: 620; overflow-wrap: anywhere; }
-.ph-project-footer { margin-top: auto; align-items: center; padding-top: .65rem; border-top: 1px solid #e7edf4; }
-.ph-open { color: #175c68; font-size: .84rem; font-weight: 700; text-decoration: none; }
-.ph-open:hover { text-decoration: underline; }
-.ph-shortcuts { display: flex; gap: .3rem; }
-.ph-shortcuts a { display: inline-grid; width: 1.9rem; height: 1.9rem; place-items: center; border: 1px solid var(--ph-line); border-radius: .4rem; color: #1d5777; text-decoration: none; }
-.ph-shortcuts a:hover { background: #e6f5f5; }
 .project-workspace .ph-badge-live { color: #214f8b; background: #e7f1ff; }
 .project-workspace .ph-badge-late { color: #865018; background: #fff1d4; }
 .ph-empty { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 1.1rem; border: 1px dashed #d0e0ee; border-radius: .75rem; background: #f8fbfd; }
