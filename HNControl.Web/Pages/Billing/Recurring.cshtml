@@ -23,7 +23,13 @@
 
     @if (Model.Error is { } error)
     {
-        <div class="alert alert-warning mb-0" role="alert">@error</div>
+        <div class="alert alert-warning mb-0" role="alert">
+            @error
+            @if (Model.SelectedClient is { } selected)
+            {
+                <a class="alert-link d-block" asp-page="/Clients/Details" asp-route-id="@selected.Id" asp-fragment="client-data">Revisar datos de facturación</a>
+            }
+        </div>
     }
 
     @if (Model.Profile is { } profile)

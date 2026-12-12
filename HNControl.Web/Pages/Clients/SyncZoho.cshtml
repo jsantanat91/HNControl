@@ -11,7 +11,10 @@
             <h1 class="h3 mb-1" id="zoho-sync-title">Sincronizar cliente con Zoho</h1>
             @if (review != null) { <div class="text-muted">@review.ClientName</div> }
         </div>
-        <a class="btn btn-outline-secondary" asp-page="./Details" asp-route-id="@Model.ClientId"><i class="bi bi-arrow-left" aria-hidden="true"></i> Volver a la ficha</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-primary" asp-page="./Edit" asp-route-id="@Model.ClientId">Editar datos</a>
+            <a class="btn btn-outline-secondary" asp-page="./Details" asp-route-id="@Model.ClientId" asp-fragment="client-data"><i class="bi bi-arrow-left" aria-hidden="true"></i> Volver a la ficha</a>
+        </div>
     </div>
     @if (Model.Error is { } error)
     {
@@ -38,6 +41,10 @@
         <dl class="row mb-3">
             <div class="col-sm-5"><dt>Organización de Zoho Books</dt><dd>@review.OrganizationId</dd></div>
             <div class="col-sm-7"><dt>Contacto</dt><dd>@(review.ContactName ?? "Nuevo contacto individual")@if (review.ContactId != null) { <span class="text-muted"> · @review.ContactId</span> }</dd></div>
+            @if (!string.IsNullOrWhiteSpace(review.ContactNumber))
+            {
+                <div class="col-sm-5"><dt>Número de cliente en Zoho</dt><dd>@review.ContactNumber</dd></div>
+            }
         </dl>
         @if (review.Provisional)
         {
@@ -47,7 +54,7 @@
         {
             <div class="table-responsive">
                 <table class="table align-middle">
-                    <thead><tr><th scope="col">Dato fiscal</th><th scope="col">En Zoho</th><th scope="col">Guardar en Zoho</th></tr></thead>
+                    <thead><tr><th scope="col">Campo</th><th scope="col">En Zoho</th><th scope="col">Guardar en Zoho</th></tr></thead>
                     <tbody>
                         @foreach (var change in review.Changes)
                         {

@@ -407,7 +407,7 @@ using (var scope = app.Services.CreateScope())
     try { await OnboardingSchema.EnsureAsync(db); }
     catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
     {
-        app.Logger.LogWarning("El flujo comercial requiere aplicar como propietario los scripts de OnboardingSchema, incluidos Sql/20261210_zoho_*.sql. {Message}", ex.MessageText);
+        app.Logger.LogWarning("El flujo comercial requiere aplicar como propietario los scripts de OnboardingSchema, incluido Sql/20261212_zoho_client_billing_profile.sql. {Message}", ex.MessageText);
     }
     try { await SgsiSchema.EnsureAsync(db); }
     catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)

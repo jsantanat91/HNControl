@@ -40,6 +40,7 @@ public class CreateModel : PageModel
 
     [BindProperty] public InputModel Input { get; set; } = new();
     public string? Error { get; set; }
+    public bool CanReviewZoho { get; private set; }
 
     public class InputModel
     {
@@ -90,6 +91,8 @@ public class CreateModel : PageModel
         [MaxLength(4)]
         public string CfdiUseCodeDefault { get; set; } = "G03";
 
+        public ClientBillingProfile Zoho { get; set; } = new();
+
         [MaxLength(64)]
         public string? OwnerUserId { get; set; }
     }
@@ -101,7 +104,7 @@ public class CreateModel : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(bool reviewZoho = false)
     {
         if (!await CanEditAsync()) return Forbid();
         await LoadOwnerItemsAsync();
@@ -136,11 +139,12 @@ public class CreateModel : PageModel
             CreatedAt = DateTime.UtcNow
         };
 
+        Input.Zoho.Save(client);
         _db.Clients.Add(client);
         await _db.SaveChangesAsync();
         await _portalAccess.EnsureForClientAsync(client.Id, userId, forceResetPassword: false);
 
-        return RedirectToPage("/Clients/Details", new { id = client.Id });
+        return RedirectToPage(reviewZoho && CanReviewZoho ? "/Clients/SyncZoho" : "/Clients/Details", new { id = client.Id });
     }
 
     private async Task<bool> CanEditAsync()
@@ -152,6 +156,9 @@ public class CreateModel : PageModel
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
         var isGlobalAdmin = AppRoles.IsGlobalAdmin(User);
+        CanReviewZoho = isGlobalAdmin || (await _actions.HasActionAsync(User, AppActions.BillingViewAll)
+            && (await _actions.HasActionAsync(User, AppActions.ClientsView) ||
+                await _actions.HasActionAsync(User, AppActions.ClientsViewOwn)));
         var users = _db.EmployeeProfiles
             .AsNoTracking()
             .Where(x => x.IsActive);

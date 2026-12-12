@@ -17,6 +17,8 @@ Una conexión guardada desde Control tiene prioridad sobre las credenciales del 
 
 Usa **Clientes → Ver ficha → Datos y facturación → Sincronizar con Zoho**. El botón también aparece en **Propuestas → Nueva estimación** al elegir el cliente, cuando tu cuenta tiene permisos para sincronizar. Con RFC propio, Control busca una cuenta activa con el mismo RFC en la organización configurada. Revisa el contacto que se reutilizará, los datos que cambiarán o el alta propuesta y confirma. Si aparecen cuentas con el mismo RFC, resuelve la duplicidad en Zoho y vuelve a intentar.
 
+En **Clientes → Editar ficha → Datos para Zoho Books**, captura el nombre fiscal exacto, el nombre para mostrar, las partes del domicilio de facturación, el tratamiento de IVA y los datos del contacto. **Guardar y revisar en Zoho** guarda la ficha en Control y abre la comparación antes de escribir en Zoho. Puedes definir idioma y plazo de pago. Zoho asigna el número al dar de alta y conserva el número de la cuenta vinculada. Si el correo de facturación es distinto, se vincula como persona de contacto dentro del mismo cliente.
+
 Si el RFC está vacío o es genérico, puedes vincular un contacto exclusivo del cliente y cotizar como **Provisional**. La estimación queda ligada a ese contacto y su conversión a factura en Control requiere una estimación nueva. Cuando recibas la información fiscal, guárdala en **Clientes**, confirma nuevamente **Sincronizar con Zoho** y genera una estimación con la cuenta fiscal verificada. Las estimaciones previas conservan su registro.
 
 Una prueba de conexión comprueba la lectura. Si la sincronización solicita permisos adicionales, renueva el token con `ZohoBooks.contacts.CREATE` y `ZohoBooks.contacts.UPDATE`. [Permisos de la API de contactos](https://www.zoho.com/books/api/v3/contacts/)
@@ -46,6 +48,8 @@ Para una ejecución fuera de Docker, usa las claves equivalentes `ZohoBooks:Data
 ## Facturación
 
 **Nueva factura** crea un borrador para un cliente con RFC verificado. **Convertir a factura** desde una estimación aceptada de Zoho conserva el vínculo y prepara el borrador. Retenciones y cargos con tratamiento fiscal especial se revisan en Zoho Books. Si el total o la moneda del borrador difieren de la estimación, el detalle solicita corregirlos antes del timbrado. El PDF está disponible desde el detalle. El XML original se habilita cuando Zoho devuelve el UUID confirmado. [API de facturas](https://www.zoho.com/books/api/v3/invoices/)
+
+Antes de crear una factura, verifica que el nombre fiscal, el código postal, el país, el régimen y el tratamiento de IVA correspondan a la cuenta de Zoho. El borrador asocia el correo de facturación cuando se identifica su persona de contacto. Si la ficha tiene plazo de pago y se deja vacío el vencimiento, se usa el plazo de la ficha.
 
 **Timbrar CFDI** usa la solicitud de validación fiscal que también utiliza HN Store. **Actualizar estado** vuelve a consultar el UUID y el estado de envío directamente en Zoho. Cuando el timbrado está confirmado, puedes revisar los destinatarios y confirmar **Enviar factura**. Si Zoho no confirma una solicitud, el registro evita repetirla y permite comprobar el resultado en el proveedor. La disponibilidad de la validación depende de la organización mexicana, el PAC y los datos fiscales. [Facturación electrónica en Zoho Books México](https://www.zoho.com/es-mx/books/help/e-invoicing/)
 

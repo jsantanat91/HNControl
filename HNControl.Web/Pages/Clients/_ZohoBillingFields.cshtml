@@ -1,0 +1,80 @@
+@model ClientBillingProfile
+<section class="hn-form-section" aria-labelledby="zoho-profile-heading">
+    <header class="hn-form-section-heading">
+        <span>
+            <span class="hn-form-section-title" id="zoho-profile-heading" role="heading" aria-level="2">Datos para Zoho Books</span>
+            <span class="hn-form-section-hint">Completa el nombre fiscal y el domicilio tal como los confirmó el cliente. Desde la ficha puedes revisar y enviar los cambios a Zoho.</span>
+        </span>
+    </header>
+    <div class="row g-3 hn-form-section-fields">
+        <div class="col-md-6">
+            <label class="form-label" asp-for="LegalName">Nombre fiscal registrado</label>
+            <input class="form-control" asp-for="LegalName" placeholder="Usa la razón social de la ficha si coincide" />
+            <span asp-validation-for="LegalName" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" asp-for="DisplayName">Nombre para mostrar en Zoho</label>
+            <input class="form-control" asp-for="DisplayName" />
+            <span asp-validation-for="DisplayName" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" asp-for="FirstName">Nombre(s) del contacto principal</label>
+            <input class="form-control" asp-for="FirstName" autocomplete="off" />
+            <span asp-validation-for="FirstName" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" asp-for="LastName">Apellidos del contacto principal</label>
+            <input class="form-control" asp-for="LastName" autocomplete="off" />
+            <span asp-validation-for="LastName" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" asp-for="Mobile">Móvil del contacto</label>
+            <input class="form-control" asp-for="Mobile" type="tel" />
+            <span asp-validation-for="Mobile" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" asp-for="Street2">Complemento del domicilio fiscal</label>
+            <input class="form-control" asp-for="Street2" placeholder="Colonia, interior o referencias" />
+            <span asp-validation-for="Street2" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" asp-for="City">Ciudad o municipio fiscal</label>
+            <input class="form-control" asp-for="City" />
+            <span asp-validation-for="City" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" asp-for="State">Estado fiscal</label>
+            <input class="form-control" asp-for="State" />
+            <span asp-validation-for="State" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" asp-for="Country">País o región fiscal</label>
+            <input class="form-control" asp-for="Country" placeholder="México para RFC propio" />
+            <span asp-validation-for="Country" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" asp-for="TaxTreatment">Tratamiento del IVA</label>
+            <select class="form-select" asp-for="TaxTreatment">
+                <option value="">Usar tratamiento de la cuenta Zoho</option>
+                <option value="home_country_mexico">Dentro de México</option>
+                <option value="border_region_mexico">Región fronteriza de México</option>
+            </select>
+            <span asp-validation-for="TaxTreatment" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" asp-for="Language">Idioma del cliente en Zoho</label>
+            <select class="form-select" asp-for="Language">
+                <option value="">Usar idioma de la cuenta Zoho</option>
+                <option value="es">Español</option>
+                <option value="en">Inglés</option>
+            </select>
+            <span asp-validation-for="Language" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" asp-for="PaymentDays">Plazo de pago en días</label>
+            <input class="form-control" asp-for="PaymentDays" type="number" min="0" max="365" placeholder="Usar plazo de Zoho" />
+            <div class="form-text">Captura 0 para pago a la recepción.</div>
+            <span asp-validation-for="PaymentDays" class="text-danger small"></span>
+        </div>
+    </div>
+</section>

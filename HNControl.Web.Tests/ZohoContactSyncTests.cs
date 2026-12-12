@@ -109,6 +109,52 @@ internal static class ZohoContactSyncTests
         check(fixture.Creates == 1 && fixture.Updates == 2 && fixture.Contacts["901"]["tax_reg_no"]!.GetValue<string>() == draft.Rfc &&
             await db.Set<ZohoClientBinding>().AsNoTracking().AnyAsync(x => x.ClientId == draft.Id && x.ContactId == "901" && !x.IsProvisional, ct) &&
             !fixture.RequestedOutsideContacts, "Actualizar un provisional mantiene el ID y no llama facturas, CFDI ni correo.");
+
+        var account = fixture.Contacts["101"];
+        account["contact_number"] = "HNI-C-DEMO";
+        account["contact_persons"] = new JsonArray(
+            new JsonObject { ["contact_person_id"] = "301", ["first_name"] = "Inicial", ["email"] = client.Email, ["is_primary_contact"] = true, ["enable_portal"] = true },
+            new JsonObject { ["contact_person_id"] = "302", ["first_name"] = "Conservar", ["email"] = "otro@example.test" });
+        client.FiscalAddress = "Calle fiscal 28";
+        client.BillingEmail = "cuentas@example.test";
+        client.Phone = "5512345678";
+        var profile = new ClientBillingProfile
+        {
+            DisplayName = "Empresa comercial de prueba", LegalName = "EMPRESA LEGAL DE PRUEBA",
+            FirstName = "Ana María", LastName = "Ríos Campo", Mobile = "5500001234",
+            Street2 = "Interior 4", City = "Naucalpan", State = "Estado de México", Country = "México",
+            TaxTreatment = "border_region_mexico", Language = "es", PaymentDays = 15
+        };
+        profile.Save(client);
+        await db.SaveChangesAsync(ct);
+        preview = await service.PrepareAsync(admin, client.Id, ct);
+        check(preview is { Mode: "update", ContactId: "101", ContactNumber: "HNI-C-DEMO" }
+            && preview.Changes.Any(x => x.Field == "Apellidos" && x.After == "Ríos Campo")
+            && preview.Changes.Any(x => x.Field == "Ciudad fiscal" && x.After == "Naucalpan")
+            && preview.Changes.Any(x => x.Field == "Contacto de facturación" && x.After == client.BillingEmail),
+            "La revisión muestra el perfil fiscal y de contacto sobre el número de cliente existente.");
+        await service.ApplyAsync(admin, client.Id, preview.Signature, true, ct);
+        var syncedPeople = (JsonArray)account["contact_persons"]!;
+        check(account["contact_name"]!.GetValue<string>() == profile.DisplayName
+            && account["legal_name"]!.GetValue<string>() == profile.LegalName
+            && account["tax_treatment"]!.GetValue<string>() == profile.TaxTreatment
+            && account["billing_address"]!["address"]!.GetValue<string>() == client.FiscalAddress
+            && account["billing_address"]!["street2"]!.GetValue<string>() == profile.Street2
+            && account["billing_address"]!["state"]!.GetValue<string>() == profile.State
+            && account["billing_address"]!["country"]!.GetValue<string>() == "Mexico"
+            && account["payment_terms"]!.GetValue<int>() == 15
+            && account["language_code"]!.GetValue<string>() == "es"
+            && account["contact_number"]!.GetValue<string>() == "HNI-C-DEMO"
+            && account["currency_id"]!.GetValue<string>() == "121",
+            "Zoho recibe nombre de visualización, nombre fiscal, domicilio, idioma y plazo con la misma moneda y numeración.");
+        check(syncedPeople.Count == 3 && syncedPeople[0]!["last_name"]!.GetValue<string>() == profile.LastName
+            && syncedPeople[0]!["mobile"]!.GetValue<string>() == profile.Mobile
+            && syncedPeople[0]!["enable_portal"]!.GetValue<bool>()
+            && syncedPeople[1]!["first_name"]!.GetValue<string>() == "Conservar"
+            && syncedPeople[2]!["email"]!.GetValue<string>() == client.BillingEmail
+            && (await service.PrepareAsync(admin, client.Id, ct)).Mode == "link"
+            && !fixture.RequestedOutsideContacts,
+            "La actualización conserva contactos y acceso existentes y una segunda revisión no duplica el destinatario fiscal.");
     }
 
     private sealed class NoAccess : IActionAccessService
@@ -156,6 +202,22 @@ internal static class ZohoContactSyncTests
                 throw new InvalidOperationException("El flujo sólo admite contactos de la organización verificada.");
             }
             ContactCalls++;
+            if (url.AbsolutePath == "/books/v3/contacts/contactpersons" && request.Method == HttpMethod.Post)
+            {
+                var person = (JsonObject)JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!;
+                var parent = Contacts[person["contact_id"]!.GetValue<string>()];
+                var people = (JsonArray)parent["contact_persons"]!;
+                person["contact_person_id"] = "303";
+                people.Add(person);
+                return Reply(new { code = 0, contact_person = person });
+            }
+            if (url.AbsolutePath == "/books/v3/contacts/contactpersons/301" && request.Method == HttpMethod.Put)
+            {
+                var person = Contacts["101"]["contact_persons"]![0]!;
+                var changes = (JsonObject)JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!;
+                foreach (var item in changes) person[item.Key] = item.Value?.DeepClone();
+                return Reply(new { code = 0, contact_person = person });
+            }
             if (request.Method == HttpMethod.Get && url.AbsolutePath == "/books/v3/contacts")
             {
                 var rows = Contacts.Select(pair =>

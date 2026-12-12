@@ -195,9 +195,12 @@ public sealed class RecurringModel(ApplicationDbContext db, IActionAccessService
             ?? throw new InvalidOperationException("Selecciona un cliente activo de HN Control.");
         if (CustomerId is null)
         {
-            var previous = RecentProfiles.Select(x => new ZohoCustomerReference(x.OrganizationId, x.DataCenter, x.CustomerId)).ToArray();
+            var known = await db.Set<ZohoClientBinding>().AsNoTracking()
+                .Where(x => x.ClientId == SelectedClient.Id && !x.IsProvisional && x.ContactId != null)
+                .Select(x => new ZohoCustomerReference(x.OrganizationId, x.DataCenter, x.ContactId!)).ToListAsync(ct);
+            known.AddRange(RecentProfiles.Select(x => new ZohoCustomerReference(x.OrganizationId, x.DataCenter, x.CustomerId)));
             CustomerMatches = await zoho.FindCustomersByRfcAsync(SelectedClient.Rfc, Search,
-                SelectedClient.BillingEmail ?? SelectedClient.Email, SelectedClient.Name, previous, ct);
+                SelectedClient.BillingEmail ?? SelectedClient.Email, SelectedClient.Name, known, ct);
             return null;
         }
 
@@ -217,7 +220,7 @@ public sealed class RecurringModel(ApplicationDbContext db, IActionAccessService
         var fiscal = ZohoBooksEstimates.RequireInvoiceFiscalProfile(account, SelectedClient);
         Recipients = fiscal.ContactPeople.Where(x => x.Value.Count == 1).Select(x => x.Key).Order().ToArray();
         if (Recipients.Count == 0)
-            throw new InvalidOperationException("Agrega un contacto con correo único a la ficha del cliente en Zoho Books para asociarlo al perfil.");
+            throw new InvalidOperationException("Completa el correo de facturación en la ficha del cliente y usa Sincronizar con Zoho para asociarlo al perfil mensual.");
         Taxes = await zoho.GetInvoiceTaxesAsync(connection, ct);
         if (populateInput)
         {
@@ -227,7 +230,8 @@ public sealed class RecurringModel(ApplicationDbContext db, IActionAccessService
             {
                 OrganizationId = connection.OrganizationId, DataCenter = connection.DataCenter,
                 Name = source is null ? "" : $"Mensual · {source.Number}",
-                CfdiUse = baseUsage ?? SelectedClient.CfdiUseCodeDefault ?? "", PaymentTerms = source?.PaymentTerms ?? 0,
+                CfdiUse = baseUsage ?? SelectedClient.CfdiUseCodeDefault ?? "",
+                PaymentTerms = source?.PaymentTerms ?? ClientBillingProfile.Read(SelectedClient).PaymentDays ?? 0,
                 AllowPartialPayments = source?.PartialPayments?.ToString().ToLowerInvariant() ?? "",
                 Start = new DateOnly(MinimumStart.Year, MinimumStart.Month, 1).AddMonths(MinimumStart.Day == 1 ? 0 : 1),
                 Recipient = Recipients.FirstOrDefault(x => source?.Emails.Contains(x, StringComparer.OrdinalIgnoreCase) == true)

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using HNControl.Web.Models;
 
 namespace HNControl.Web.Services;
@@ -13,24 +12,28 @@ public sealed partial class ZohoBooksEstimates
     internal const string ProvisionalContactRfc = "XAXX010101000";
     internal const string ForeignProvisionalContactRfc = "XEXX010101000";
     private static readonly string[] ContactBillingAddressFields =
-        ["attention", "address", "street2", "city", "state", "state_code", "country", "fax", "phone"];
+        ["attention", "address", "street2", "city", "state", "state_code", "zip", "country", "fax", "phone"];
 
-    internal sealed record ContactSyncProfile(string Rfc, string LegalName, string PostalCode, string RegimeCode, string RegimeValue);
+    internal sealed record ContactSyncProfile(string Rfc, string LegalName, string PostalCode, string RegimeCode, string RegimeValue, string? TaxTreatment);
     internal sealed record ContactSyncTarget(string Id, string DisplayName, string Rfc, string FiscalName, string TaxRegime,
-        string TaxTreatment, string PostalCode, string Modified, bool Active, bool Generic, IReadOnlyDictionary<string, string> BillingAddress);
+        string TaxTreatment, string PostalCode, string Modified, bool Active, bool Generic, IReadOnlyDictionary<string, string> BillingAddress,
+        string ContactNumber, string Language, string PaymentDays, string ContactKind, string Email, IReadOnlyList<SyncPerson> People);
     internal sealed record ContactCatalogResult(string? FiscalId, string? MarkerId, bool Ambiguous);
 
     internal static ContactSyncProfile ReadContactSyncProfile(Client client)
     {
         var rfc = RequireUniqueRfc(client.Rfc);
-        var legal = client.Name.Trim();
+        var input = ClientBillingProfile.Read(client);
+        var legal = input.FiscalName(client);
         var zip = client.FiscalZipCode?.Trim() ?? "";
         var regime = client.FiscalRegimeCode?.Trim() ?? "";
         if (legal.Length is < 1 or > 200 || legal.Any(char.IsControl) || IsGenericContactName(legal))
             throw new InvalidOperationException("Captura el nombre fiscal individual registrado para este RFC.");
-        if (!Regex.IsMatch(zip, @"\A[0-9]{5}\z", RegexOptions.CultureInvariant) || !InvoiceTaxRegimes.TryGetValue(regime, out var taxRegime))
+        if (!IsFiscalZip(zip) || !InvoiceTaxRegimes.TryGetValue(regime, out var taxRegime))
             throw new InvalidOperationException("Completa el código postal fiscal y el régimen SAT en la ficha de HN Control.");
-        return new(rfc, legal, zip, regime, taxRegime);
+        if (ClientBillingProfile.Value(input.Country) is { } country && !IsMexico(country))
+            throw new InvalidOperationException("Para un RFC propio de México, selecciona México como país del domicilio fiscal.");
+        return new(rfc, legal, zip, regime, taxRegime, input.TaxTreatment);
     }
 
     internal async Task<ContactCatalogResult> InspectContactCatalogAsync(ZohoBooksCredentials settings, ContactSyncProfile? profile,
@@ -122,7 +125,9 @@ public sealed partial class ZohoBooksEstimates
         return new(id, name, LevantamientoSurveyService.NormalizeId(ReadValue(raw, "tax_reg_no")), fiscal.LegalName,
             fiscal.TaxRegime, fiscal.TaxTreatment, fiscal.PostalCode, ReadValue(raw, "last_modified_time"),
             ReadValue(raw, "status").Equals("active", StringComparison.OrdinalIgnoreCase),
-            IsGenericContactName(name) || IsGenericContactName(company) || IsGenericContactName(fiscal.LegalName), address);
+            IsGenericContactName(name) || IsGenericContactName(company) || IsGenericContactName(fiscal.LegalName), address,
+            ReadValue(raw, "contact_number"), ReadValue(raw, "language_code"), ReadValue(raw, "payment_terms"),
+            ReadValue(raw, "customer_sub_type"), ReadValue(raw, "email").Trim(), ReadSyncPeople(raw));
     }
 
     internal static void RequireContactForSync(ContactSyncTarget contact, ContactSyncProfile profile)
@@ -140,33 +145,12 @@ public sealed partial class ZohoBooksEstimates
     internal static bool SameContactRegime(ContactSyncTarget contact, ContactSyncProfile profile) =>
         contact.TaxRegime == profile.RegimeCode || contact.TaxRegime == profile.RegimeValue;
 
-    internal async Task WriteContactFiscalProfileAsync(ZohoBooksCredentials settings, ContactSyncTarget target,
-        ContactSyncProfile profile, bool upgrade, string marker, CancellationToken ct)
-    {
-        if (upgrade) RequireProvisionalContact(target, marker);
-        else RequireContactForSync(target, profile);
-        var payload = new Dictionary<string, object>(StringComparer.Ordinal)
-        {
-            ["contact_name"] = target.DisplayName, ["contact_type"] = "customer", ["tax_reg_no"] = profile.Rfc,
-            ["tax_treatment"] = upgrade && target.TaxTreatment == "non_mexico" ? "home_country_mexico" : target.TaxTreatment
-        };
-        if (target.FiscalName != profile.LegalName) payload["legal_name"] = profile.LegalName;
-        if (!SameContactRegime(target, profile)) payload["tax_regime"] = profile.RegimeValue;
-        if (target.PostalCode != profile.PostalCode)
-        {
-            var address = new Dictionary<string, string>(target.BillingAddress, StringComparer.Ordinal) { ["zip"] = profile.PostalCode };
-            payload["billing_address"] = address;
-        }
-        if (!upgrade && payload.Count == 4) return;
-        await WriteZohoJsonAsync(settings, $"contacts/{target.Id}", payload, ct, "ZohoBooks.contacts.UPDATE", HttpMethod.Put);
-    }
-
     internal static bool HasContactMarker(string value, string marker) => value.EndsWith($" [{marker}]", StringComparison.Ordinal);
     internal static bool CanUseContactPreliminaryRfc(string? rfc) => string.IsNullOrWhiteSpace(rfc) ||
         LevantamientoSurveyService.NormalizeId(rfc) is ProvisionalContactRfc or ForeignProvisionalContactRfc;
 
     private static bool IsProvisionalContactTax(string rfc, string treatment) => (rfc, treatment) is
-        ("" or ProvisionalContactRfc, "home_country_mexico") or (ForeignProvisionalContactRfc, "non_mexico");
+        ("" or ProvisionalContactRfc, "home_country_mexico" or "border_region_mexico") or (ForeignProvisionalContactRfc, "non_mexico");
 
     internal static void RequireProvisionalContact(ContactSyncTarget target, string marker)
     {
@@ -188,35 +172,10 @@ public sealed partial class ZohoBooksEstimates
         return account;
     }
 
-    internal async Task<string> CreateContactForSyncAsync(ZohoBooksCredentials settings, Client client, ContactSyncProfile? profile,
-        string marker, string? email, CancellationToken ct)
+    internal async Task<string> CreateContactForSyncAsync(ZohoBooksCredentials settings, ContactWrite write, string marker,
+        CancellationToken ct)
     {
-        var displayName = LevantamientoSurveyService.Clip(client.Name.Trim(), 62) + $" [{marker}]";
-        var foreign = profile == null && LevantamientoSurveyService.NormalizeId(client.Rfc) == ForeignProvisionalContactRfc;
-        var payload = new Dictionary<string, object>(StringComparer.Ordinal)
-        {
-            ["contact_name"] = displayName,
-            ["contact_type"] = "customer",
-            ["customer_sub_type"] = client.Type == ClientType.Fisica ? "individual" : "business",
-            ["tax_treatment"] = foreign ? "non_mexico" : "home_country_mexico",
-            ["tax_reg_no"] = profile?.Rfc ?? (foreign ? ForeignProvisionalContactRfc : ProvisionalContactRfc)
-        };
-        if (client.Type == ClientType.Moral) payload["company_name"] = LevantamientoSurveyService.Clip(client.Name, 100);
-        if (profile != null)
-        {
-            payload["legal_name"] = profile.LegalName;
-            payload["tax_regime"] = profile.RegimeValue;
-            payload["billing_address"] = new { zip = profile.PostalCode };
-        }
-        if (email != null)
-        {
-            var primary = string.IsNullOrWhiteSpace(client.ContactName) ? client.Name : client.ContactName;
-            payload["contact_persons"] = new[]
-            {
-                new { first_name = LevantamientoSurveyService.Clip(primary, 100), email, is_primary_contact = true, enable_portal = false }
-            };
-        }
-        var response = await WriteZohoJsonAsync(settings, "contacts", payload, ct, "ZohoBooks.contacts.CREATE");
+        var response = await WriteZohoJsonAsync(settings, "contacts", write.Fields, ct, "ZohoBooks.contacts.CREATE");
         if (!response.TryGetProperty("contact", out var raw) || !ZohoBooksCredentials.IsNumericId(ReadValue(raw, "contact_id")) ||
             !HasContactMarker(ReadValue(raw, "contact_name"), marker))
             throw new ZohoMutationException("Zoho recibió la creación. Vuelve a consultar el cliente para recuperar el contacto.", true);

@@ -34,6 +34,7 @@ public class EditModel : PageModel
 
     [BindProperty] public InputModel? Input { get; set; }
     public string? Error { get; set; }
+    public bool CanReviewZoho { get; private set; }
 
     public class InputModel
     {
@@ -87,6 +88,8 @@ public class EditModel : PageModel
         [MaxLength(4)]
         public string CfdiUseCodeDefault { get; set; } = "G03";
 
+        public ClientBillingProfile? Zoho { get; set; }
+
         [MaxLength(64)]
         public string? OwnerUserId { get; set; }
     }
@@ -124,14 +127,17 @@ public class EditModel : PageModel
             FiscalZipCode = client.FiscalZipCode ?? "",
             FiscalRegimeCode = client.FiscalRegimeCode ?? "601",
             CfdiUseCodeDefault = client.CfdiUseCodeDefault ?? "G03",
+            Zoho = ClientBillingProfile.Read(client),
             OwnerUserId = client.OwnerUserId
         };
         await LoadOwnerItemsAsync(Input.OwnerUserId);
+        CanReviewZoho = client.IsActive && !client.IsTemporaryLead &&
+            (AppRoles.IsGlobalAdmin(User) || await _actions.HasActionAsync(User, AppActions.BillingViewAll));
 
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(bool reviewZoho = false)
     {
         if (Input == null) return NotFound();
         if (!await CanEditAsync()) return Forbid();
@@ -141,12 +147,13 @@ public class EditModel : PageModel
         var canViewOwn = AppRoles.IsGlobalAdmin(User) || await _actions.HasActionAsync(User, AppActions.ClientsViewOwn);
 
         await LoadOwnerItemsAsync(Input.OwnerUserId);
-        if (!ModelState.IsValid) return Page();
-
         var client = await _db.Clients.FirstOrDefaultAsync(c => c.Id == Input.Id);
         if (client == null) return NotFound();
         if (!canViewAll && (!canViewOwn || !string.Equals(client.OwnerUserId, userId, StringComparison.OrdinalIgnoreCase)))
             return Forbid();
+        CanReviewZoho = client.IsActive && !client.IsTemporaryLead &&
+            (AppRoles.IsGlobalAdmin(User) || await _actions.HasActionAsync(User, AppActions.BillingViewAll));
+        if (!ModelState.IsValid) return Page();
 
         client.Type = (ClientType)Input.Kind;
         client.Name = Input.Name.Trim();
@@ -164,12 +171,13 @@ public class EditModel : PageModel
         client.FiscalZipCode = (Input.FiscalZipCode ?? "").Trim();
         client.FiscalRegimeCode = (Input.FiscalRegimeCode ?? "").Trim().ToUpperInvariant();
         client.CfdiUseCodeDefault = (Input.CfdiUseCodeDefault ?? "").Trim().ToUpperInvariant();
+        Input.Zoho?.Save(client);
         client.OwnerUserId = AppRoles.IsGlobalAdmin(User)
             ? (Input.OwnerUserId ?? "").Trim()
             : userId;
 
         await _db.SaveChangesAsync();
-        return RedirectToPage("/Clients/Details", new { id = client.Id });
+        return RedirectToPage(reviewZoho && CanReviewZoho ? "/Clients/SyncZoho" : "/Clients/Details", new { id = client.Id });
     }
 
     private async Task<bool> CanEditAsync()

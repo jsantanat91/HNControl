@@ -32,7 +32,10 @@ public sealed class ZohoInvoiceDraftLine
 }
 
 internal sealed record ZohoInvoiceFiscalProfile(string LegalName, string TaxRegime, string PostalCode, string TaxTreatment,
-    IReadOnlyDictionary<string, IReadOnlyList<string>> ContactPeople);
+    IReadOnlyDictionary<string, IReadOnlyList<string>> ContactPeople)
+{
+    public string Country { get; init; } = "";
+}
 
 public sealed record ZohoInvoiceTax(string Id, string Name, decimal Rate);
 public sealed record ZohoInvoiceCatalogItem(string Id, string Name, decimal? Rate, string ProductCode, string UnitCode, string TaxId);
@@ -112,22 +115,34 @@ public sealed partial class ZohoBooksEstimates
         }
         return new(ReadValue(contact, "legal_name").Trim(), ReadValue(contact, "tax_regime"), postalCode,
             ReadValue(contact, "tax_treatment"), people.GroupBy(p => p.Email, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(p => p.Id).Distinct().ToList(), StringComparer.OrdinalIgnoreCase));
+                .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(p => p.Id).Distinct().ToList(), StringComparer.OrdinalIgnoreCase))
+        {
+            Country = address.ValueKind == JsonValueKind.Object ? ReadValue(address, "country").Trim() : ""
+        };
     }
 
     internal static ZohoInvoiceFiscalProfile RequireInvoiceFiscalProfile(ZohoCustomerAccount customer, Client client)
     {
         var p = customer.FiscalProfile;
-        var zip = client.FiscalZipCode?.Trim() ?? "";
-        var regime = client.FiscalRegimeCode?.Trim() ?? "";
-        if (!Regex.IsMatch(zip, @"\A[0-9]{5}\z", RegexOptions.CultureInvariant) || !InvoiceTaxRegimes.TryGetValue(regime, out var taxRegime))
-            throw new InvalidOperationException("Completa el código postal y el régimen fiscal en la ficha del cliente de HN Control.");
-        if (p.LegalName.Length == 0 || !string.Equals(p.LegalName, client.Name.Trim(), StringComparison.OrdinalIgnoreCase)
-            || p.PostalCode != zip || (p.TaxRegime != regime && p.TaxRegime != taxRegime))
-            throw new InvalidOperationException("El nombre fiscal, código postal y régimen deben coincidir en HN Control y Zoho Books. Verifica la ficha fiscal antes de continuar.");
-        if (p.TaxTreatment is not ("home_country_mexico" or "border_region_mexico"))
-            throw new InvalidOperationException("Verifica el tratamiento fiscal mexicano en la ficha del cliente de Zoho Books.");
+        var profile = ReadContactSyncProfile(client);
+        if (!string.Equals(p.LegalName, profile.LegalName, StringComparison.OrdinalIgnoreCase)
+            || p.PostalCode != profile.PostalCode || (p.TaxRegime != profile.RegimeCode && p.TaxRegime != profile.RegimeValue)
+            || (p.Country.Length > 0 || client.ZohoBillingProfileJson != null) && !IsMexico(p.Country)
+            || p.TaxTreatment is not ("home_country_mexico" or "border_region_mexico")
+            || profile.TaxTreatment != null && p.TaxTreatment != profile.TaxTreatment)
+            throw new InvalidOperationException("El nombre fiscal, código postal, país, régimen y tratamiento de IVA deben coincidir. Revisa la ficha y usa Sincronizar con Zoho.");
         return p;
+    }
+
+    internal static string? InvoiceRecipientId(ZohoCustomerAccount account, Client client)
+    {
+        var billingEmail = ClientBillingProfile.Value(client.BillingEmail);
+        if (billingEmail == null) return null;
+        if (account.FiscalProfile.ContactPeople.TryGetValue(billingEmail, out var ids) && ids.Count == 1)
+            return ids[0];
+        if (client.ZohoBillingProfileJson == null || string.Equals(account.Customer.Email, billingEmail, StringComparison.OrdinalIgnoreCase))
+            return null;
+        throw new InvalidOperationException("Sincroniza el correo de facturación desde la ficha del cliente. Zoho debe identificar un único contacto para ese correo.");
     }
 
     internal async Task<IReadOnlyList<ZohoInvoiceTax>> GetInvoiceTaxesAsync(ZohoBooksCredentials account, CancellationToken ct)
@@ -204,15 +219,18 @@ public sealed partial class ZohoBooksEstimates
 
     internal async Task<InvoiceSummary> CreateInvoiceDraftAsync(ZohoCustomerAccount account, ZohoInvoiceFiscalProfile fiscal,
         InvoiceCreationRequest draft, IReadOnlyList<ZohoInvoicePayloadLine> lines, string cfdiUsage,
-        ZohoInvoiceDraftOperation operation, ZohoInvoiceEstimateCharges? charges, CancellationToken ct)
+        ZohoInvoiceDraftOperation operation, ZohoInvoiceEstimateCharges? charges, string? recipientId, int? paymentDays,
+        CancellationToken ct)
     {
         var endpoint = lines.Any(x => x.item_id == null) ? "invoices?send=false&is_quick_create=true" : "invoices?send=false";
         var result = await WriteZohoJsonAsync(account.Connection, endpoint, new
         {
             customer_id = account.Customer.Id,
+            contact_persons = recipientId == null ? null : new[] { recipientId },
             currency_id = OptionalId(account.CurrencyId),
             date = draft.IssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             due_date = draft.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            payment_terms = paymentDays,
             reference_number = operation.Reference,
             invoiced_estimate_id = operation.EstimateId,
             tax_treatment = fiscal.TaxTreatment,

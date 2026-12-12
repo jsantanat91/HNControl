@@ -68,6 +68,7 @@
                 <div>
                     <h2 class="h5 mb-1">@client.Name</h2>
                     <p class="text-secondary mb-0">RFC @(client.Rfc ?? "pendiente") · CP fiscal @(client.FiscalZipCode ?? "pendiente") · Régimen @(client.FiscalRegimeCode ?? "pendiente")</p>
+                    <a class="small" asp-page="/Clients/Details" asp-route-id="@client.Id" asp-fragment="client-data">Revisar datos de facturación</a>
                 </div>
                 @if (Model.EstimateNumber != null)
                 {
@@ -90,7 +91,7 @@
                 </form>
                 @if (Model.CustomerOptions.Count == 0)
                 {
-                    <p class="small text-secondary mt-2 mb-0">Selecciona una cuenta activa de Zoho Books con el mismo RFC para continuar.</p>
+                    <p class="small text-secondary mt-2 mb-0">Vincula una cuenta activa con el mismo RFC desde Datos y facturación del cliente.</p>
                 }
             }
         </section>
@@ -132,6 +133,7 @@
                     <div class="col-sm-6 col-lg-4">
                         <label asp-for="Draft.DueDate" class="form-label">Vencimiento (opcional)</label>
                         <input asp-for="Draft.DueDate" type="date" class="form-control" />
+                        <p class="form-text mb-0">Al dejarlo vacío se utiliza el plazo de pago del cliente.</p>
                     </div>
                     <div class="col-lg-4 align-self-end">
                         @if (Model.HasEstimate)

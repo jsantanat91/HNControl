@@ -129,6 +129,29 @@ internal static class ZohoInvoiceDraftTests
         var differentAmount = new ZohoBooksEstimates.InvoiceSummary("902", "F-902", client.Name, "draft", "MXN", null, null, 2950, 2950);
         check(ZohoInvoiceDraftWorkflow.EstimateTotalMismatch(estimateInvoice, differentAmount),
             "Facturar estimación: detecta diferencias en el total confirmado por Zoho");
+
+        client.BillingEmail = "cuentas@example.test";
+        new ClientBillingProfile { LegalName = "RAZON FISCAL CONFIRMADA", Country = "México", PaymentDays = 15 }.Save(client);
+        await db.SaveChangesAsync(ct);
+        CreateModel WithProfile()
+        {
+            var form = Form();
+            form.Draft.Notes = "Perfil fiscal actualizado";
+            return form;
+        }
+        check(await WithProfile().OnPostAsync(ct) is PageResult && fixture.PostCount == 2,
+            "Factura: requiere sincronizar el nombre y país fiscales editados antes de crear el borrador");
+        fixture.FiscalName = "RAZON FISCAL CONFIRMADA";
+        fixture.FiscalCountry = "Mexico";
+        check(await WithProfile().OnPostAsync(ct) is PageResult && fixture.PostCount == 2,
+            "Factura: espera un contacto verificable cuando el correo de facturación es distinto");
+        fixture.BillingEmail = client.BillingEmail;
+        check(await WithProfile().OnPostAsync(ct) is RedirectToPageResult && fixture.PostCount == 3,
+            "Factura: acepta el nombre fiscal separado del nombre para mostrar");
+        using var fiscalInvoice = JsonDocument.Parse(fixture.LastBody!);
+        check(fiscalInvoice.RootElement.GetProperty("payment_terms").GetInt32() == 15
+            && fiscalInvoice.RootElement.GetProperty("contact_persons")[0].GetString() == "345",
+            "Factura: transmite el plazo de pago y el ID Zoho del correo fiscal");
     }
 
     private sealed class BillingAccess(bool manage) : IActionAccessService
@@ -155,6 +178,9 @@ internal static class ZohoInvoiceDraftTests
     {
         public string? Rfc { get; set; } = "CPR241107RV1";
         public string? FiscalZip { get; set; } = "05700";
+        public string FiscalName { get; set; } = "CLIENTE DE PRUEBA";
+        public string? FiscalCountry { get; set; }
+        public string? BillingEmail { get; set; }
         public bool AmbiguousPost { get; set; }
         public string? EstimateReference { get; set; }
         public int PostCount { get; private set; }
@@ -186,8 +212,9 @@ internal static class ZohoInvoiceDraftTests
                     code = 0, contact = new
                     {
                         contact_id = "201", contact_type = "customer", contact_name = "CLIENTE DE PRUEBA", status = "active", tax_reg_no = Rfc,
-                        legal_name = "CLIENTE DE PRUEBA", tax_regime = "general_legal_person", tax_treatment = "home_country_mexico",
-                        billing_address = new { zip = FiscalZip }, currency_id = "642", currency_code = "MXN"
+                        legal_name = FiscalName, tax_regime = "general_legal_person", tax_treatment = "home_country_mexico",
+                        billing_address = new { zip = FiscalZip, country = FiscalCountry }, currency_id = "642", currency_code = "MXN",
+                        contact_persons = BillingEmail == null ? [] : new[] { new { contact_person_id = "345", email = BillingEmail } }
                     }
                 });
             if (uri.AbsolutePath == "/books/v3/settings/taxes")

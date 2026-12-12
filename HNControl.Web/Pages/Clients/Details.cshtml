@@ -7,6 +7,9 @@
     string Display(string? value) => string.IsNullOrWhiteSpace(value) ? "Sin registrar" : value;
 }
 @if (Model.Client == null) { <div class="alert alert-warning">Cliente no encontrado.</div> return; }
+@{
+    var zohoProfile = ClientBillingProfile.Read(Model.Client);
+}
 <link rel="stylesheet" href="~/css/hn-clients.css" asp-append-version="true" />
 @if (Model.CanViewSupport) { <link rel="stylesheet" href="~/css/hn-client-support.css" asp-append-version="true" /> }
 <div class="hn-clients hn-client-profile @(inPanel ? "is-embedded" : "")" data-client-id="@Model.Client.Id">
@@ -176,7 +179,33 @@
         </section>
         <section class="tab-pane fade" id="client-data" role="tabpanel" aria-labelledby="client-data-tab" tabindex="0"><div class="hn-client-data-grid">
             <article class="hn-client-panel"><h2><i class="bi bi-person" aria-hidden="true"></i>Contacto y representación</h2><dl class="hn-client-data"><div><dt>Contacto principal</dt><dd>@Display(Model.Client.ContactName)</dd></div><div><dt>Tipo de cliente</dt><dd>@(Model.Client.Kind.ToString() == "Moral" ? "Persona moral" : "Persona física")</dd></div><div><dt>Representante legal</dt><dd>@Display(Model.Client.LegalRepresentative)</dd></div><div><dt>Correo legal</dt><dd>@Display(Model.Client.LegalEmail)</dd></div><div><dt>Puesto del representante</dt><dd>@Display(Model.Client.LegalPosition)</dd></div><div><dt>Correo</dt><dd>@Display(Model.Client.Email)</dd></div><div><dt>Teléfono</dt><dd>@Display(Model.Client.Phone)</dd></div><div><dt>Responsable comercial</dt><dd>@Model.OwnerDisplayName</dd></div><div><dt>Giro</dt><dd>@Display(Model.Client.BusinessLine)</dd></div></dl></article>
-            <article class="hn-client-panel"><h2><i class="bi bi-receipt" aria-hidden="true"></i>Facturación</h2><dl class="hn-client-data"><div><dt>RFC</dt><dd>@Display(Model.Client.Rfc)</dd></div><div><dt>Correo de facturación</dt><dd>@Display(Model.Client.BillingEmail)</dd></div><div><dt>Régimen fiscal</dt><dd>@Display(Model.Client.FiscalRegimeCode)</dd></div><div><dt>Uso de CFDI</dt><dd>@Display(Model.Client.CfdiUseCodeDefault)</dd></div><div><dt>Código postal fiscal</dt><dd>@Display(Model.Client.FiscalZipCode)</dd></div><div class="hn-client-span"><dt>Domicilio fiscal</dt><dd>@Display(Model.Client.FiscalAddress)</dd></div></dl></article>
+            <article class="hn-client-panel">
+                <h2><i class="bi bi-receipt" aria-hidden="true"></i>Facturación</h2>
+                <dl class="hn-client-data">
+                    <div class="hn-client-span"><dt>Nombre fiscal</dt><dd>@zohoProfile.FiscalName(Model.Client)</dd></div>
+                    <div><dt>RFC</dt><dd>@Display(Model.Client.Rfc)</dd></div>
+                    <div><dt>Correo de facturación</dt><dd>@Display(Model.Client.BillingEmail)</dd></div>
+                    <div><dt>Régimen fiscal</dt><dd>@Display(Model.Client.FiscalRegimeCode)</dd></div>
+                    <div><dt>Uso de CFDI</dt><dd>@Display(Model.Client.CfdiUseCodeDefault)</dd></div>
+                    <div><dt>Código postal fiscal</dt><dd>@Display(Model.Client.FiscalZipCode)</dd></div>
+                    @if (!string.IsNullOrWhiteSpace(zohoProfile.Country))
+                    {
+                        <div><dt>País fiscal</dt><dd>@zohoProfile.Country</dd></div>
+                    }
+                    @if (zohoProfile.TaxTreatment is { } treatment)
+                    {
+                        <div><dt>Tratamiento del IVA</dt><dd>@(treatment == "border_region_mexico" ? "Región fronteriza de México" : "Dentro de México")</dd></div>
+                    }
+                    @if (zohoProfile.PaymentDays is { } days)
+                    {
+                        <div><dt>Plazo de pago</dt><dd>@(days == 0 ? "A la recepción" : $"{days} días")</dd></div>
+                    }
+                    <div class="hn-client-span">
+                        <dt>Domicilio fiscal</dt>
+                        <dd>@Display(string.Join(", ", new[] { Model.Client.FiscalAddress, zohoProfile.Street2, zohoProfile.City, zohoProfile.State }.Where(x => !string.IsNullOrWhiteSpace(x))))</dd>
+                    </div>
+                </dl>
+            </article>
             <article class="hn-client-panel"><h2><i class="bi bi-geo-alt" aria-hidden="true"></i>Domicilio</h2><dl class="hn-client-data"><div class="hn-client-span"><dt>Dirección</dt><dd>@Display(Model.Client.Address)</dd></div><div><dt>Estado</dt><dd>@Display(Model.Client.State)</dd></div><div><dt>Municipio</dt><dd>@Display(Model.Client.Municipality)</dd></div></dl></article>
         </div>
             @if (Model.CanViewBilling)

@@ -1,5 +1,10 @@
 # HN Control — notas de versión
 
+## Web 2.6.22 · 12 de diciembre de 2026
+
+- Ficha fiscal del cliente con razón fiscal, domicilio desglosado, tratamiento del IVA, contactos, idioma y plazo de pago. Vista previa y confirmación para escribir en Zoho.
+- Facturas con validación fiscal, destinatario verificado y plazo de pago de la ficha. Las propuestas provisionales conservan su flujo.
+
 ## Web 2.6.21 · 11 de diciembre de 2026
 
 - **Clientes → Ver ficha** abre la página completa del cliente.

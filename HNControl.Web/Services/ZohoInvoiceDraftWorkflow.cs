@@ -107,6 +107,8 @@ public sealed class ZohoInvoiceDraftWorkflow(ApplicationDbContext db, ZohoBooksE
             }
         }
         var fiscal = ZohoBooksEstimates.RequireInvoiceFiscalProfile(account, client);
+        var recipientId = ZohoBooksEstimates.InvoiceRecipientId(account, client);
+        var paymentDays = draft.DueDate == null ? ClientBillingProfile.Read(client).PaymentDays : null;
         var usage = ZohoBooksEstimates.ResolveInvoiceCfdiUse(client, draft.CfdiUseCode);
         var taxes = await zoho.GetInvoiceTaxesAsync(account.Connection, ct);
         var lines = ZohoBooksEstimates.PrepareInvoiceLines(draft.Lines, taxes);
@@ -139,7 +141,8 @@ public sealed class ZohoInvoiceDraftWorkflow(ApplicationDbContext db, ZohoBooksE
 
         try
         {
-            var invoice = await zoho.CreateInvoiceDraftAsync(account, fiscal, draft, lines, usage, operation, source?.Charges, ct);
+            var invoice = await zoho.CreateInvoiceDraftAsync(account, fiscal, draft, lines, usage, operation, source?.Charges,
+                recipientId, paymentDays, ct);
             ApplyInvoice(operation, invoice);
         }
         catch (ZohoMutationException ex)

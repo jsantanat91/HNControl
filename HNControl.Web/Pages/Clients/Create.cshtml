@@ -142,10 +142,15 @@
             </div>
             </div>
         </section>
+        <partial name="_ZohoBillingFields" for="Input.Zoho" />
     </div>
 
     <div class="card-footer d-flex flex-wrap gap-2 hn-form-actions">
         <button class="btn btn-primary" type="submit">Crear</button>
+        @if (Model.CanReviewZoho)
+        {
+            <button class="btn btn-outline-primary" type="submit" name="reviewZoho" value="true">Crear y revisar en Zoho</button>
+        }
         <a class="btn btn-outline-secondary" asp-page="/Clients/Index">Cancelar</a>
     </div>
 </form>

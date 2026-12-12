@@ -88,6 +88,8 @@ public class Client
     [Display(Name = "Uso CFDI por defecto")]
     public string? CfdiUseCodeDefault { get; set; }
 
+    public string? ZohoBillingProfileJson { get; set; }
+
     [MaxLength(80)]
     public string? PublicQuoteToken { get; set; }
 
