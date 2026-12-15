@@ -76,19 +76,13 @@ body.hn-refresh {
 .hn-refresh .hn-brand-mark { border-radius: 3px; background: var(--hn-blue); font-family: var(--hn-font-head); font-weight: 700; font-size: 16px; }
 .hn-refresh .hn-brand-name { font-family: var(--hn-font-head); font-size: 19px; font-weight: 600; letter-spacing: 0; color: #fff; }
 .hn-refresh .hn-brand-sub { color: #8d99a5; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
-/* Logo de HN Solutions en blanco sobre grafito; debajo, el nombre del producto. Al compactar el menú queda solo
-   el símbolo (nube + HN). */
-.hn-refresh .hn-brand:has(.hn-brand-art) { flex-direction: column; align-items: flex-start; gap: 10px; }
+/* Solo el logo de HN Solutions, en blanco sobre grafito. Al compactar el menú queda el símbolo (nube + HN). */
 .hn-refresh .hn-brand:hover { background: transparent; }
 .hn-brand-art { display: block; line-height: 0; }
-.hn-brand-lockup { display: block; width: 150px; height: auto; }
+.hn-brand-lockup { display: block; width: 160px; height: auto; }
 .hn-brand-symbol { display: none; width: 36px; height: auto; }
-.hn-refresh .hn-brand:has(.hn-brand-art) > span:last-child { display: flex; align-items: baseline; gap: 8px; }
-.hn-refresh .hn-brand:has(.hn-brand-art) .hn-brand-name { font-size: 15px; }
-.hn-refresh .hn-brand:has(.hn-brand-art) .hn-brand-sub { margin: 0; }
 .hn-refresh .hn-offcanvas .hn-brand-lockup { width: 132px; }
 @media (min-width: 992px) {
-    body.hn-sidebar-collapsed .hn-brand:has(.hn-brand-art) { align-items: center; }
     body.hn-sidebar-collapsed .hn-brand-lockup { display: none; }
     body.hn-sidebar-collapsed .hn-brand-symbol { display: block; }
 }
@@ -603,23 +597,19 @@ body.hn-refresh :is(.hn-main, .modal) button:not(.btn):not(.hn-sidebar-toggle):n
 .hn-refresh .hn-ops-toolbar:has(> .hn-ops-back) { align-items: center; }
 
 /* ===== Ingreso (Account/Login, _AuthLayout con RefreshLogin) =====
-   Mismas dos columnas y el mismo contenido. La columna de la marca pasa a grafito con retícula de plano y la cinta
-   de fibra al pie, como el banner del panel; el formulario usa los controles de Campo con textos legibles. */
+   Mismas dos columnas y el mismo contenido. La columna de la marca pasa a grafito con un fondo de red de fibra
+   (login-fondo-red.svg) y la cinta de fibra al pie; el formulario usa los controles de Campo con textos legibles. */
 body.hn-auth-refresh { background: #fff; color: var(--hn-grafito); }
 .hn-auth-refresh .hn-login-story {
     background: var(--hn-ribbon) left bottom / 100% 5px no-repeat, var(--hn-grafito);
     padding-bottom: 29px;
 }
 .hn-auth-refresh .hn-login-story::before {
-    background-image: linear-gradient(#ffffff0a 1px, transparent 1px), linear-gradient(90deg, #ffffff0a 1px, transparent 1px);
-    background-size: 48px 48px;
+    bottom: 5px; /* deja ver la cinta de fibra del pie */
+    background: url("../img/login-fondo-red.svg") right center / cover no-repeat;
 }
 .hn-auth-refresh .hn-login-story::after { content: none; }
-.hn-auth-refresh .hn-login-brand { gap: 16px; }
-.hn-auth-refresh .hn-login-logo { display: block; width: 150px; height: auto; }
-.hn-auth-refresh .hn-login-brand > div { padding-left: 16px; border-left: 1px solid var(--hn-grafito-line); }
-.hn-auth-refresh .hn-login-brand strong { font-family: var(--hn-font-head); font-size: 20px; font-weight: 600; letter-spacing: 0; }
-.hn-auth-refresh .hn-login-brand small { margin-top: 2px; color: #8f9ba7; font-size: 11px; letter-spacing: .08em; }
+.hn-auth-refresh .hn-login-logo { display: block; width: 170px; height: auto; }
 .hn-auth-refresh .hn-login-story .hn-eyebrow { margin-bottom: 22px; background: transparent; border-color: var(--hn-grafito-line); border-left-color: var(--fiber-amarillo); color: #c5ced6; font-size: 11px; }
 .hn-auth-refresh .hn-login-story .hn-eyebrow::before { content: none; }
 .hn-auth-refresh .hn-login-story h1 { font-family: var(--hn-font-head); font-size: clamp(40px, 4.4vw, 64px); font-weight: 600; letter-spacing: 0; line-height: 1.05; color: #fff; }
