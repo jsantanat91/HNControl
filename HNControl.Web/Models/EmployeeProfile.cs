@@ -15,6 +15,9 @@ public class EmployeeProfile
     [MaxLength(256)]
     public string? Email { get; set; }
 
+    public DateTime? WelcomeStartedAt { get; set; }
+    public DateTime? WelcomeSentAt { get; set; }
+
     [MaxLength(40)]
     public string? Phone { get; set; }
 

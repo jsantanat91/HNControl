@@ -75,7 +75,14 @@ public class IndexModel : PageModel
             int? paidPeriods = eval.PaidPeriods;
             int? totalPeriods = eval.TotalPeriods;
 
-            if (ledger.TryGetValue(d.Id, out var led))
+            if (PayrollLoanPlan.FromAdjustment(d) is { } plan && !ledger.ContainsKey(d.Id))
+            {
+                perPeriod = d.IsActive ? plan.AmountAt(0) : 0m;
+                remaining = plan.Total;
+                paidPeriods = 0;
+                totalPeriods = plan.Count;
+            }
+            else if (ledger.TryGetValue(d.Id, out var led))
             {
                 var scheduled = PayrollDeductionMath.ResolveAmount(d, baseQ, estimatedQ);
                 var effectiveTotal = PayrollDeductionMath.EffectiveTotalAmount(d, scheduled);

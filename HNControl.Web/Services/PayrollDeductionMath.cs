@@ -117,6 +117,13 @@ public static class PayrollDeductionMath
         if (!AppliesOnDate(d, localDate))
             return new PayrollDeductionEval(0m, ResolveRemaining(d, 0m, localDate), ResolvePaidPeriods(d, 0m, localDate), ResolveTotalPeriods(d, 0m));
 
+        if (PayrollLoanPlan.FromAdjustment(d) is { } plan)
+        {
+            var index = plan.IndexOf(localDate);
+            return new PayrollDeductionEval(plan.AmountAt(index), plan.RemainingAfter(index),
+                Math.Clamp(index + 1, 0, plan.Count), plan.Count);
+        }
+
         var amount = ResolveAmount(d, baseQuincenal, estimatedQuincenal);
         if (amount <= 0m)
             return new PayrollDeductionEval(0m, ResolveRemaining(d, amount, localDate), ResolvePaidPeriods(d, amount, localDate), ResolveTotalPeriods(d, amount));
@@ -217,8 +224,14 @@ public static class PayrollDeductionMath
     /// </summary>
     public static decimal ComputeLedgerPeriodAmount(
         EmployeeDeduction d, decimal baseQuincenal, decimal estimatedQuincenal,
-        decimal alreadyPaidAmount, int alreadyPaidCount)
+        decimal alreadyPaidAmount, int alreadyPaidCount, DateTime? periodEnd = null)
     {
+        if (PayrollLoanPlan.FromAdjustment(d) is { } plan)
+        {
+            var index = periodEnd.HasValue ? plan.IndexOf(periodEnd.Value) : alreadyPaidCount;
+            return Math.Min(plan.AmountAt(index), Math.Max(0m, plan.Total - alreadyPaidAmount));
+        }
+
         var scheduled = ResolveAmount(d, baseQuincenal, estimatedQuincenal);
         if (scheduled <= 0m) return 0m;
 
@@ -286,6 +299,13 @@ public static class PayrollDeductionMath
         var end = periodEnd.Date;
         if (end < start)
             (start, end) = (end, start);
+
+        if (PayrollLoanPlan.FromAdjustment(d) is { } plan)
+        {
+            var index = plan.IndexOf(end);
+            var (_, lastClose) = PayrollPeriods.EquivalentCloses(start, end);
+            return index >= 0 && index < plan.Count && plan.PaymentDate(index) >= start && plan.PaymentDate(index) <= lastClose;
+        }
 
         var firstApplicable = d.StartDate.Date;
         var effectiveStart = firstApplicable > start ? firstApplicable : start;

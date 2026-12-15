@@ -1,4 +1,5 @@
 @page
+@using HNControl.Web.Services
 @model HNControl.Web.Pages.Admin.Employees.DetailsModel
 @inject HNControl.Web.Services.ModuleAvailability Modules
 @{
@@ -17,6 +18,14 @@
 }
 <link rel="stylesheet" href="~/css/hn-people.css" asp-append-version="true" />
 <div class="hn-profile">
+    @if (TempData["EmployeeWelcomeNotice"] is string welcomeNotice)
+    {
+        <div class="alert @(employee.WelcomeSentAt.HasValue ? "alert-success" : "alert-info")" role="status">@welcomeNotice</div>
+    }
+    @if (TempData["EmployeePhotoNotice"] is string photoNotice)
+    {
+        <div class="alert alert-warning" role="status">@photoNotice</div>
+    }
     <div class="hn-profile-toolbar">
         <a class="hn-profile-back" asp-page="./Index" data-module-panel-close><i class="bi bi-arrow-left" aria-hidden="true"></i>Empleados</a>
         <div class="d-flex flex-wrap gap-2">
@@ -27,6 +36,16 @@
             <a class="btn btn-outline-secondary" asp-page="/Admin/Viaticos/Index" asp-route-UserId="@employee.UserId"><i class="bi bi-wallet2 me-2" aria-hidden="true"></i>Viáticos</a>
             <a class="btn btn-outline-secondary" asp-page="/Admin/Employees/Deductions/Index" asp-route-userId="@employee.UserId">Ajustes de nómina</a>
             <a class="btn btn-outline-primary" asp-page="/Admin/Performance/Rate" asp-route-employeeId="@employee.UserId" asp-route-ym="@now.ToString("yyyy-MM")" asp-route-half="@(now.Day <= 15 ? 1 : 2)">Calificar KPI</a>
+            @if (Model.CanSendWelcome)
+            {
+                <form method="post" asp-page-handler="Welcome" asp-route-userId="@employee.UserId">
+                    <button type="submit" class="btn btn-outline-primary">Enviar bienvenida</button>
+                </form>
+            }
+            else if (employee.WelcomeSentAt.HasValue)
+            {
+                <span class="badge text-bg-light align-self-center">Bienvenida enviada</span>
+            }
             <a class="btn btn-primary" asp-page="./Edit" asp-route-userId="@employee.UserId"><i class="bi bi-pencil me-2" aria-hidden="true"></i>Editar ficha</a>
         </div>
     </div>
@@ -106,6 +125,9 @@
                 </dl></article>
                 <article class="hn-profile-panel"><h3><i class="bi bi-geo-alt" aria-hidden="true"></i>Contacto y domicilio</h3><dl class="hn-profile-data">
                     <div><dt>Correo electrónico</dt><dd>@Display(employee.Email)</dd></div><div><dt>Teléfono</dt><dd>@Display(employee.Phone)</dd></div>
+                    <div><dt>Correo de bienvenida</dt><dd>@(employee.WelcomeSentAt is { } sent
+                        ? $"Enviado · {AppTime.ToMx(sent):dd/MM/yyyy HH:mm}"
+                        : employee.WelcomeStartedAt.HasValue ? "Pendiente de confirmación" : "Pendiente de envío")</dd></div>
                     <div class="hn-profile-span"><dt>Domicilio</dt><dd>@Display(employee.Address)</dd></div><div><dt>Código postal</dt><dd>@Display(employee.PostalCode)</dd></div>
                 </dl></article>
                 <article class="hn-profile-panel"><h3><i class="bi bi-briefcase" aria-hidden="true"></i>Información laboral</h3><dl class="hn-profile-data">
@@ -114,7 +136,7 @@
                 </dl></article>
                 <article class="hn-profile-panel"><h3><i class="bi bi-bank" aria-hidden="true"></i>Datos para nómina</h3><dl class="hn-profile-data">
                     <div><dt>Banco</dt><dd>@Display(employee.BankName)</dd></div><div><dt>Cuenta</dt><dd>@Display(employee.BankAccount)</dd></div><div class="hn-profile-span"><dt>CLABE</dt><dd>@Display(employee.BankClabe)</dd></div>
-                    <div><dt>Tipo de contrato SAT</dt><dd>@Display(employee.SatContractTypeCode)</dd></div><div><dt>Tipo de jornada SAT</dt><dd>@Display(employee.SatWorkdayTypeCode)</dd></div><div><dt>Riesgo de puesto SAT</dt><dd>@Display(employee.SatJobRiskCode)</dd></div>
+                    <div><dt>Tipo de contrato SAT</dt><dd>@SatPayrollCatalog.Describe(SatPayrollCatalog.Contracts, employee.SatContractTypeCode)</dd></div><div><dt>Tipo de jornada SAT</dt><dd>@SatPayrollCatalog.Describe(SatPayrollCatalog.Workdays, employee.SatWorkdayTypeCode)</dd></div><div><dt>Riesgo de puesto SAT</dt><dd>@SatPayrollCatalog.Describe(SatPayrollCatalog.Risks, employee.SatJobRiskCode)</dd></div>
                 </dl></article>
             </div>
         </section>
@@ -140,7 +162,40 @@
         </section>
     </div>
 </div>
+@if (Model.InitialPassword is not null)
+{
+    <div id="employeeAccessModal" class="modal fade" tabindex="-1" aria-labelledby="employeeAccessTitle">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="employeeAccessTitle" class="modal-title h5">Acceso de @employee.FullName</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small">Copia las credenciales para entregarlas al empleado por un canal seguro. La contraseña se muestra una sola vez.</p>
+                    <label for="employeeAccessEmail" class="form-label">Correo de acceso</label>
+                    <div class="input-group mb-3">
+                        <input id="employeeAccessEmail" value="@Model.InitialLoginEmail" class="form-control" readonly />
+                        <button class="btn btn-outline-primary" type="button" data-copy-employee-access="email">Copiar correo</button>
+                    </div>
+                    <label for="employeeAccessPassword" class="form-label">Contraseña inicial</label>
+                    <div class="input-group">
+                        <input id="employeeAccessPassword" value="@Model.InitialPassword" type="password" autocomplete="off" class="form-control" readonly />
+                        <button id="showEmployeeAccessPassword" class="btn btn-outline-secondary" type="button" aria-pressed="false">Mostrar</button>
+                        <button class="btn btn-outline-primary" type="button" data-copy-employee-access="password">Copiar</button>
+                    </div>
+                    <div id="employeeCopyStatus" class="form-text" role="status"></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cerrar</button>
+                    <button class="btn btn-primary" type="button" data-copy-employee-access="both">Copiar correo y contraseña</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
 @section Scripts {
+    <script src="~/js/employee-initial-access.js" asp-append-version="true"></script>
     <script>
     (() => {
         const kpiLabels = @Html.Raw(Model.KpiMonthLabelsJson);

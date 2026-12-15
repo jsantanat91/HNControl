@@ -98,6 +98,50 @@ internal static class PayrollPostgresTests
             await Panel().OnPostMarkPaidAsync(employee.UserId, 2026, 11, 2);
             check(email.Messages.Count == 2 && await db.PayrollReceiptDispatches.CountAsync(x => x.IsSent) == 2,
                 "PostgreSQL: reintento de SMTP confirma el pendiente sin duplicar la quincena anterior");
+
+            var loan = PayrollLoanPlan.Create(1000.03m, 5, new DateTime(2026, 12, 1), EmployeeDeductionFrequency.Biweekly, null)!;
+            var automatic = new EmployeeDeduction
+            {
+                UserId = employee.UserId, Concept = "Préstamo de prueba", Type = EmployeeDeductionType.Prestamo,
+                AutomaticInstallments = true, TermCount = loan.Count, StartDate = loan.StartDate, EndDate = loan.EndDate,
+                TotalAmount = loan.Total, RemainingAmount = loan.Total, Amount = loan.AmountAt(0)
+            };
+            db.Add(automatic);
+            await db.SaveChangesAsync();
+            check(loan.EndDate == new DateTime(2027, 2, 15) && Enumerable.Range(0, 5).Sum(loan.AmountAt) == 1000.03m,
+                "Préstamo de cinco abonos cruza de año y distribuye todos los centavos");
+            var monthly = PayrollLoanPlan.Create(100m, 2, new DateTime(2026, 12, 16), EmployeeDeductionFrequency.Monthly,
+                EmployeeDeductionApplyOnHalf.First)!;
+            check(monthly.StartDate == new DateTime(2027, 1, 1) && monthly.EndDate == new DateTime(2027, 2, 15),
+                "Un plan mensual empieza en el primer cierre elegible");
+            for (var i = 0; i < loan.Count; i++)
+            {
+                var close = loan.PaymentDate(i);
+                var open = new DateTime(close.Year, close.Month, close.Day == 15 ? 1 : 16);
+                var submittedClose = close.Day == 31 ? close.AddDays(-1) : close;
+                var predicted = await realReceipt.BuildAsync(employee.UserId, open, submittedClose, submittedClose);
+                check(predicted?.Deductions == loan.AmountAt(i), $"El recibo aplica el importe correcto del abono {i + 1}");
+                await ledger.RecordApplicationsAsync(employee.UserId, open, submittedClose, submittedClose);
+                await ledger.RecordApplicationsAsync(employee.UserId, open, close, close);
+            }
+            var posted = await db.EmployeeDeductionApplications.AsNoTracking().Where(x => x.DeductionId == automatic.Id).ToListAsync();
+            check(posted.Count == loan.Count && posted.Sum(x => x.Amount) == loan.Total,
+                "Ledger cobra exactamente el préstamo sin duplicar cierres 30/31 ni el último abono");
+
+            var example = await realReceipt.BuildAsync(employee.UserId, start, end, end);
+            QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+            var rendered = realReceipt.RenderPdf(example!);
+            check(rendered.AsSpan().StartsWith("%PDF-"u8), "El recibo real genera un PDF con los ajustes registrados");
+            var (subject, html, attachmentName) = PayrollReceiptEmail.Build(example!);
+            var decoded = System.Net.WebUtility.HtmlDecode(html);
+            check(subject.Contains("Pago de nómina confirmado") && !subject.Contains('�')
+                && decoded.Contains("Administración y Nómina") && decoded.Contains("Importe pagado") && attachmentName.EndsWith(".pdf"),
+                "Correo de nómina confirmado usa asunto UTF-8, plantilla institucional y adjunto PDF");
+            example!.AppliedAdjustments = Enumerable.Range(1, 60)
+                .Select(i => new PayrollAdjustmentLine($"Ajuste de ejemplo {i}", "Bono", 1m)).ToList();
+            using var longReceipt = PdfSharpCore.Pdf.IO.PdfReader.Open(new MemoryStream(realReceipt.RenderPdf(example)),
+                PdfSharpCore.Pdf.IO.PdfDocumentOpenMode.Import);
+            check(longReceipt.PageCount is > 1 and < 6, "El recibo de varios ajustes pagina sin perder el bloque final");
         }
         finally
         {

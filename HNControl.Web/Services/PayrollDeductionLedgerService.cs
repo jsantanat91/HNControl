@@ -33,6 +33,7 @@ public class PayrollDeductionLedgerService : IPayrollDeductionLedger
             var pStart = TimeUtil.UtcDate(periodStart);
             var pEnd = TimeUtil.UtcDate(periodEnd);
             if (pEnd < pStart) (pStart, pEnd) = (pEnd, pStart);
+            var (firstClose, lastClose) = PayrollPeriods.EquivalentCloses(pStart, pEnd);
 
             var employee = await _db.EmployeeProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == userId, ct);
             if (employee == null) return;
@@ -56,7 +57,8 @@ public class PayrollDeductionLedgerService : IPayrollDeductionLedger
             {
                 // Idempotencia: no duplicar en el mismo periodo.
                 var already = await _db.EmployeeDeductionApplications
-                    .AnyAsync(a => a.DeductionId == d.Id && a.PeriodStart == pStart && a.PeriodEnd == pEnd, ct);
+                    .AnyAsync(a => a.DeductionId == d.Id && a.PeriodStart == pStart
+                        && a.PeriodEnd >= firstClose && a.PeriodEnd <= lastClose, ct);
                 if (already) continue;
 
                 // ¿Aplica en este periodo? (ocurrencia + quincena para mensuales)
@@ -68,7 +70,7 @@ public class PayrollDeductionLedgerService : IPayrollDeductionLedger
                 var paidCount = await _db.EmployeeDeductionApplications
                     .CountAsync(a => a.DeductionId == d.Id, ct);
 
-                var amount = PayrollDeductionMath.ComputeLedgerPeriodAmount(d, baseQ, estimatedQ, paidAmount, paidCount);
+                var amount = PayrollDeductionMath.ComputeLedgerPeriodAmount(d, baseQ, estimatedQ, paidAmount, paidCount, pEnd);
                 if (amount <= 0m)
                 {
                     // Sin importe: si ya se completó, cerramos.
@@ -82,7 +84,7 @@ public class PayrollDeductionLedgerService : IPayrollDeductionLedger
                     DeductionId = d.Id,
                     UserId = userId,
                     PeriodStart = pStart,
-                    PeriodEnd = pEnd,
+                    PeriodEnd = lastClose,
                     PayrollDate = TimeUtil.UtcDate(payrollDate),
                     Amount = amount,
                     Direction = d.Direction,

@@ -34,7 +34,7 @@ public class SmtpEmailSender : IEmailSender
         _log = log;
     }
 
-    public async Task SendAsync(
+    public Task SendAsync(
         string toEmail,
         string subject,
         string htmlBody,
@@ -42,6 +42,14 @@ public class SmtpEmailSender : IEmailSender
         string? attachmentName = null,
         string? attachmentContentType = null,
         IReadOnlyCollection<string>? ccEmails = null)
+        => SendCoreAsync(toEmail, subject, htmlBody, attachmentBytes, attachmentName, attachmentContentType, ccEmails, false);
+
+    public Task SendOnceConfirmedAsync(string toEmail, string subject, string htmlBody)
+        => SendCoreAsync(toEmail, subject, htmlBody, null, null, null, null, true);
+
+    private async Task SendCoreAsync(
+        string toEmail, string subject, string htmlBody, byte[]? attachmentBytes, string? attachmentName,
+        string? attachmentContentType, IReadOnlyCollection<string>? ccEmails, bool guardDuplicate)
     {
         var dbCfg = await LoadDbSmtpConfigSafeAsync();
 
@@ -77,8 +85,16 @@ public class SmtpEmailSender : IEmailSender
 
             try
             {
-                await SendWithRetryAsync(profile, message, toEmail);
+                if (guardDuplicate)
+                    await SendOnceAsync(profile.Host, profile.Port, profile.Options, profile.TimeoutMs,
+                        profile.HeloDomain, profile.User, profile.Pass, message, guardDuplicate: true);
+                else
+                    await SendWithRetryAsync(profile, message, toEmail);
                 return;
+            }
+            catch (UnconfirmedSmtpDeliveryException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -212,7 +228,8 @@ public class SmtpEmailSender : IEmailSender
         string heloDomain,
         string user,
         string pass,
-        MimeMessage message)
+        MimeMessage message,
+        bool guardDuplicate = false)
     {
         using var client = new SmtpClient();
         client.Timeout = timeoutMs;
@@ -226,13 +243,24 @@ public class SmtpEmailSender : IEmailSender
             if (!string.IsNullOrWhiteSpace(user))
                 await client.AuthenticateAsync(user, pass, cts.Token);
 
-            await client.SendAsync(message, cts.Token);
+            try
+            {
+                await client.SendAsync(message, cts.Token);
+            }
+            catch (Exception ex) when (guardDuplicate && ex is not SmtpCommandException)
+            {
+                // A connection failure during DATA may mean that the relay accepted the mail.
+                throw new UnconfirmedSmtpDeliveryException(ex);
+            }
         }
         finally
         {
             try { await client.DisconnectAsync(true); } catch { }
         }
     }
+
+    public sealed class UnconfirmedSmtpDeliveryException(Exception inner)
+        : Exception("El servidor SMTP no confirmó el envío.", inner);
 
     private string BuildHeloDomain(string fromEmail, string? configuredHeloDomain)
     {

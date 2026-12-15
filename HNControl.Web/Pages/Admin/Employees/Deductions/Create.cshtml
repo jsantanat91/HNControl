@@ -1,4 +1,4 @@
-﻿@page
+@page
 @model HNControl.Web.Pages.Admin.Employees.Deductions.CreateModel
 @{
     ViewData["Title"] = "Nuevo ajuste";
@@ -16,7 +16,9 @@
     <div class="col-12 col-xl-8">
         <form method="post" class="card shadow-soft hn-hover">
             <input type="hidden" asp-for="UserId" />
+            <input type="hidden" asp-for="AdjustmentId" />
             <div class="card-body p-4">
+                <div asp-validation-summary="All" class="text-danger small mb-3" role="alert"></div>
                 <div class="row g-3">
                     <div class="col-12">
                         <label class="form-label">Concepto</label>
@@ -38,6 +40,14 @@
                     <div class="col-12 col-md-4" id="wrapMode">
                         <label class="form-label">C&aacute;lculo</label>
                         <select class="form-select" asp-for="Input.Mode" asp-items="Html.GetEnumSelectList<HNControl.Web.Models.EmployeeDeductionMode>()"></select>
+                    </div>
+
+                    <div class="col-12 d-none" id="wrapAutomaticInstallments">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" asp-for="Input.AutomaticInstallments" />
+                            <label class="form-check-label fw-semibold" asp-for="Input.AutomaticInstallments">Calcular pagos automáticamente</label>
+                        </div>
+                        <div class="form-text">Indica el monto total, el número de pagos y en qué quincena quieres empezar.</div>
                     </div>
 
                     <div class="col-12 col-md-6" id="wrapAmount">
@@ -73,15 +83,16 @@
                     </div>
 
                     <div class="col-12 col-md-4" id="wrapStartDate">
-                        <label class="form-label">Inicio</label>
+                        <label class="form-label" asp-for="Input.StartDate">Fecha de inicio</label>
                         <input class="form-control" asp-for="Input.StartDate" type="date" />
+                        <div class="form-text" id="loanStartHelp" hidden>El día 1 inicia en la primera quincena y el día 16 en la segunda.</div>
                     </div>
 
                     <div class="col-12 col-md-6" id="wrapTerm">
-                        <label class="form-label">Plazo (periodos)</label>
-                        <input class="form-control" asp-for="Input.TermCount" type="number" min="1" step="1" placeholder="Ej. 6" />
+                        <label class="form-label" asp-for="Input.TermCount">Número de pagos</label>
+                        <input class="form-control" asp-for="Input.TermCount" type="number" min="1" max="1200" step="1" placeholder="Ej. 5" />
                         <div class="form-text">Para pr&eacute;stamo: cu&aacute;ntos pagos se aplicar&aacute;n.</div>
-                        <div class="text-muted small mt-1" id="endPreview" style="display:none;"></div>
+                        <div class="text-muted small mt-1" id="endPreview" hidden></div>
                     </div>
 
                     <div class="col-12 col-md-6" id="wrapEndDate">
@@ -92,18 +103,26 @@
 
                     <div class="col-12" id="wrapLoan">
                         <div class="rounded-3 border p-3">
-                            <div class="fw-semibold mb-2">Pr&eacute;stamo (opcional)</div>
+                            <div class="fw-semibold mb-2">Datos del préstamo</div>
                             <div class="row g-3">
                                 <div class="col-12 col-md-6">
-                                    <label class="form-label">Monto total</label>
-                                    <input class="form-control" asp-for="Input.TotalAmount" type="number" step="0.01" placeholder="Ej. 10000" />
+                                    <label class="form-label" asp-for="Input.TotalAmount">Monto total del préstamo</label>
+                                    <input class="form-control" asp-for="Input.TotalAmount" type="number" min="0" max="99999999" step="0.01" placeholder="Ej. 10000" />
                                 </div>
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label">Saldo</label>
+                                <div class="col-12 col-md-6" id="wrapLoanBalance">
+                                    <label class="form-label">Saldo inicial</label>
                                     <input class="form-control" asp-for="Input.RemainingAmount" type="number" step="0.01" placeholder="Opcional" />
                                     <div class="form-text">Si lo dejas vac&iacute;o y capturas monto total, inicia con saldo = total.</div>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12" id="loanSchedule" hidden>
+                        <div class="rounded-3 border bg-light p-3">
+                            <h2 class="h6">Calendario de descuentos</h2>
+                            <p class="small text-muted mb-2" id="loanScheduleSummary"></p>
+                            <ol class="list-group list-group-numbered overflow-auto mb-0" style="max-height: 16rem;" id="loanScheduleRows" aria-label="Pagos programados"></ol>
                         </div>
                     </div>
 
@@ -128,7 +147,7 @@
                 <div class="fw-semibold mb-2">Gu&iacute;a r&aacute;pida</div>
                 <div class="small text-muted">1. Define concepto y movimiento.</div>
                 <div class="small text-muted">2. Elige c&aacute;lculo (monto o porcentaje).</div>
-                <div class="small text-muted">3. Si es pr&eacute;stamo, usa plazo/monto total para seguimiento de pagos.</div>
+                <div class="small text-muted">3. Para un préstamo, captura el total y los pagos. El sistema reparte los centavos.</div>
                 <div class="small text-muted">4. Si quieres cortar por fecha, agrega fin.</div>
             </div>
         </div>
@@ -137,144 +156,5 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-
-    <script>
-        (function () {
-            const modeEl = document.getElementById('Input_Mode');
-            const typeEl = document.getElementById('Input_Type');
-            const directionEl = document.getElementById('Input_Direction');
-            const freqEl = document.getElementById('Input_Frequency');
-            const applyEl = document.getElementById('Input_ApplyOnHalf');
-            const termEl = document.getElementById('Input_TermCount');
-            const startEl = document.getElementById('Input_StartDate');
-            const endEl = document.getElementById('Input_EndDate');
-
-            const wrapAmount = document.getElementById('wrapAmount');
-            const wrapRate = document.getElementById('wrapRate');
-            const wrapMode = document.getElementById('wrapMode');
-            const wrapFrequency = document.getElementById('wrapFrequency');
-            const wrapApplyOnHalf = document.getElementById('wrapApplyOnHalf');
-            const wrapType = document.getElementById('wrapType');
-            const wrapLoan = document.getElementById('wrapLoan');
-            const wrapTerm = document.getElementById('wrapTerm');
-            const wrapEndDate = document.getElementById('wrapEndDate');
-            const wrapStartDate = document.getElementById('wrapStartDate');
-            const wrapSingleApply = document.getElementById('wrapSingleApply');
-            const endPreview = document.getElementById('endPreview');
-
-            function setSection(el, show) {
-                if (!el) return;
-                el.classList.toggle('d-none', !show);
-                el.querySelectorAll('input, select, textarea').forEach(i => i.disabled = !show);
-            }
-
-            function fmtDate(d) {
-                const dd = String(d.getDate()).padStart(2, '0');
-                const mm = String(d.getMonth() + 1).padStart(2, '0');
-                const yy = d.getFullYear();
-                return `${dd}/${mm}/${yy}`;
-            }
-
-            function calcEndPreview() {
-                if (!endPreview) return;
-                endPreview.style.display = 'none';
-                endPreview.textContent = '';
-
-                const term = termEl ? parseInt(termEl.value || '0', 10) : 0;
-                if (!term || term <= 0) return;
-
-                const startVal = startEl ? startEl.value : '';
-                if (!startVal) return;
-                const start = new Date(startVal + 'T00:00:00');
-                if (isNaN(start.getTime())) return;
-
-                const freq = freqEl ? parseInt(freqEl.value || '1', 10) : 1;
-                const applyHalf = applyEl ? parseInt(applyEl.value || '1', 10) : 1;
-
-                let y = start.getFullYear();
-                let m = start.getMonth();
-                let half = (start.getDate() <= 15) ? 1 : 2;
-                let end;
-
-                if (freq === 2) {
-                    half = (applyHalf === 2) ? 2 : 1;
-                    for (let i = 1; i <= term; i++) {
-                        end = (half === 1) ? new Date(y, m, 15) : new Date(y, m + 1, 0);
-                        if (i === term) break;
-                        m += 1;
-                        if (m > 11) { m = 0; y += 1; }
-                    }
-                } else {
-                    for (let i = 1; i <= term; i++) {
-                        end = (half === 1) ? new Date(y, m, 15) : new Date(y, m + 1, 0);
-                        if (i === term) break;
-                        if (half === 1) half = 2;
-                        else {
-                            half = 1;
-                            m += 1;
-                            if (m > 11) { m = 0; y += 1; }
-                        }
-                    }
-                }
-
-                if (!end) return;
-                endPreview.style.display = '';
-                endPreview.textContent = `Fin estimado: ${fmtDate(end)}`;
-            }
-
-            function refresh() {
-                const mode = modeEl ? parseInt(modeEl.value || '1', 10) : 1;
-                const freq = freqEl ? parseInt(freqEl.value || '1', 10) : 1;
-                const type = typeEl ? parseInt(typeEl.value || '99', 10) : 99;
-                if (type === 5 && directionEl) directionEl.value = '2';
-                const direction = directionEl ? parseInt(directionEl.value || '1', 10) : 1;
-                const isBonus = direction === 2;
-                const isSingleDeductType = !isBonus && (type === 1 || type === 3 || type === 4 || type === 99);
-
-                if (isBonus) {
-                    if (modeEl) modeEl.value = '1';
-                    if (freqEl) freqEl.value = '1';
-                    if (applyEl) applyEl.value = '';
-                    if (termEl) termEl.value = '';
-
-                    const now = new Date();
-                    const yyyy = now.getFullYear();
-                    const mm = String(now.getMonth() + 1).padStart(2, '0');
-                    const dd = now.getDate();
-                    const start = dd <= 15 ? `${yyyy}-${mm}-01` : `${yyyy}-${mm}-16`;
-                    const end = dd <= 15 ? `${yyyy}-${mm}-15` : `${yyyy}-${mm}-${String(new Date(yyyy, now.getMonth() + 1, 0).getDate()).padStart(2, '0')}`;
-                    if (startEl) startEl.value = start;
-                    if (endEl) endEl.value = end;
-                }
-
-                const isPercent = mode !== 1;
-                setSection(wrapAmount, !isPercent);
-                setSection(wrapRate, isPercent);
-
-                const isMonthly = !isBonus && freq === 2;
-                setSection(wrapApplyOnHalf, isMonthly);
-                setSection(wrapFrequency, !isBonus && !isSingleDeductType);
-                setSection(wrapMode, !isBonus);
-                setSection(wrapSingleApply, isSingleDeductType);
-
-                const isLoan = !isBonus && type === 2;
-                setSection(wrapLoan, isLoan);
-                setSection(wrapTerm, isLoan);
-                setSection(wrapType, true);
-                setSection(wrapStartDate, !isBonus && !isSingleDeductType);
-
-                const hasTerm = isLoan && termEl && termEl.value && parseInt(termEl.value || '0', 10) > 0;
-                setSection(wrapEndDate, !hasTerm && !isBonus && !isSingleDeductType);
-                calcEndPreview();
-            }
-
-            [modeEl, typeEl, directionEl, freqEl, applyEl, termEl, startEl].forEach(el => {
-                if (!el) return;
-                el.addEventListener('change', refresh);
-                el.addEventListener('input', refresh);
-            });
-
-            refresh();
-        })();
-    </script>
+    <script src="~/js/payroll-adjustment-form.js" asp-append-version="true"></script>
 }

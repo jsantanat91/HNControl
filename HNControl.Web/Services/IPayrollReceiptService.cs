@@ -21,6 +21,7 @@ public class PayrollReceiptData
     public DateTime PeriodStart { get; set; }
     public DateTime PeriodEnd { get; set; }
     public DateTime PayrollDate { get; set; }
+    public bool IsPaymentRecorded { get; set; }
 
     public decimal SalaryBaseMonthly { get; set; }
     public decimal BaseQuincenal { get; set; }

@@ -11,8 +11,11 @@ public static class PayrollAdjustmentResolver
         // Payroll periods are calendar dates. Preserve the day while supplying UTC to timestamptz queries.
         periodStart = TimeUtil.UtcDate(periodStart);
         periodEnd = TimeUtil.UtcDate(periodEnd);
+        var (firstClose, lastClose) = PayrollPeriods.EquivalentCloses(periodStart, periodEnd);
         var applied = await db.EmployeeDeductionApplications.AsNoTracking()
-            .Where(x => x.UserId == userId && x.PeriodStart == periodStart.Date && x.PeriodEnd == periodEnd.Date).ToListAsync();
+            .Where(x => x.UserId == userId && x.PeriodStart == periodStart && x.PeriodEnd >= firstClose && x.PeriodEnd <= lastClose)
+            .OrderByDescending(x => x.PeriodEnd).ThenBy(x => x.CreatedAt).ToListAsync();
+        applied = applied.DistinctBy(x => x.DeductionId).ToList();
         var appliedIds = applied.Select(x => x.DeductionId).ToList();
         var active = await db.EmployeeDeductions
             .AsNoTracking()
@@ -20,7 +23,7 @@ public static class PayrollAdjustmentResolver
             .Where(d => d.StartDate <= periodEnd && (d.EndDate == null || d.EndDate >= periodStart))
             .ToListAsync();
 
-        var (deductions, bonuses, lines) = PayrollDeductionMath.CalculateTotals(active, baseQuincenal, estimatedQuincenal, periodStart, periodEnd);
+        var (deductions, bonuses, lines) = PayrollDeductionMath.CalculateTotals(active, baseQuincenal, estimatedQuincenal, periodStart, lastClose);
         foreach (var row in applied)
         {
             if (row.Direction == EmployeeDeductionDirection.Bonus) bonuses += row.Amount; else deductions += row.Amount;

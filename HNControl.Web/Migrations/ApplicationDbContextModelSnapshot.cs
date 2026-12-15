@@ -1080,6 +1080,9 @@ namespace HNControl.Web.Migrations
                     b.Property<int?>("ApplyOnHalf")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("AutomaticInstallments")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Concept")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1295,6 +1298,12 @@ namespace HNControl.Web.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(12);
+
+                    b.Property<DateTime?>("WelcomeSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("WelcomeStartedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("UserId");
 

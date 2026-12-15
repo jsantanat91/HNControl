@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using HNControl.Web.Services;
 using HNControl.Web.Services.EmployeeRecords;
 using System.Text.RegularExpressions;
@@ -22,12 +23,19 @@ public class CreateModel : PageModel
     private readonly UserManager<ApplicationUser> _userMgr;
     private readonly ApplicationDbContext _db;
     private readonly EmployeePhotoService _photos;
+    private readonly EmployeeWelcomeService _welcome;
+    private readonly IMemoryCache _cache;
+    private readonly ILogger<CreateModel> _logger;
 
-    public CreateModel(UserManager<ApplicationUser> userMgr, ApplicationDbContext db, EmployeePhotoService photos)
+    public CreateModel(UserManager<ApplicationUser> userMgr, ApplicationDbContext db, EmployeePhotoService photos,
+        EmployeeWelcomeService welcome, IMemoryCache cache, ILogger<CreateModel> logger)
     {
         _userMgr = userMgr;
         _db = db;
         _photos = photos;
+        _welcome = welcome;
+        _cache = cache;
+        _logger = logger;
     }
 
     [BindProperty]
@@ -42,22 +50,22 @@ public class CreateModel : PageModel
     {
         [Required] public string FullName { get; set; } = "";
         [Required, EmailAddress] public string Email { get; set; } = "";
-        public string Nss { get; set; } = "";
+        public string? Nss { get; set; }
         [Required] public string Gender { get; set; } = "Hombre";
-        public string Position { get; set; } = "";
-        public string Phone { get; set; } = "";
+        public string? Position { get; set; }
+        public string? Phone { get; set; }
 
-        [MaxLength(18)] public string Curp { get; set; } = "";
-        [MaxLength(13)] public string Rfc { get; set; } = "";
-        [MaxLength(10)] public string PostalCode { get; set; } = "";
-        [MaxLength(120)] public string EducationLevel { get; set; } = "";
-        [MaxLength(3)] public string SatContractTypeCode { get; set; } = "";
-        [MaxLength(3)] public string SatWorkdayTypeCode { get; set; } = "";
-        [MaxLength(3)] public string SatJobRiskCode { get; set; } = "";
-        [MaxLength(120)] public string BankName { get; set; } = "";
-        [MaxLength(30)] public string BankAccount { get; set; } = "";
-        [MaxLength(18)] public string BankClabe { get; set; } = "";
-        [MaxLength(400)] public string Address { get; set; } = "";
+        [MaxLength(18)] public string? Curp { get; set; }
+        [MaxLength(13)] public string? Rfc { get; set; }
+        [MaxLength(10)] public string? PostalCode { get; set; }
+        [MaxLength(120)] public string? EducationLevel { get; set; }
+        [MaxLength(3)] public string? SatContractTypeCode { get; set; }
+        [MaxLength(3)] public string? SatWorkdayTypeCode { get; set; }
+        [MaxLength(3)] public string? SatJobRiskCode { get; set; }
+        [MaxLength(120)] public string? BankName { get; set; }
+        [MaxLength(30)] public string? BankAccount { get; set; }
+        [MaxLength(18)] public string? BankClabe { get; set; }
+        [MaxLength(400)] public string? Address { get; set; }
 
         [DataType(DataType.Date)] public DateTime? BirthDate { get; set; }
         [DataType(DataType.Date)] public DateTime? HireDate { get; set; }
@@ -113,6 +121,7 @@ public class CreateModel : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
+        Response.Headers.CacheControl = "no-store";
         if (Input.PhotoFile is { } photo && await EmployeePhotoService.ValidationErrorAsync(photo, HttpContext.RequestAborted) is { } photoError)
             ModelState.AddModelError("Input.PhotoFile", photoError);
         if (Input.ServiceOrderCommissionEnabled && Input.ServiceOrderCommissionAmount <= 0)
@@ -129,6 +138,7 @@ public class CreateModel : PageModel
         {
             Error = "Ya existe un usuario con ese correo.";
             NextEmployeeNumberPreview = await NextEmployeeNumberAsync();
+            await LoadPermissionRoleOptionsAsync(Input.PermissionRoleId);
             return Page();
         }
 
@@ -139,19 +149,25 @@ public class CreateModel : PageModel
             EmailConfirmed = true
         };
 
+        await using var transaction = await _db.Database.BeginTransactionAsync();
         var created = await _userMgr.CreateAsync(user, Input.Password);
         if (!created.Succeeded)
         {
             Error = string.Join("; ", created.Errors.Select(e => e.Description));
             NextEmployeeNumberPreview = await NextEmployeeNumberAsync();
+            await LoadPermissionRoleOptionsAsync(Input.PermissionRoleId);
             return Page();
         }
 
         // Role principal (Admin/Employee)
-        if (IsGlobalRole(Input.AppRole))
-            await _userMgr.AddToRoleAsync(user, AppRoles.Admin);
-        else
-            await _userMgr.AddToRoleAsync(user, AppRoles.Employee);
+        var membership = await _userMgr.AddToRoleAsync(user, IsGlobalRole(Input.AppRole) ? AppRoles.Admin : AppRoles.Employee);
+        if (!membership.Succeeded)
+        {
+            Error = "No se pudo asignar el acceso del empleado.";
+            NextEmployeeNumberPreview = await NextEmployeeNumberAsync();
+            await LoadPermissionRoleOptionsAsync(Input.PermissionRoleId);
+            return Page();
+        }
 
                 // ✅ Vacaciones automático por LFT (según fecha de ingreso). Si no hay HireDate, usamos el valor manual.
         var vacDays = Input.HireDate.HasValue
@@ -212,16 +228,31 @@ public class CreateModel : PageModel
                 await _db.SaveChangesAsync();
             }
         }
+        await transaction.CommitAsync();
         if (Input.PhotoFile is { } uploaded)
         {
             try { await _photos.ReplaceAsync(user.Id, uploaded, HttpContext.RequestAborted); }
             catch (Exception ex) when (ex is IOException or InvalidOperationException)
             {
-                TempData["EmployeeRecordPhotoWarning"] = "El empleado se creó. Vuelve a intentar la carga de la foto desde su expediente.";
-                return RedirectToPage("/EmployeeRecords/Details", new { userId = user.Id });
+                TempData["EmployeePhotoNotice"] = "El empleado se creó. Vuelve a intentar la carga de la foto desde su expediente.";
             }
         }
-        return RedirectToPage("/Admin/Employees/Index");
+        try
+        {
+            var result = await _welcome.SendAsync(user.Id);
+            TempData["EmployeeWelcomeNotice"] = EmployeeWelcomeService.Message(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "No se pudo comprobar la bienvenida de {UserId}", user.Id);
+            TempData["EmployeeWelcomeNotice"] = "El empleado se creó. Consulta el estado de la bienvenida desde su ficha.";
+        }
+
+        var nonce = Guid.NewGuid().ToString("N");
+        var key = InitialEmployeeAccess.CacheKey(User.FindFirstValue(ClaimTypes.NameIdentifier), user.Id, nonce);
+        _cache.Set(key, new InitialEmployeeAccess(Input.Email, Input.Password), TimeSpan.FromMinutes(3));
+        TempData["EmployeeAccessNonce"] = nonce;
+        return RedirectToPage("./Details", new { userId = user.Id });
     }
 
     private async Task<string> NextEmployeeNumberAsync()

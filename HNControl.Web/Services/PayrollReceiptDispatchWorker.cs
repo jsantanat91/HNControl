@@ -63,7 +63,8 @@ public class PayrollReceiptDispatchWorker : BackgroundService
 
         var (start, end) = day == 15
             ? (new DateTime(today.Year, today.Month, 1), new DateTime(today.Year, today.Month, 15))
-            : (new DateTime(today.Year, today.Month, 16), new DateTime(today.Year, today.Month, secondPayrollDay));
+            : (new DateTime(today.Year, today.Month, 16), new DateTime(today.Year, today.Month, daysInMonth));
+        var (firstClose, lastClose) = PayrollPeriods.EquivalentCloses(start, end);
 
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -82,10 +83,10 @@ public class PayrollReceiptDispatchWorker : BackgroundService
         foreach (var emp in employees)
         {
             var log = await db.PayrollReceiptDispatches
-                .FirstOrDefaultAsync(x =>
-                    x.UserId == emp.UserId &&
-                    x.PeriodStart == start &&
-                    x.PeriodEnd == end, ct);
+                .Where(x => x.UserId == emp.UserId && x.PeriodStart == start
+                    && x.PeriodEnd >= firstClose && x.PeriodEnd <= lastClose)
+                .OrderByDescending(x => x.IsSent).ThenByDescending(x => x.PeriodEnd)
+                .FirstOrDefaultAsync(ct);
 
             if (log?.IsSent == true)
                 continue;
@@ -125,19 +126,14 @@ public class PayrollReceiptDispatchWorker : BackgroundService
                 }
 
                 var pdf = receipt.RenderPdf(data);
-                var subject = $"Recibo de nomina {start:yyyy-MM-dd} a {end:yyyy-MM-dd}";
-                var body = $@"
-                    <p>Hola {System.Net.WebUtility.HtmlEncode(data.FullName)},</p>
-                    <p>Adjuntamos tu recibo de nomina del periodo <b>{start:yyyy-MM-dd}</b> al <b>{end:yyyy-MM-dd}</b>.</p>
-                    <p>Neto estimado: <b>{data.NetEstimated:C2}</b></p>
-                    <p>Equipo HN Control</p>";
+                var (subject, body, fileName) = PayrollReceiptEmail.Build(data);
 
                 await email.SendAsync(
                     data.Email.Trim(),
                     subject,
                     body,
                     pdf,
-                    $"recibo_nomina_{start:yyyyMMdd}_{end:yyyyMMdd}.pdf",
+                    fileName,
                     "application/pdf");
 
                 await TrySendPayrollWhatsAppAsync(whatsApp, emp.Phone, data, systemConfig, ct);

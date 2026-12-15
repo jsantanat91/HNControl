@@ -35,12 +35,12 @@ public class PayrollReceiptModel : PageModel
         if (start.HasValue && end.HasValue)
             return (start.Value.Date, end.Value.Date, end.Value.Date);
 
-        var today = DateTime.Now.Date;
+        var today = AppTime.Today;
         if (today.Day <= 15)
             return (new DateTime(today.Year, today.Month, 1), new DateTime(today.Year, today.Month, 15), new DateTime(today.Year, today.Month, 15));
 
-        var second = Math.Min(30, DateTime.DaysInMonth(today.Year, today.Month));
-        return (new DateTime(today.Year, today.Month, 16), new DateTime(today.Year, today.Month, second), new DateTime(today.Year, today.Month, second));
+        var endOfMonth = new DateTime(today.Year, today.Month, DateTime.DaysInMonth(today.Year, today.Month));
+        return (new DateTime(today.Year, today.Month, 16), endOfMonth, endOfMonth);
     }
 }
 

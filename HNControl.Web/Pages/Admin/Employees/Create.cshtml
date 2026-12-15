@@ -1,4 +1,5 @@
 @page
+@using HNControl.Web.Services
 @model HNControl.Web.Pages.Admin.Employees.CreateModel
 @{
     Layout = "_Layout";
@@ -20,7 +21,7 @@
                 <label class="form-label">Nombre</label>
                 <input class="form-control" asp-for="Input.FullName" />
             </div><div class="col-md-6">
-                <label class="form-label">Correo (login)</label>
+                <label class="form-label">Correo de acceso</label>
                 <input class="form-control" asp-for="Input.Email" type="email" />
             </div><div class="col-md-4">
                 <label class="form-label">Sexo</label>
@@ -29,7 +30,7 @@
                     <option value="Mujer">Mujer</option>
                 </select>
             </div><div class="col-md-4">
-                <label class="form-label">Telefono</label>
+                <label class="form-label">Teléfono</label>
                 <input class="form-control" asp-for="Input.Phone" />
             </div><div class="col-md-4">
                 <label class="form-label">Nivel de estudios</label>
@@ -38,10 +39,10 @@
                 <label class="form-label">Fecha de nacimiento</label>
                 <input class="form-control" asp-for="Input.BirthDate" type="date" />
             </div><div class="col-12">
-                <label class="form-label">Direccion</label>
+                <label class="form-label">Domicilio</label>
                 <input class="form-control" asp-for="Input.Address" />
             </div><div class="col-md-4">
-                <label class="form-label">Codigo postal</label>
+                <label class="form-label">Código postal</label>
                 <input class="form-control" asp-for="Input.PostalCode" />
             </div><div class="col-md-4">
                 <label class="form-label">Puesto</label>
@@ -60,13 +61,13 @@
                 <label class="form-label">Sueldo base mensual</label>
                 <input class="form-control" asp-for="Input.SalaryBase" type="number" step="0.01" />
             </div><div class="col-md-6">
-                <label class="form-label">Vacaciones (dias por anio)</label>
+                <label class="form-label">Vacaciones anuales (días)</label>
                 <input class="form-control" asp-for="Input.VacationAllowanceDays" type="number" min="0" max="60" />
             </div><div class="col-12"><div class="hn-commission-panel">
 <div class="form-check form-switch"><input asp-for="Input.ServiceOrderCommissionEnabled" class="form-check-input" type="checkbox" role="switch" id="commissionToggle" /><label class="form-check-label fw-bold" for="commissionToggle">Comisión por orden de servicio</label></div>
 <p class="small text-muted mt-2">Bono por cada orden nueva finalizada, en la quincena del cierre. Se asigna al técnico que tomó la orden; si no hay uno, al empleado asignado. Si la quincena ya está pagada, se aplica a la siguiente pendiente. No modifica comisiones ya generadas.</p>
 <div id="commissionAmountWrap" class="mt-3"><label class="form-label" asp-for="Input.ServiceOrderCommissionAmount">Importe por orden (MXN)</label><div class="input-group" style="max-width:320px"><span class="input-group-text">$</span><input asp-for="Input.ServiceOrderCommissionAmount" class="form-control" type="number" min="0" max="9999999" step="0.01" /></div><span asp-validation-for="Input.ServiceOrderCommissionAmount" class="text-danger small"></span></div>
-</div></div></div></section><section class="hn-person-section"><div class="hn-person-heading"><span>03</span><h2>Identificación y pago</h2></div><div class="row g-3"><div class="col-md-4">
+</div></div></div></section><section class="hn-person-section"><div class="hn-person-heading"><span>03</span><h2>Datos fiscales y bancarios</h2></div><div class="row g-3"><div class="col-md-4">
                 <label class="form-label">NSS</label>
                 <input class="form-control" asp-for="Input.Nss" />
             </div><div class="col-md-4">
@@ -75,17 +76,23 @@
             </div><div class="col-md-4">
                 <label class="form-label">RFC</label>
                 <input class="form-control text-uppercase" asp-for="Input.Rfc" maxlength="13" />
+            </div><div class="col-12"><h3 class="h6 mb-0">Datos para el recibo de nómina (SAT)</h3></div><div class="col-md-4">
+                <label class="form-label" asp-for="Input.SatContractTypeCode">Tipo de contrato</label>
+                <select class="form-select" asp-for="Input.SatContractTypeCode" asp-items="SatPayrollCatalog.Options(SatPayrollCatalog.Contracts, Model.Input.SatContractTypeCode)">
+                    <option value="">Seleccionar</option>
+                </select>
             </div><div class="col-md-4">
-                <label class="form-label">SAT tipo contrato</label>
-                <input class="form-control" asp-for="Input.SatContractTypeCode" placeholder="Ej. 01" />
+                <label class="form-label" asp-for="Input.SatWorkdayTypeCode">Jornada laboral</label>
+                <select class="form-select" asp-for="Input.SatWorkdayTypeCode" asp-items="SatPayrollCatalog.Options(SatPayrollCatalog.Workdays, Model.Input.SatWorkdayTypeCode)">
+                    <option value="">Seleccionar</option>
+                </select>
             </div><div class="col-md-4">
-                <label class="form-label">SAT tipo jornada</label>
-                <input class="form-control" asp-for="Input.SatWorkdayTypeCode" placeholder="Ej. 01" />
-            </div><div class="col-md-4">
-                <label class="form-label">SAT riesgo puesto</label>
-                <input class="form-control" asp-for="Input.SatJobRiskCode" placeholder="Ej. 1" />
-            </div><div class="col-md-4">
-                <label class="form-label">Banco</label>
+                <label class="form-label" asp-for="Input.SatJobRiskCode">Clase de riesgo de trabajo</label>
+                <select class="form-select" asp-for="Input.SatJobRiskCode" asp-items="SatPayrollCatalog.Options(SatPayrollCatalog.Risks, Model.Input.SatJobRiskCode)">
+                    <option value="">Seleccionar</option>
+                </select>
+            </div><div class="col-12"><h3 class="h6 mb-0">Cuenta para depósitos</h3></div><div class="col-md-4">
+                <label class="form-label" asp-for="Input.BankName">Banco</label>
                 <input class="form-control" asp-for="Input.BankName" />
             </div><div class="col-md-4">
                 <label class="form-label">Cuenta</label>
@@ -94,19 +101,23 @@
                 <label class="form-label">CLABE</label>
                 <input class="form-control" asp-for="Input.BankClabe" maxlength="18" />
             </div></div></section><section class="hn-person-section"><div class="hn-person-heading"><span>04</span><h2>Acceso al sistema</h2></div><div class="row g-3"><div class="col-md-3">
-                <label class="form-label">Rol (acceso global)</label>
+                <label class="form-label">Tipo de acceso</label>
                 <select class="form-select" asp-for="Input.AppRole" id="appRoleSelect">
-                    <option value="Employee">Employee</option>
-                    <option value="Admin">SuperAdmin (Master)</option>
+                    <option value="Employee">Empleado</option>
+                    <option value="Admin">Administrador</option>
                 </select>
             </div><div class="col-md-3" id="permissionRoleWrap">
-                <label class="form-label">Rol permisos modulo</label>
+                <label class="form-label">Permisos por módulo</label>
                 <select class="form-select" asp-for="Input.PermissionRoleId" asp-items="Model.PermissionRoleOptions" id="permissionRoleSelect">
                     <option value="">(sin asignar)</option>
                 </select>
             </div><div class="col-md-6">
-                <label class="form-label">Contrasena inicial</label>
-                <input class="form-control" asp-for="Input.Password" type="password" />
+                <label class="form-label" asp-for="Input.Password">Contraseña inicial</label>
+                <div class="d-flex flex-wrap gap-2">
+                    <input class="form-control flex-grow-1 w-auto" asp-for="Input.Password" type="password" autocomplete="new-password" />
+                    <button class="btn btn-outline-primary" type="button" id="generateEmployeePassword">Generar contraseña</button>
+                </div>
+                <div class="form-text" id="employeePasswordStatus" role="status">Podrás copiar el acceso al guardar la ficha.</div>
             </div></div></section>
     </div>
 
@@ -118,6 +129,7 @@
 
 @section Scripts {
 <script src="~/js/employee-compensation.js" asp-append-version="true"></script>
+<script src="~/js/employee-initial-access.js" asp-append-version="true"></script>
     <partial name="_ValidationScriptsPartial" />
     <script>
         (function () {

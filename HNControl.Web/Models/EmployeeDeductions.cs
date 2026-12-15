@@ -7,7 +7,7 @@ public enum EmployeeDeductionType
     [Display(Name = "Pension alimenticia")]
     PensionAlimenticia = 1,
 
-    [Display(Name = "Prestamo")]
+    [Display(Name = "Préstamo")]
     Prestamo = 2,
 
     [Display(Name = "Prima vacacional")]
@@ -116,6 +116,7 @@ public class EmployeeDeduction
     /// NULL = indefinido
     /// </summary>
     public int? TermCount { get; set; }
+    public bool AutomaticInstallments { get; set; }
 
     /// <summary>
     /// Para FixedAmount: importe por periodo.

@@ -54,6 +54,7 @@ public class EditModel : PageModel
             Frequency = d.Frequency,
             ApplyOnHalf = d.ApplyOnHalf,
             TermCount = d.TermCount,
+            AutomaticInstallments = d.AutomaticInstallments,
             Amount = d.Amount,
             RatePercent = Math.Round(d.Rate * 100m, 2),
             StartDate = d.StartDate,
@@ -80,10 +81,6 @@ public class EditModel : PageModel
         var d = await _db.EmployeeDeductions.FirstOrDefaultAsync(x => x.Id == Id && x.UserId == UserId);
         if (d == null) return NotFound();
 
-        d.Concept = Input.Concept.Trim();
-        d.Direction = Input.Direction;
-        d.Type = Input.Type;
-        d.Mode = Input.Mode;
         var now = DateTime.UtcNow;
         if (Input.Type == EmployeeDeductionType.ComisionVenta)
             Input.Direction = EmployeeDeductionDirection.Bonus;
@@ -119,10 +116,24 @@ public class EditModel : PageModel
         }
 
         var isLoan = Input.Type == EmployeeDeductionType.Prestamo;
+        var usePlan = isLoan && Input.Direction == EmployeeDeductionDirection.Deduct && Input.AutomaticInstallments;
+        var plan = usePlan ? PayrollLoanPlan.Create(Input.TotalAmount, Input.TermCount, Input.StartDate, freq, applyHalf) : null;
+        if (usePlan && plan is null)
+        {
+            ModelState.AddModelError("", "Para calcular el préstamo indica el inicio, de 1 a 1200 pagos y un total con centavos suficiente para cubrirlos.");
+            return Page();
+        }
+        if (plan is not null)
+        {
+            start = plan.StartDate;
+            Input.Mode = EmployeeDeductionMode.FixedAmount;
+        }
         var termCount = isLoan ? Input.TermCount : null;
 
         DateTime? end = null;
-        if (termCount.HasValue && termCount.Value > 0)
+        if (plan is not null)
+            end = plan.EndDate;
+        else if (termCount.HasValue && termCount.Value > 0)
             end = CalcEndDate(start, freq, applyHalf, termCount.Value);
         else
             end = Input.EndDate;
@@ -136,15 +147,37 @@ public class EditModel : PageModel
         }
 
         // Limpiar valores que no aplican
-        var amount = Input.Mode == EmployeeDeductionMode.FixedAmount ? Input.Amount : 0m;
+        var amount = plan?.AmountAt(0) ?? (Input.Mode == EmployeeDeductionMode.FixedAmount ? Input.Amount : 0m);
         if (Input.Mode == EmployeeDeductionMode.FixedAmount) rate = 0m;
 
         decimal? totalAmount = isLoan ? Input.TotalAmount : null;
-        decimal? remainingAmount = isLoan ? Input.RemainingAmount : null;
+        decimal? remainingAmount = plan?.Total ?? (isLoan ? Input.RemainingAmount : null);
 
         if (isLoan && totalAmount.HasValue && !remainingAmount.HasValue)
             remainingAmount = totalAmount;
 
+        var planChanged = d.AutomaticInstallments != (plan is not null)
+            || d.StartDate.Date != start.Date || d.Frequency != freq || d.ApplyOnHalf != applyHalf
+            || d.TermCount != termCount || d.TotalAmount != totalAmount;
+        if ((d.AutomaticInstallments || plan is not null) && planChanged)
+        {
+            if (await _db.EmployeeDeductionApplications.AnyAsync(x => x.DeductionId == d.Id))
+            {
+                ModelState.AddModelError("", "Este préstamo ya tiene abonos registrados. Puedes cambiar el concepto o detenerlo desde Ajustes de nómina.");
+                return Page();
+            }
+            if (plan is not null && await plan.IncludesConfirmedPayrollAsync(_db, UserId))
+            {
+                ModelState.AddModelError("Input.StartDate", "El plan incluye una quincena ya pagada. Elige una fecha de inicio posterior.");
+                return Page();
+            }
+        }
+
+        d.Concept = Input.Concept.Trim();
+        d.Direction = Input.Direction;
+        d.Type = Input.Type;
+        d.Mode = Input.Mode;
+        d.AutomaticInstallments = plan is not null;
         d.Frequency = freq;
         d.ApplyOnHalf = applyHalf;
         d.TermCount = termCount;
@@ -177,6 +210,8 @@ public class EditModel : PageModel
 
         [Range(1, 1200)]
         public int? TermCount { get; set; } = null;
+
+        public bool AutomaticInstallments { get; set; }
 
         [Range(0, 99999999)]
         public decimal Amount { get; set; } = 0m;

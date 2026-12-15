@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Security.Claims;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
 using HNControl.Web.Services;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace HNControl.Web.Pages.Admin.Employees;
 
@@ -15,17 +17,27 @@ public class DetailsModel : PageModel
 {
     private readonly ApplicationDbContext _db;
     private readonly IFileStorage _storage;
+    private readonly EmployeeWelcomeService _welcome;
+    private readonly IMemoryCache _cache;
+    private readonly ILogger<DetailsModel> _logger;
 
-    public DetailsModel(ApplicationDbContext db, IFileStorage storage)
+    public DetailsModel(ApplicationDbContext db, IFileStorage storage, EmployeeWelcomeService welcome,
+        IMemoryCache cache, ILogger<DetailsModel> logger)
     {
         _db = db;
         _storage = storage;
+        _welcome = welcome;
+        _cache = cache;
+        _logger = logger;
     }
 
     public string UserId { get; set; } = default!;
     public EmployeeProfile? Profile { get; set; }
     public EmployeeProfile Employee => Profile!;  // ✅ para que compile Details.cshtml
     public EmployeeProfile? EmployeeOrNull => Profile;
+    public string? InitialLoginEmail { get; private set; }
+    public string? InitialPassword { get; private set; }
+    public bool CanSendWelcome { get; private set; }
 
     // ====== Mes seleccionado (soporta ?ym=YYYY-MM o ?month=YYYY-MM) ======
     [BindProperty(SupportsGet = true)]
@@ -104,6 +116,21 @@ public class DetailsModel : PageModel
         if (Profile == null)
             return NotFound();
 
+        if (TempData.Peek("EmployeeAccessNonce") is string nonce)
+        {
+            var accessKey = InitialEmployeeAccess.CacheKey(User.FindFirstValue(ClaimTypes.NameIdentifier), userId, nonce);
+            if (_cache.TryGetValue<InitialEmployeeAccess>(accessKey, out var access) && access is not null)
+            {
+                TempData.Remove("EmployeeAccessNonce");
+                InitialPassword = access.TakePassword();
+                InitialLoginEmail = access.Email;
+                _cache.Remove(accessKey);
+                Response.Headers.CacheControl = "no-store";
+            }
+        }
+        CanSendWelcome = Profile.IsActive && Profile.WelcomeStartedAt == null && Profile.WelcomeSentAt == null
+            && await _db.Users.AnyAsync(x => x.Id == userId && x.EmailConfirmed && x.Email != null && x.Email != "");
+
         var key = !string.IsNullOrWhiteSpace(ym) ? ym : month;
         (MonthStartUtc, MonthEndUtc, SelectedMonthText) = ParseMonthOrDefault(key);
 
@@ -117,6 +144,21 @@ public class DetailsModel : PageModel
         await LoadVacationsAndExamsAsync(userId);
 
         return Page();
+    }
+
+    public async Task<IActionResult> OnPostWelcomeAsync(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return RedirectToPage("./Index");
+        try
+        {
+            TempData["EmployeeWelcomeNotice"] = EmployeeWelcomeService.Message(await _welcome.SendAsync(userId));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "No se pudo comprobar la bienvenida de {UserId}", userId);
+            TempData["EmployeeWelcomeNotice"] = "No se pudo comprobar el envío de bienvenida. Revisa el estado en la ficha.";
+        }
+        return RedirectToPage(new { userId });
     }
 
     public async Task<IActionResult> OnGetPhotoAsync(string userId)

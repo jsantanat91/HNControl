@@ -5,6 +5,7 @@ using HNControl.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace HNControl.Web.Pages.Admin.Employees.Deductions;
 
@@ -25,6 +26,9 @@ public class CreateModel : PageModel
 
     [BindProperty(SupportsGet = true)]
     public string? UserId { get; set; }
+
+    [BindProperty]
+    public Guid AdjustmentId { get; set; } = Guid.NewGuid();
 
     public EmployeeProfile? Employee { get; private set; }
 
@@ -85,11 +89,25 @@ public class CreateModel : PageModel
         }
 
         var isLoan = Input.Type == EmployeeDeductionType.Prestamo;
+        var usePlan = isLoan && Input.Direction == EmployeeDeductionDirection.Deduct && Input.AutomaticInstallments;
+        var plan = usePlan ? PayrollLoanPlan.Create(Input.TotalAmount, Input.TermCount, Input.StartDate, freq, applyHalf) : null;
+        if (usePlan && plan is null)
+        {
+            ModelState.AddModelError("", "Para calcular el préstamo indica el inicio, de 1 a 1200 pagos y un total con centavos suficiente para cubrirlos.");
+            return Page();
+        }
+        if (plan is not null)
+        {
+            start = plan.StartDate;
+            Input.Mode = EmployeeDeductionMode.FixedAmount;
+        }
         var termCount = isLoan ? Input.TermCount : null;
 
         // Fin: si hay plazo, el fin lo calculamos (ignora EndDate manual)
         DateTime? end = null;
-        if (termCount.HasValue && termCount.Value > 0)
+        if (plan is not null)
+            end = plan.EndDate;
+        else if (termCount.HasValue && termCount.Value > 0)
             end = CalcEndDate(start, freq, applyHalf, termCount.Value);
         else
             end = Input.EndDate;
@@ -104,18 +122,30 @@ public class CreateModel : PageModel
         }
 
         // Limpiar valores que no aplican
-        var amount = Input.Mode == EmployeeDeductionMode.FixedAmount ? Input.Amount : 0m;
+        var amount = plan?.AmountAt(0) ?? (Input.Mode == EmployeeDeductionMode.FixedAmount ? Input.Amount : 0m);
         if (Input.Mode == EmployeeDeductionMode.FixedAmount) rate = 0m;
 
         decimal? totalAmount = isLoan ? Input.TotalAmount : null;
-        decimal? remainingAmount = isLoan ? Input.RemainingAmount : null;
+        decimal? remainingAmount = plan?.Total ?? (isLoan ? Input.RemainingAmount : null);
 
         // Si es préstamo y capturó total pero no saldo: arrancamos saldo = total
         if (isLoan && totalAmount.HasValue && !remainingAmount.HasValue)
             remainingAmount = totalAmount;
 
+        if (AdjustmentId == Guid.Empty) return BadRequest();
+        if (await _db.EmployeeDeductions.AnyAsync(x => x.Id == AdjustmentId && x.UserId == UserId))
+            return RedirectToPage("Index", new { UserId });
+
+        if (plan is not null && await plan.IncludesConfirmedPayrollAsync(_db, UserId))
+        {
+            ModelState.AddModelError("Input.StartDate", "El plan incluye una quincena ya pagada. Elige una fecha de inicio posterior.");
+            return Page();
+        }
+
         var d = new EmployeeDeduction
         {
+            Id = AdjustmentId,
+            AutomaticInstallments = plan is not null,
             UserId = UserId,
             Concept = Input.Concept.Trim(),
             Type = Input.Type,
@@ -136,7 +166,16 @@ public class CreateModel : PageModel
         };
 
         _db.EmployeeDeductions.Add(d);
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "PK_EmployeeDeductions" })
+        {
+            if (!await _db.EmployeeDeductions.AnyAsync(x => x.Id == AdjustmentId && x.UserId == UserId))
+                throw;
+        }
 
         return RedirectToPage("Index", new { UserId });
     }
@@ -156,6 +195,8 @@ public class CreateModel : PageModel
 
         [Range(1, 1200)]
         public int? TermCount { get; set; } = null;
+
+        public bool AutomaticInstallments { get; set; } = true;
 
         [Range(0, 99999999)]
         public decimal Amount { get; set; } = 0m;

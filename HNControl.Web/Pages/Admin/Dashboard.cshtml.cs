@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using HNControl.Web.Data;
 using HNControl.Web.Models;
@@ -265,10 +264,14 @@ public async Task<IActionResult> OnPostMarkPaidAsync(string userId, int? payroll
 
         var periodStart = selectedStart;
         var periodEnd = selectedEnd;
-        var payrollDate = DateTime.Now.Date;
+        var payrollDate = AppTime.Today;
+        var (firstClose, lastClose) = PayrollPeriods.EquivalentCloses(periodStart, periodEnd);
 
         var dispatch = await _db.PayrollReceiptDispatches
-            .FirstOrDefaultAsync(x => x.UserId == userId && x.PeriodStart == periodStart && x.PeriodEnd == periodEnd);
+            .Where(x => x.UserId == userId && x.PeriodStart == periodStart
+                && x.PeriodEnd >= firstClose && x.PeriodEnd <= lastClose)
+            .OrderByDescending(x => x.IsSent).ThenByDescending(x => x.PeriodEnd)
+            .FirstOrDefaultAsync();
 
         if (dispatch?.IsSent == true)
         {
@@ -303,23 +306,16 @@ public async Task<IActionResult> OnPostMarkPaidAsync(string userId, int? payroll
                 return RedirectToPage(new { payrollYear = selectedYear, payrollMonth = selectedMonth, payrollHalf = selectedHalf });
             }
 
+            data.IsPaymentRecorded = true;
             var pdf = _payrollReceipt.RenderPdf(data);
-            var subject = $"Pago aplicado de nomina � {periodStart:yyyy-MM-dd} a {periodEnd:yyyy-MM-dd}";
-            var body = $@"
-                <p>Hola {WebUtility.HtmlEncode(data.FullName)},</p>
-                <p>Te confirmamos que tu pago de nomina fue aplicado.</p>
-                <p><b>Periodo:</b> {periodStart:yyyy-MM-dd} al {periodEnd:yyyy-MM-dd}<br/>
-                <b>Importe pagado:</b> {data.NetEstimated:C2}<br/>
-                <b>Fecha de pago:</b> {payrollDate:yyyy-MM-dd}</p>
-                <p>Adjuntamos tu recibo en PDF para referencia.</p>
-                <p>Equipo HN Control</p>";
+            var (subject, body, fileName) = PayrollReceiptEmail.Build(data);
 
             await _emailSender.SendAsync(
                 data.Email.Trim(),
                 subject,
                 body,
                 pdf,
-                $"recibo_nomina_{periodStart:yyyyMMdd}_{periodEnd:yyyyMMdd}.pdf",
+                fileName,
                 "application/pdf");
 
             await TrySendPayrollWhatsAppAsync(employee.Phone, data);
@@ -419,10 +415,11 @@ public async Task<IActionResult> OnPostMarkPaidAsync(string userId, int? payroll
             .Select(g => g.OrderByDescending(x => x.PeriodStart).ThenByDescending(x => x.UpdatedAt).First())
             .ToListAsync();
 
-        var dispatches = await _db.PayrollReceiptDispatches
-            .AsNoTracking()
-            .Where(x => x.PeriodStart == periodStart && x.PeriodEnd == periodEnd)
-            .ToDictionaryAsync(x => x.UserId, x => x);
+        var (firstClose, lastClose) = PayrollPeriods.EquivalentCloses(periodStart, periodEnd);
+        var dispatchRecords = await _db.PayrollReceiptDispatches.AsNoTracking()
+            .Where(x => x.PeriodStart == periodStart && x.PeriodEnd >= firstClose && x.PeriodEnd <= lastClose)
+            .OrderByDescending(x => x.IsSent).ThenByDescending(x => x.PeriodEnd).ToListAsync();
+        var dispatches = dispatchRecords.DistinctBy(x => x.UserId).ToDictionary(x => x.UserId);
 
         var latestMap = latest.ToDictionary(x => x.UserId, x => x.VariablePercent);
         var rows = new List<PayrollSummaryVm>();

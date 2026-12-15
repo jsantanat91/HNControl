@@ -3,9 +3,15 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.22";
+    public const string Version = "2.6.23";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.23", new DateOnly(2026, 12, 15), "Préstamos de nómina y alta de empleados", new[]
+        {
+            new ReleaseChange("Nómina", "Calcula el calendario y los importes de un préstamo a partir del total, el inicio y el número de abonos."),
+            new ReleaseChange("Empleados", "Ficha en página desde el Panel, catálogos del SAT en el formulario y alta con contraseña generada y correo de bienvenida único."),
+            new ReleaseChange("Recibos de nómina", "PDF con cada concepto aplicado y sello digital con hora de emisión. Correo institucional con el comprobante adjunto.")
+        }),
         new ReleaseNote("2.6.22", new DateOnly(2026, 12, 12), "Datos fiscales de clientes en Zoho Books", new[]
         {
             new ReleaseChange("Clientes", "Captura el nombre fiscal, domicilio y datos de contacto desde Control y revisa su sincronización con Zoho."),

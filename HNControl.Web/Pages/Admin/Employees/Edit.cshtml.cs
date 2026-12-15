@@ -46,7 +46,7 @@ public class EditModel : PageModel
         [Required] public string UserId { get; set; } = "";
 
         [Required, MaxLength(120)] public string FullName { get; set; } = "";
-        [MaxLength(80)] public string Position { get; set; } = "";
+        [MaxLength(80)] public string? Position { get; set; }
 
         [MaxLength(40)] public string? Phone { get; set; }
         [MaxLength(20)] public string? Sex { get; set; }

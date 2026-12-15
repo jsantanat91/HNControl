@@ -1,5 +1,12 @@
 # HN Control — notas de versión
 
+## Web 2.6.23 · 15 de diciembre de 2026
+
+- Préstamos de nómina con abonos automáticos, calendario y reparto exacto de centavos.
+- La ficha del empleado se abre como página completa desde el Panel. Alta y edición con desplegables del SAT.
+- Generador de contraseña inicial, acceso copiable una vez y bienvenida que solo se envía una vez por empleado.
+- Recibo de nómina con cada ajuste por su concepto, IMSS informativo y sello digital con fecha y hora. Correo de nómina con diseño institucional.
+
 ## Web 2.6.22 · 12 de diciembre de 2026
 
 - Ficha fiscal del cliente con razón fiscal, domicilio desglosado, tratamiento del IVA, contactos, idioma y plazo de pago. Vista previa y confirmación para escribir en Zoho.
