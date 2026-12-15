@@ -80,22 +80,11 @@ body.hn-refresh {
 .hn-refresh .hn-sidebar-toggle { background: transparent; color: #c5ced6; border: 1px solid var(--hn-grafito-line); border-radius: 2px; }
 .hn-refresh .hn-sidebar-toggle:hover { background: var(--hn-grafito-2); color: #fff; }
 
+/* Enlaces del menú: solo icono y nombre; el activo se distingue por el fondo y el peso del texto. */
 .hn-refresh .hn-side-link {
-    --fiber: var(--fiber-pizarra);
     position: relative;
-    padding-left: 16px;
     border-radius: 2px;
     color: #c5ced6;
-}
-.hn-refresh .hn-side-link::before {
-    content: "";
-    position: absolute;
-    left: 5px;
-    top: 50%;
-    width: 4px;
-    height: 18px;
-    margin-top: -9px;
-    background: var(--fiber);
 }
 .hn-refresh .hn-side-text { font-size: 14px; font-weight: 500; }
 .hn-refresh .hn-side-icon { color: #aeb9c4; font-size: 18px; }
@@ -137,18 +126,6 @@ body.hn-refresh {
     transition: block-size 200ms var(--hn-ease-out), opacity 150ms ease, content-visibility 200ms allow-discrete;
 }
 .hn-refresh .hn-side-group[open]::details-content { block-size: auto; opacity: 1; }
-
-/* Áreas: el color identifica el módulo, igual que el código de colores en un cable. */
-.hn-refresh .hn-side-link[href^="/Admin/Dashboard" i] { --fiber: var(--fiber-blanco); }
-.hn-refresh .hn-side-link:is([href^="/Ventas" i], [href^="/Sales" i], [href^="/Clients" i], [href^="/Facturacion" i]) { --fiber: var(--fiber-naranja); }
-.hn-refresh .hn-side-link[href^="/Projects" i] { --fiber: var(--fiber-verde); }
-.hn-refresh .hn-side-link:is([href^="/Admin/ServiceOrders" i], [href^="/ServiceOrders" i], [href^="/Admin/ServiceInventory" i], [href*="support.hubnet" i]),
-.hn-refresh .hn-side-group:has(a[href^="/Inventory" i]) > summary.hn-side-link { --fiber: var(--fiber-azul); }
-.hn-refresh .hn-side-link:is([href^="/Admin/Employees" i], [href^="/Employees" i], [href^="/EmployeeRecords" i],
-    [href^="/Admin/Viaticos" i], [href^="/Viaticos" i], [href^="/Admin/Performance" i], [href^="/Admin/Eval360" i],
-    [href^="/Eval360" i], [href^="/Admin/Leaves" i], [href^="/Leaves" i], [href^="/Admin/Exams" i], [href^="/Exams" i]) { --fiber: var(--fiber-violeta); }
-.hn-refresh .hn-side-link:is([href^="/Knowledge" i], [href^="/InternalDocuments" i]) { --fiber: var(--fiber-aqua); }
-.hn-refresh .hn-side-link[href^="/SecurityManagement" i] { --fiber: var(--fiber-rojo); }
 
 .hn-refresh .hn-side-footer { background: var(--hn-grafito); border-top-color: var(--hn-grafito-line); }
 .hn-refresh .hn-side-user { color: #fff; font-size: 13px; }
