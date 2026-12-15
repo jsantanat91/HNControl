@@ -8,23 +8,18 @@
 
 <div class="hn-login-grid">
     <section class="hn-login-story" aria-label="HN Control">
-        <div class="hn-login-brand"><span>HN</span><div><strong>HN Control</strong><small>GESTIÓN Y OPERACIÓN</small></div></div>
+        <div class="hn-login-brand"><img class="hn-login-logo" src="~/img/hn-solutions-logo-white.webp" alt="HN Solutions" width="640" height="260" /><div><strong>HN Control</strong><small>GESTIÓN Y OPERACIÓN</small></div></div>
         <div class="hn-login-story-content">
             <div class="hn-eyebrow">TU OPERACIÓN, A LA VISTA</div>
             <h1>Cada servicio.<br />Cada persona.<br /><span>En un solo lugar.</span></h1>
             <p>Conecta a tu equipo con lo que importa. Clientes, servicios y proyectos, desde una misma plataforma.</p>
-            <div class="hn-login-modules" aria-hidden="true">
-                <strong><i class="bi bi-grid me-2"></i>Tu centro de operación</strong>
-                <div class="hn-login-module-grid"><div><i class="bi bi-people"></i><small>EQUIPO</small></div><div><i class="bi bi-clipboard-check"></i><small>SERVICIOS</small></div><div><i class="bi bi-kanban"></i><small>PROYECTOS</small></div></div>
-            </div>
+            <img class="hn-login-visual" src="~/img/login-red-campo.svg" alt="" width="400" height="240" aria-hidden="true" />
         </div>
         <div class="hn-login-story-footer"><span><i class="bi bi-lock me-1" aria-hidden="true"></i>Acceso privado a tu operación</span><span>HUBNET SOLUTIONS</span></div>
     </section>
     <section class="hn-login-panel" aria-labelledby="login-title">
         <div class="hn-login-form-wrap">
-            <div class="hn-login-symbol" aria-hidden="true"><i class="bi bi-grid-1x2"></i></div>
-            <div class="hn-eyebrow">BIENVENIDO A HN CONTROL</div>
-            <h2 id="login-title">Todo bajo control.</h2>
+            <div class="hn-eyebrow" id="login-title">BIENVENIDO A HN CONTROL</div>
             <p>Inicia sesión para acceder a tu plataforma de operación.</p>
                 @if (!string.IsNullOrWhiteSpace(Model.Error))
                 {

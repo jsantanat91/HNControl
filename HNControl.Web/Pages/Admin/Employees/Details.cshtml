@@ -27,7 +27,7 @@
         <div class="alert alert-warning" role="status">@photoNotice</div>
     }
     <div class="hn-profile-toolbar">
-        <a class="hn-profile-back" asp-page="./Index" data-module-panel-close><i class="bi bi-arrow-left" aria-hidden="true"></i>Empleados</a>
+        <a class="hn-profile-back" asp-page="./Index" data-module-panel-close><i class="bi bi-arrow-left" aria-hidden="true"></i>Volver a empleados</a>
         <div class="d-flex flex-wrap gap-2">
             <a class="btn btn-outline-primary" asp-page="/EmployeeRecords/Details" asp-route-userId="@employee.UserId"
                asp-route-panel="@(inPanel ? "1" : null)" data-module-panel="@(inPanel ? null : $"Expediente · {employee.FullName}")">

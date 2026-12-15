@@ -86,7 +86,7 @@ else
                         <div class="hn-order-team"><div><span>Asignado a</span><strong>@(o.Assigned == "-" ? "Sin asignar" : o.Assigned)</strong></div><div><span>Tomada por</span><strong>@(o.ClaimedBy == "-" ? "Por tomar" : o.ClaimedBy)</strong>@if(o.ClaimedAt.HasValue){<small>@o.ClaimedAt.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</small>}</div></div>
                         <div class="hn-ops-date"><i class="bi bi-calendar3" aria-hidden="true"></i>Creada el @o.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</div>
                         <div class="hn-ops-card-actions mt-auto">
-                            <a class="btn btn-sm hn-ops-open" asp-page="/Admin/ServiceOrders/Details" asp-route-id="@o.Id" data-module-panel="Orden · @o.Title">Ver orden<i class="bi bi-window ms-2" aria-hidden="true"></i></a>
+                            <a class="btn btn-sm hn-ops-open" asp-page="/Admin/ServiceOrders/Details" asp-route-id="@o.Id">Ver orden<i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a>
                             <a class="btn btn-sm btn-outline-secondary" asp-page="/Admin/ServiceOrders/DownloadPdf" asp-route-id="@o.Id" asp-route-inline="false"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>PDF</a>
                             @if(Model.IsSuperAdmin) {
                             <form method="post" asp-page-handler="Delete" class="d-inline" onsubmit="return confirm('¿Eliminar esta orden de servicio? Esta acción no se puede deshacer.');">

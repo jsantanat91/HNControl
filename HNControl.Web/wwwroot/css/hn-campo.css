@@ -68,7 +68,7 @@ body.hn-refresh {
 .hn-refresh .text-muted { color: var(--hn-muted) !important; }
 .hn-refresh :is(.fs-1, .fs-2, .fs-3, .fs-4, .display-6, .money, .currency, .kpi-value) { font-variant-numeric: tabular-nums; }
 
-/* ===== Menú lateral: grafito con franja de fibra por área ===== */
+/* ===== Menú lateral: grafito, solo icono y nombre ===== */
 .hn-refresh .hn-sidebar,
 .hn-refresh .hn-offcanvas { background: var(--hn-grafito); color: #c5ced6; border-right: 0; }
 .hn-refresh .hn-sidebar::-webkit-scrollbar-thumb { background: var(--hn-grafito-line); }
@@ -76,6 +76,22 @@ body.hn-refresh {
 .hn-refresh .hn-brand-mark { border-radius: 3px; background: var(--hn-blue); font-family: var(--hn-font-head); font-weight: 700; font-size: 16px; }
 .hn-refresh .hn-brand-name { font-family: var(--hn-font-head); font-size: 19px; font-weight: 600; letter-spacing: 0; color: #fff; }
 .hn-refresh .hn-brand-sub { color: #8d99a5; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+/* Logo de HN Solutions en blanco sobre grafito; debajo, el nombre del producto. Al compactar el menú queda solo
+   el símbolo (nube + HN). */
+.hn-refresh .hn-brand:has(.hn-brand-art) { flex-direction: column; align-items: flex-start; gap: 10px; }
+.hn-refresh .hn-brand:hover { background: transparent; }
+.hn-brand-art { display: block; line-height: 0; }
+.hn-brand-lockup { display: block; width: 150px; height: auto; }
+.hn-brand-symbol { display: none; width: 36px; height: auto; }
+.hn-refresh .hn-brand:has(.hn-brand-art) > span:last-child { display: flex; align-items: baseline; gap: 8px; }
+.hn-refresh .hn-brand:has(.hn-brand-art) .hn-brand-name { font-size: 15px; }
+.hn-refresh .hn-brand:has(.hn-brand-art) .hn-brand-sub { margin: 0; }
+.hn-refresh .hn-offcanvas .hn-brand-lockup { width: 132px; }
+@media (min-width: 992px) {
+    body.hn-sidebar-collapsed .hn-brand:has(.hn-brand-art) { align-items: center; }
+    body.hn-sidebar-collapsed .hn-brand-lockup { display: none; }
+    body.hn-sidebar-collapsed .hn-brand-symbol { display: block; }
+}
 .hn-refresh .hn-side-title { color: #8d99a5; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .hn-refresh .hn-sidebar-toggle { background: transparent; color: #c5ced6; border: 1px solid var(--hn-grafito-line); border-radius: 2px; }
 .hn-refresh .hn-sidebar-toggle:hover { background: var(--hn-grafito-2); color: #fff; }
@@ -143,6 +159,86 @@ body.hn-refresh {
 .hn-refresh .hn-topbar .btn { border-radius: 2px; border-color: var(--hn-linea-fuerte); background: #fff; color: var(--hn-grafito); font-size: 13px; }
 .hn-refresh .hn-topbar .btn:hover { border-color: var(--hn-grafito); background: var(--hn-concreto); color: var(--hn-grafito); }
 .hn-refresh .hn-user { font-size: 13px; color: var(--hn-muted); }
+
+/* ===== Cuenta (barra superior) =====
+   Un solo botón con la foto (o las iniciales) y el nombre; el menú reúne perfil, contraseña, "Acerca de" y la salida. */
+.hn-refresh .hn-account-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 4px 10px 4px 4px;
+    border: 1px solid var(--hn-linea-fuerte);
+    border-radius: 2px;
+    background: #fff;
+    color: var(--hn-grafito);
+    font-size: 13px;
+    font-weight: 600;
+    transition: background-color 150ms ease, border-color 150ms ease, transform 160ms var(--hn-ease-out);
+}
+.hn-refresh .hn-account-btn:hover,
+.hn-refresh .hn-account-btn[aria-expanded="true"] { border-color: var(--hn-grafito); background: var(--hn-concreto); }
+.hn-refresh .hn-account-btn:active { transform: scale(.97); }
+.hn-account-avatar {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--hn-grafito);
+    color: #fff;
+    font-family: var(--hn-font-head);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+}
+.hn-account-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hn-account-avatar-lg { width: 40px; height: 40px; font-size: 15px; }
+.hn-account-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hn-account-caret { color: var(--hn-muted); font-size: 11px; transition: rotate 150ms var(--hn-ease-out); }
+.hn-account-btn[aria-expanded="true"] .hn-account-caret { rotate: 180deg; }
+.hn-refresh .hn-account-menu { min-width: 264px; }
+.hn-account-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px 6px; }
+.hn-account-who { display: grid; min-width: 0; }
+.hn-account-who strong { overflow: hidden; color: var(--hn-grafito); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.hn-account-who small { overflow: hidden; color: var(--hn-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.hn-refresh .hn-account-menu .dropdown-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; font-size: 14px; }
+.hn-refresh .hn-account-menu .dropdown-item i { width: 16px; color: var(--hn-muted); font-size: 15px; }
+.hn-refresh .hn-account-menu .hn-account-logout,
+.hn-refresh .hn-account-menu .hn-account-logout i { color: var(--fiber-rojo); }
+.hn-refresh .hn-account-menu .dropdown-divider { margin: 4px 0; border-top-color: var(--hn-linea-suave); }
+.hn-refresh .hn-account-menu form { margin: 0; }
+
+/* ===== Acerca de (modal) ===== */
+.hn-about .modal-content { overflow: hidden; border: 0 !important; }
+.hn-about-band {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 22px 22px 29px;
+    background: var(--hn-ribbon) left bottom / 100% 5px no-repeat, var(--hn-grafito);
+    color: #fff;
+}
+.hn-about-brand { display: grid; gap: 12px; }
+.hn-about-logo { display: block; width: 150px; height: auto; }
+.hn-refresh .hn-about-title { margin: 0; color: #fff; font-family: var(--hn-font-head); font-size: 20px; font-weight: 600; }
+.hn-about-sub { color: #aeb9c4; font-size: 13px; }
+.hn-refresh .hn-about-band .btn-close { color: #c5ced6; }
+.hn-refresh .hn-about-band .btn-close:hover { background: var(--hn-grafito-2) !important; color: #fff; }
+.hn-about-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 0 0 18px; border: 1px solid var(--hn-linea); background: var(--hn-linea); }
+.hn-about-facts > div { padding: 10px 12px; background: #fff; }
+.hn-about-facts dt { color: var(--hn-muted); font-size: 12px; font-weight: 500; }
+.hn-about-facts dd { margin: 2px 0 0; color: var(--hn-grafito); font-family: var(--hn-font-head); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hn-refresh .hn-about-release h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; }
+.hn-about-release ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.hn-about-release li { padding-left: 10px; border-left: 2px solid var(--hn-linea); color: var(--hn-muted); font-size: 13px; line-height: 1.5; }
+.hn-about-release li strong { display: block; color: var(--hn-grafito); font-weight: 600; }
+.hn-about .modal-footer { gap: 8px; }
+.hn-about-legal { margin-right: auto; color: var(--hn-muted); font-size: 12px; }
 .hn-version-badge { border-radius: 2px; border-color: var(--hn-linea); background: var(--hn-concreto-2); color: var(--hn-grafito); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .hn-refresh .hn-footer { font-size: 12px; color: var(--hn-muted); border-color: var(--hn-linea); }
 
@@ -484,6 +580,28 @@ body.hn-refresh :is(.hn-main, .modal) button:not(.btn):not(.hn-sidebar-toggle):n
 .hn-tip.is-open { opacity: 1; scale: 1; transition: opacity 125ms var(--hn-ease-out), scale 125ms var(--hn-ease-out); }
 .hn-tip.is-instant { transition: none; }
 
+/* ===== Regreso al listado (ficha de empleado y orden de servicio) =====
+   Las fichas abren en su propia página: el regreso es un botón visible, con la misma respuesta que los demás. */
+.hn-refresh :is(.hn-profile-back, .hn-ops-back) {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 6px 12px;
+    border: 1px solid var(--hn-linea-fuerte);
+    border-radius: 2px;
+    background: #fff;
+    color: var(--hn-grafito);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 160ms var(--hn-ease-out);
+}
+.hn-refresh :is(.hn-profile-back, .hn-ops-back):hover { border-color: var(--hn-grafito); background: var(--hn-concreto); color: var(--hn-grafito); }
+.hn-refresh :is(.hn-profile-back, .hn-ops-back):active { transform: scale(.97); }
+.hn-refresh :is(.hn-profile-back, .hn-ops-back) i { font-size: 15px; }
+.hn-refresh .hn-ops-toolbar:has(> .hn-ops-back) { align-items: center; }
+
 /* ===== Ingreso (Account/Login, _AuthLayout con RefreshLogin) =====
    Mismas dos columnas y el mismo contenido. La columna de la marca pasa a grafito con retícula de plano y la cinta
    de fibra al pie, como el banner del panel; el formulario usa los controles de Campo con textos legibles. */
@@ -497,7 +615,9 @@ body.hn-auth-refresh { background: #fff; color: var(--hn-grafito); }
     background-size: 48px 48px;
 }
 .hn-auth-refresh .hn-login-story::after { content: none; }
-.hn-auth-refresh .hn-login-brand > span { width: 40px; height: 40px; border-radius: 3px; background: var(--hn-blue); font-family: var(--hn-font-head); font-size: 16px; font-weight: 700; }
+.hn-auth-refresh .hn-login-brand { gap: 16px; }
+.hn-auth-refresh .hn-login-logo { display: block; width: 150px; height: auto; }
+.hn-auth-refresh .hn-login-brand > div { padding-left: 16px; border-left: 1px solid var(--hn-grafito-line); }
 .hn-auth-refresh .hn-login-brand strong { font-family: var(--hn-font-head); font-size: 20px; font-weight: 600; letter-spacing: 0; }
 .hn-auth-refresh .hn-login-brand small { margin-top: 2px; color: #8f9ba7; font-size: 11px; letter-spacing: .08em; }
 .hn-auth-refresh .hn-login-story .hn-eyebrow { margin-bottom: 22px; background: transparent; border-color: var(--hn-grafito-line); border-left-color: var(--fiber-amarillo); color: #c5ced6; font-size: 11px; }
@@ -505,21 +625,12 @@ body.hn-auth-refresh { background: #fff; color: var(--hn-grafito); }
 .hn-auth-refresh .hn-login-story h1 { font-family: var(--hn-font-head); font-size: clamp(40px, 4.4vw, 64px); font-weight: 600; letter-spacing: 0; line-height: 1.05; color: #fff; }
 .hn-auth-refresh .hn-login-story h1 span { color: inherit; }
 .hn-auth-refresh .hn-login-story-content > p { max-width: 400px; color: #aeb9c4; font-size: 15px; line-height: 1.6; }
-.hn-auth-refresh .hn-login-modules { max-width: 400px; padding: 16px; border: 1px solid var(--hn-grafito-line); border-radius: 3px; background: transparent; }
-.hn-auth-refresh .hn-login-modules > strong { color: #c5ced6; font-size: 13px; font-weight: 600; }
-/* Cada área lleva arriba el color de fibra que tiene en el menú: personas violeta, servicios azul, proyectos verde. */
-.hn-auth-refresh .hn-login-module-grid > div { padding: 14px 6px 12px; border: 1px solid var(--hn-grafito-line); border-top: 3px solid var(--hn-login-fiber, var(--fiber-pizarra)); border-radius: 2px; background: var(--hn-grafito-2); }
-.hn-auth-refresh .hn-login-module-grid > div:nth-child(1) { --hn-login-fiber: var(--fiber-violeta); }
-.hn-auth-refresh .hn-login-module-grid > div:nth-child(2) { --hn-login-fiber: var(--fiber-azul); }
-.hn-auth-refresh .hn-login-module-grid > div:nth-child(3) { --hn-login-fiber: var(--fiber-verde); }
-.hn-auth-refresh .hn-login-module-grid i { color: #c5ced6; font-size: 18px; }
-.hn-auth-refresh .hn-login-module-grid small { color: #aeb9c4; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+/* Imagen de red de fibra (login-red-campo.svg) en lugar de los cuadros de áreas. */
+.hn-auth-refresh .hn-login-visual { display: block; width: 100%; max-width: 420px; height: auto; margin-top: 36px; }
 .hn-auth-refresh .hn-login-story-footer { color: #8f9ba7; font-size: 12px; }
 
-.hn-auth-refresh .hn-login-symbol { margin-bottom: 24px; border: 1px solid var(--hn-linea); border-radius: 3px; background: var(--hn-concreto-2); color: var(--hn-grafito); }
-.hn-auth-refresh .hn-login-form-wrap .hn-eyebrow { font-size: 11px; }
-.hn-auth-refresh .hn-login-form-wrap h2 { margin: 14px 0 8px; font-family: var(--hn-font-head); font-size: 34px; font-weight: 600; letter-spacing: 0; color: var(--hn-grafito); }
-.hn-auth-refresh .hn-login-form-wrap > p { margin-bottom: 28px; color: var(--hn-muted); font-size: 15px; line-height: 1.6; }
+.hn-auth-refresh .hn-login-form-wrap .hn-eyebrow { font-size: 12px; }
+.hn-auth-refresh .hn-login-form-wrap > p { margin: 14px 0 28px; color: var(--hn-muted); font-size: 15px; line-height: 1.6; }
 .hn-auth-refresh .hn-login-form-wrap .form-floating > .form-control { height: 56px; min-height: 56px; font-size: 15px; }
 .hn-auth-refresh .hn-login-form-wrap .form-floating > label { color: var(--hn-muted); font-size: 14px; }
 .hn-auth-refresh .hn-login-form-wrap .form-check-label { color: var(--hn-grafito); font-size: 13px; }
