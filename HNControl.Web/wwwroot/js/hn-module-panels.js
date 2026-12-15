@@ -14,6 +14,20 @@
         profileResizeObserver = null;
         modalElement.style.removeProperty('--hn-client-panel-height');
     };
+    // Presentación de la carga: una línea mientras llega la página y un fundido al abrir.
+    // Solo agrega y quita clases; la navegación dentro del panel no cambia.
+    let loadingTimer = 0;
+    const stopLoading = () => {
+        clearTimeout(loadingTimer);
+        modalElement.classList.remove('is-loading', 'is-opening');
+    };
+    const startLoading = opening => {
+        modalElement.classList.add('is-loading');
+        if (opening) modalElement.classList.add('is-opening');
+        clearTimeout(loadingTimer);
+        // Una descarga no dispara "load": la línea se retira sola.
+        loadingTimer = setTimeout(stopLoading, 10000);
+    };
     const panelUrl = value => {
         const url = new URL(value, window.location.href);
         if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol)) return null;
@@ -35,6 +49,7 @@
         open.href = link.href;
         changed = false;
         frame.src = url.href;
+        startLoading(true);
         modal.show();
     });
     frame.addEventListener('load', () => {
@@ -44,6 +59,11 @@
             const doc = frame.contentDocument;
             if (!doc?.body) return;
             doc.body.classList.add('hn-panel-view');
+            // Cualquier navegación dentro del panel (enlace o formulario) muestra la línea de carga.
+            // Al cerrar, el panel se vacía (about:blank): eso no es una navegación del usuario.
+            frame.contentWindow.addEventListener('beforeunload', () => {
+                if (modalElement.classList.contains('show')) startLoading(false);
+            });
             const current = new URL(frame.contentWindow.location.href);
             current.searchParams.delete('panel');
             open.href = current.href;
@@ -93,6 +113,11 @@
             }, true);
         } catch { /* External pages keep their own navigation; never inspect cross-origin content. */ }
     });
+    frame.addEventListener('load', () => {
+        if (frame.getAttribute('src') === 'about:blank') return;
+        // Después de ajustar la altura de la ficha, para que el fundido no muestre el salto.
+        requestAnimationFrame(stopLoading);
+    });
     modalElement.addEventListener('hide.bs.modal', event => {
         try {
             const doc = frame.contentDocument;
@@ -100,6 +125,7 @@
         } catch { /* A cross-origin page cannot participate in the local close guard. */ }
     });
     modalElement.addEventListener('hidden.bs.modal', () => {
+        stopLoading();
         resetProfileSize();
         delete modalElement.dataset.modulePanelKind;
         frame.src = 'about:blank';

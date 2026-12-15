@@ -13,7 +13,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@title - HN Control</title>
 
-    <meta name="theme-color" content="#1e40af" />
+    <meta name="theme-color" content="@(ViewData["RefreshLogin"] is true ? "#1e2933" : "#1e40af")" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -97,6 +97,8 @@
     @if (ViewData["RefreshLogin"] is true)
     {
         <link rel="stylesheet" href="~/css/hn-refresh.css" asp-append-version="true" />
+        <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="~/css/hn-campo.css" asp-append-version="true" />
     }
     @RenderSection("Styles", required: false)
 </head>
@@ -108,6 +110,11 @@
     </div>
 
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @if (ViewData["RefreshLogin"] is true)
+    {
+        @* Solo visual: indicador en el botón mientras el servidor valida el acceso. *@
+        <script src="~/js/hn-ui.js" asp-append-version="true"></script>
+    }
     @RenderSection("Scripts", required: false)
 </body>
 </html>

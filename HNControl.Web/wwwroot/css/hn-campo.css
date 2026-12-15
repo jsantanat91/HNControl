@@ -1,0 +1,613 @@
+/* HN Control 2.7 — dirección visual "Campo".
+   Capa de presentación sobre hn-ui.css y hn-refresh.css: etiquetas de cable y código de colores
+   de fibra (TIA-598). Solo estilos, tipografía y colores; no cambia estructura ni markup.
+   hn-dashboard.css también usa estos tokens. */
+
+/* ===== Tokens ===== */
+:root,
+body.hn-refresh {
+    /* Código de colores de fibra óptica (TIA-598) */
+    --fiber-azul: #1f6fd1;
+    --fiber-naranja: #e5762a;
+    --fiber-verde: #2f9a52;
+    --fiber-cafe: #8b5e3c;
+    --fiber-pizarra: #6e7a86;
+    --fiber-blanco: #e8ecef;
+    --fiber-rojo: #c8362f;
+    --fiber-negro: #0b0f13;
+    --fiber-amarillo: #f2b630;
+    --fiber-violeta: #7a52b3;
+    --fiber-rosa: #d9578a;
+    --fiber-aqua: #1aa3a3;
+    --hn-ribbon: linear-gradient(90deg,
+        var(--fiber-azul) 0 8.333%, var(--fiber-naranja) 0 16.666%, var(--fiber-verde) 0 25%,
+        var(--fiber-cafe) 0 33.333%, var(--fiber-pizarra) 0 41.666%, var(--fiber-blanco) 0 50%,
+        var(--fiber-rojo) 0 58.333%, var(--fiber-negro) 0 66.666%, var(--fiber-amarillo) 0 75%,
+        var(--fiber-violeta) 0 83.333%, var(--fiber-rosa) 0 91.666%, var(--fiber-aqua) 0 100%);
+
+    --hn-grafito: #1e2933;
+    --hn-grafito-2: #2c3a47;
+    --hn-grafito-line: #3a4855;
+    --hn-concreto: #eceff1;
+    --hn-concreto-2: #f4f6f7;
+    --hn-linea: #d5dadf;
+    --hn-linea-suave: #e3e7ea;
+    --hn-linea-fuerte: #aeb7c0;
+
+    --hn-bg: var(--hn-concreto);
+    --hn-card: #fff;
+    --hn-text: var(--hn-grafito);
+    --hn-muted: #5b6875;
+    --hn-border: var(--hn-linea);
+    --hn-radius: 3px;
+    --hn-shadow: none;
+    --hn-shadow-hover: none;
+    --hn-blue: #1558a4;
+    --hn-blue-dark: #10457f;
+    --hn-cyan: var(--fiber-aqua);
+    --hn-green: var(--fiber-verde);
+    --hn-amber: var(--fiber-amarillo);
+    --hn-purple: var(--fiber-violeta);
+
+    --hn-font: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --hn-font-head: "Barlow Semi Condensed", "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --font-sans: var(--hn-font);
+
+    /* Movimiento: curvas que arrancan de inmediato; ninguna empieza lenta. */
+    --hn-ease-out: cubic-bezier(.23, 1, .32, 1);
+    --hn-ease-drawer: cubic-bezier(.32, .72, 0, 1);
+}
+
+body.hn-refresh {
+    font-family: var(--hn-font);
+    font-size: .9375rem;
+    background: var(--hn-bg);
+    color: var(--hn-text);
+}
+.hn-refresh :is(h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6) { font-family: var(--hn-font-head); letter-spacing: 0; }
+.hn-refresh .text-muted { color: var(--hn-muted) !important; }
+.hn-refresh :is(.fs-1, .fs-2, .fs-3, .fs-4, .display-6, .money, .currency, .kpi-value) { font-variant-numeric: tabular-nums; }
+
+/* ===== Menú lateral: grafito con franja de fibra por área ===== */
+.hn-refresh .hn-sidebar,
+.hn-refresh .hn-offcanvas { background: var(--hn-grafito); color: #c5ced6; border-right: 0; }
+.hn-refresh .hn-sidebar::-webkit-scrollbar-thumb { background: var(--hn-grafito-line); }
+.hn-refresh .hn-brand { color: #fff; background: transparent; box-shadow: none; border-radius: 0; }
+.hn-refresh .hn-brand-mark { border-radius: 3px; background: var(--hn-blue); font-family: var(--hn-font-head); font-weight: 700; font-size: 16px; }
+.hn-refresh .hn-brand-name { font-family: var(--hn-font-head); font-size: 19px; font-weight: 600; letter-spacing: 0; color: #fff; }
+.hn-refresh .hn-brand-sub { color: #8d99a5; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.hn-refresh .hn-side-title { color: #8d99a5; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.hn-refresh .hn-sidebar-toggle { background: transparent; color: #c5ced6; border: 1px solid var(--hn-grafito-line); border-radius: 2px; }
+.hn-refresh .hn-sidebar-toggle:hover { background: var(--hn-grafito-2); color: #fff; }
+
+.hn-refresh .hn-side-link {
+    --fiber: var(--fiber-pizarra);
+    position: relative;
+    padding-left: 16px;
+    border-radius: 2px;
+    color: #c5ced6;
+}
+.hn-refresh .hn-side-link::before {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 50%;
+    width: 4px;
+    height: 18px;
+    margin-top: -9px;
+    background: var(--fiber);
+}
+.hn-refresh .hn-side-text { font-size: 14px; font-weight: 500; }
+.hn-refresh .hn-side-icon { color: #aeb9c4; font-size: 18px; }
+.hn-refresh .hn-side-link:hover,
+.hn-refresh .hn-side-sublink:hover { background: #26333f; color: #fff; }
+.hn-refresh .hn-side-link:hover .hn-side-icon { color: #fff; }
+.hn-refresh .hn-side-link.active,
+.hn-refresh .hn-side-sublink.active { background: var(--hn-grafito-2); color: #fff; }
+.hn-refresh .hn-side-link.active .hn-side-icon { color: #fff; }
+.hn-refresh .hn-side-link.active .hn-side-text { font-weight: 600; }
+.hn-refresh .hn-side-sub { border-left-color: var(--hn-grafito-line); }
+.hn-refresh .hn-side-sublink { color: #aeb9c4; font-size: 13px; border-radius: 2px; }
+.hn-refresh :is(.hn-sidebar, .hn-offcanvas) .badge,
+.hn-refresh .hn-side-badge { background: var(--fiber-amarillo) !important; color: var(--hn-grafito) !important; border-radius: 2px !important; font-weight: 700; }
+.hn-refresh :is(.hn-sidebar, .hn-offcanvas) :is(a, button, summary):focus-visible { outline-color: var(--fiber-amarillo); }
+
+/* El texto y el icono cambian junto con el fondo; al presionar, la respuesta es inmediata y al soltar se desvanece. */
+.hn-refresh .hn-side-link,
+.hn-refresh .hn-side-sublink { transition: background-color 120ms ease, color 120ms ease; }
+.hn-refresh .hn-side-icon { transition: color 120ms ease; }
+.hn-refresh :is(.hn-side-link, .hn-side-sublink):active { background: #33424f; color: #fff; transition-duration: 0ms; }
+.hn-refresh .hn-sidebar-toggle { transition: background-color 120ms ease, color 120ms ease, transform 160ms var(--hn-ease-out); }
+.hn-refresh .hn-sidebar-toggle:active { transform: scale(.95); }
+/* Compactar el menú cambia el ancho de toda la página: se hace al instante para que el contenido y las gráficas
+   no se recalculen cuadro por cuadro. */
+.hn-refresh .hn-sidebar { transition: none; }
+
+/* Grupos del menú (Inventario físico, Sistema): la flecha gira en lugar de cambiar de icono y el contenido
+   se despliega en 200 ms. La altura es la única propiedad de layout animada en la capa: la alternativa con
+   transform haría saltar los enlaces de abajo, y el cambio queda dentro del menú, que tiene alto fijo.
+   Navegadores sin ::details-content abren al instante, como antes. */
+.hn-refresh .hn-side-group > summary::after { content: "\F282"; transition: rotate 200ms var(--hn-ease-out); }
+.hn-refresh .hn-side-group[open] > summary::after { content: "\F282"; rotate: 180deg; }
+.hn-refresh .hn-side-group { interpolate-size: allow-keywords; }
+.hn-refresh .hn-side-group::details-content {
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition: block-size 200ms var(--hn-ease-out), opacity 150ms ease, content-visibility 200ms allow-discrete;
+}
+.hn-refresh .hn-side-group[open]::details-content { block-size: auto; opacity: 1; }
+
+/* Áreas: el color identifica el módulo, igual que el código de colores en un cable. */
+.hn-refresh .hn-side-link[href^="/Admin/Dashboard" i] { --fiber: var(--fiber-blanco); }
+.hn-refresh .hn-side-link:is([href^="/Ventas" i], [href^="/Sales" i], [href^="/Clients" i], [href^="/Facturacion" i]) { --fiber: var(--fiber-naranja); }
+.hn-refresh .hn-side-link[href^="/Projects" i] { --fiber: var(--fiber-verde); }
+.hn-refresh .hn-side-link:is([href^="/Admin/ServiceOrders" i], [href^="/ServiceOrders" i], [href^="/Admin/ServiceInventory" i], [href*="support.hubnet" i]),
+.hn-refresh .hn-side-group:has(a[href^="/Inventory" i]) > summary.hn-side-link { --fiber: var(--fiber-azul); }
+.hn-refresh .hn-side-link:is([href^="/Admin/Employees" i], [href^="/Employees" i], [href^="/EmployeeRecords" i],
+    [href^="/Admin/Viaticos" i], [href^="/Viaticos" i], [href^="/Admin/Performance" i], [href^="/Admin/Eval360" i],
+    [href^="/Eval360" i], [href^="/Admin/Leaves" i], [href^="/Leaves" i], [href^="/Admin/Exams" i], [href^="/Exams" i]) { --fiber: var(--fiber-violeta); }
+.hn-refresh .hn-side-link:is([href^="/Knowledge" i], [href^="/InternalDocuments" i]) { --fiber: var(--fiber-aqua); }
+.hn-refresh .hn-side-link[href^="/SecurityManagement" i] { --fiber: var(--fiber-rojo); }
+
+.hn-refresh .hn-side-footer { background: var(--hn-grafito); border-top-color: var(--hn-grafito-line); }
+.hn-refresh .hn-side-user { color: #fff; font-size: 13px; }
+.hn-refresh .hn-side-user-sub { color: #8d99a5; font-size: 12px; }
+.hn-refresh :is(.hn-side-footer, .hn-offcanvas) .hn-side-btn-pass.btn { color: #c5ced6 !important; border-color: var(--hn-grafito-line) !important; background: transparent !important; border-radius: 2px; font-size: 13px; }
+.hn-refresh :is(.hn-side-footer, .hn-offcanvas) .hn-side-btn-logout.btn { color: #f19a92 !important; border-color: #5a3b3b !important; background: transparent !important; border-radius: 2px; font-size: 13px; }
+.hn-refresh :is(.hn-side-footer, .hn-offcanvas) .btn:hover { background: var(--hn-grafito-2) !important; filter: none; }
+.hn-refresh .hn-offcanvas .offcanvas-header { border-bottom-color: var(--hn-grafito-line); }
+.hn-refresh .hn-offcanvas .offcanvas-header .btn { color: #c5ced6; border-color: var(--hn-grafito-line); border-radius: 2px; }
+
+/* ===== Barra superior y pie ===== */
+.hn-refresh .hn-topbar { background: #fff; border-bottom: 1px solid var(--hn-linea); }
+.hn-refresh .hn-topbar .hn-page-title { font-family: var(--hn-font-head); font-size: 18px; font-weight: 600; color: var(--hn-grafito); }
+.hn-refresh .hn-topbar .hn-page-sub { font-size: 12px; color: var(--hn-muted); letter-spacing: 0; text-transform: none; }
+.hn-refresh .hn-topbar .btn { border-radius: 2px; border-color: var(--hn-linea-fuerte); background: #fff; color: var(--hn-grafito); font-size: 13px; }
+.hn-refresh .hn-topbar .btn:hover { border-color: var(--hn-grafito); background: var(--hn-concreto); color: var(--hn-grafito); }
+.hn-refresh .hn-user { font-size: 13px; color: var(--hn-muted); }
+.hn-version-badge { border-radius: 2px; border-color: var(--hn-linea); background: var(--hn-concreto-2); color: var(--hn-grafito); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hn-refresh .hn-footer { font-size: 12px; color: var(--hn-muted); border-color: var(--hn-linea); }
+
+/* ===== Encabezados de página ===== */
+.hn-page-heading h1 { font-family: var(--hn-font-head); font-size: 34px; font-weight: 600; letter-spacing: 0; line-height: 1.15; color: var(--hn-grafito); }
+.hn-page-heading p { font-size: 15px; color: var(--hn-muted); }
+.hn-title-dot { color: var(--hn-blue); }
+.hn-refresh .hn-main .h4,
+.hn-refresh .hn-main h1.h4 { font-size: 28px; font-weight: 600; letter-spacing: 0; line-height: 1.2; }
+.hn-refresh .hn-main .h5 { font-size: 19px; font-weight: 600; letter-spacing: 0; }
+.hn-section-heading h2 { font-size: 22px; font-weight: 600; letter-spacing: 0; }
+
+/* Etiqueta impresa, como la de un cable rotulado. */
+.hn-eyebrow {
+    display: inline-block;
+    padding: 3px 8px;
+    border: 1px solid var(--hn-linea);
+    border-left: 4px solid var(--hn-grafito);
+    border-radius: 0;
+    background: #fff;
+    color: var(--hn-grafito);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .06em;
+}
+
+/* ===== Cards ===== */
+.hn-refresh .card,
+.hn-refresh .hn-card,
+.hn-refresh .hn-module,
+.hn-refresh .hn-target,
+.hn-refresh .modal-content { border-color: var(--hn-linea) !important; border-radius: 3px !important; box-shadow: none !important; }
+.hn-refresh .hn-hover:hover { transform: none; box-shadow: none !important; }
+.hn-refresh .card-header { background: #fff; border-bottom: 1px solid var(--hn-linea); font-family: var(--hn-font-head); font-size: 16px; font-weight: 600; letter-spacing: 0; color: var(--hn-grafito); }
+.hn-refresh .card-footer { background: var(--hn-concreto-2) !important; border-top-color: var(--hn-linea); }
+.hn-refresh .card > .list-group:first-child,
+.hn-refresh .card-header:first-child { border-radius: 2px 2px 0 0; }
+
+/* Franja del color de la card a la izquierda, como la etiqueta termocontráctil de un cable.
+   La clase card-accent-* manda sobre los colores por posición de hn-ui.css. */
+.hn-refresh .hn-main .row > [class*="col"] > .card.card-accent-blue { --hn-card-accent: var(--hn-blue); }
+.hn-refresh .hn-main .row > [class*="col"] > .card.card-accent-cyan { --hn-card-accent: var(--hn-cyan); }
+.hn-refresh .hn-main .row > [class*="col"] > .card.card-accent-green { --hn-card-accent: var(--hn-green); }
+.hn-refresh .hn-main .row > [class*="col"] > .card.card-accent-amber { --hn-card-accent: var(--hn-amber); }
+.hn-refresh .hn-main .row > [class*="col"] > .card.card-accent-purple { --hn-card-accent: var(--hn-purple); }
+.hn-refresh .card.hn-kpi-card { box-shadow: inset 4px 0 0 var(--hn-card-accent) !important; }
+.hn-refresh .hn-kpi-card .text-muted.small { font-size: 13px; font-weight: 500; }
+.hn-refresh .hn-kpi-card .text-muted.small > i {
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--hn-card-accent) 16%, #fff);
+    color: color-mix(in srgb, var(--hn-card-accent) 62%, #000);
+}
+.hn-refresh .hn-kpi-card .fs-3,
+.hn-refresh .hn-kpi-card .fs-4 { font-family: var(--hn-font-head); font-weight: 600; letter-spacing: 0; }
+.hn-refresh .hn-kpi-card .btn { border-top-color: var(--hn-linea-suave); color: var(--hn-blue); font-size: 12px; }
+.hn-refresh .hn-kpi-card .btn::after { color: var(--hn-blue); }
+
+/* ===== Botones ===== */
+/* Sin elevación ni sombra al pasar el ratón; al presionar se hunden un 3 %. El color cambia con ease y el
+   anillo de foco no se anima: aparece completo en cuanto llega el foco, también con Tab. */
+.hn-refresh .btn {
+    box-shadow: none !important;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 160ms var(--hn-ease-out) !important;
+}
+/* hn-ui.css fuerza 10 px de radio a todo .btn con !important; Campo usa 2 px también en la barra superior,
+   el pie del menú y el ingreso. Las clases explícitas de pastilla o círculo se respetan. */
+.hn-refresh .btn:not(.rounded-pill, .rounded-circle) { border-radius: 2px !important; }
+.hn-refresh .btn:hover { transform: none; }
+.hn-refresh .btn:active:not(:disabled):not(.disabled) { transform: scale(.97); }
+/* El enlace "Ver" de las cards de indicadores ocupa todo el ancho: responde con color en lugar de escala. */
+.hn-refresh .hn-kpi-card .btn:active:not(:disabled):not(.disabled) { transform: none; color: var(--hn-blue-dark); }
+.hn-refresh .hn-main .btn,
+.hn-refresh .modal .btn { border-radius: 2px !important; font-size: 13px; box-shadow: none !important; }
+.hn-refresh .hn-main .btn-sm { font-size: 12px !important; }
+.hn-refresh :is(.hn-main, .modal) .btn-primary { background: var(--hn-blue); border-color: var(--hn-blue); color: #fff; }
+.hn-refresh :is(.hn-main, .modal) .btn-primary:hover { background: var(--hn-blue-dark); border-color: var(--hn-blue-dark); }
+.hn-refresh :is(.hn-main, .modal) .btn-outline-primary { background: #fff; border-color: var(--hn-blue); color: var(--hn-blue); }
+.hn-refresh :is(.hn-main, .modal) .btn-outline-primary:hover { background: var(--hn-blue); color: #fff; }
+.hn-refresh :is(.hn-main, .modal) .btn-outline-secondary { background: #fff; border-color: var(--hn-linea-fuerte); color: var(--hn-grafito); }
+.hn-refresh :is(.hn-main, .modal) .btn-outline-secondary:hover { background: var(--hn-concreto); border-color: var(--hn-grafito); color: var(--hn-grafito); }
+.hn-refresh :is(.hn-main, .modal) .btn-success { background: #23803f; border-color: #23803f; color: #fff; }
+.hn-refresh :is(.hn-main, .modal) .btn-success:hover { background: #1b6832; border-color: #1b6832; }
+
+/* Foco: banda amarilla de 2 px pegada al control y línea grafito por fuera, como cinta de señalización.
+   Dos tonos nítidos; el grafito asegura el contraste sobre fondos claros. */
+.hn-refresh :is(a, button, summary, .btn):focus-visible {
+    outline: 2px solid var(--hn-grafito);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--fiber-amarillo) !important;
+}
+
+/* Envío en curso (hn-ui.js): si el servidor tarda más de 250 ms, el texto cede su lugar a un indicador que gira
+   rápido. Solo opacity y rotate, que siguen fluidos mientras el navegador carga la página siguiente. */
+.hn-refresh .btn.is-busy { position: relative; cursor: progress; animation: hn-busy-label 1ms 250ms forwards; }
+.hn-refresh .btn.is-busy::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    opacity: 0;
+    animation: hn-busy-in 150ms var(--hn-ease-out) 250ms forwards, hn-spin 600ms linear infinite;
+}
+@keyframes hn-busy-label { to { -webkit-text-fill-color: transparent; } }
+@keyframes hn-busy-in { to { opacity: 1; } }
+@keyframes hn-spin { to { rotate: 360deg; } }
+
+/* Botón de cerrar de modales y avisos. */
+.hn-refresh .btn-close {
+    border: 1px solid transparent;
+    border-radius: 2px;
+    color: var(--hn-muted);
+    transition: background-color 120ms ease, color 120ms ease, transform 160ms var(--hn-ease-out);
+}
+.hn-refresh .btn-close:hover { background: var(--hn-concreto) !important; color: var(--hn-grafito); }
+.hn-refresh .btn-close:active { transform: scale(.95); }
+.hn-refresh .btn-close:focus:not(:focus-visible) { box-shadow: none; }
+/* hn-ui.css da "transition: all" a los botones sin .btn (incluido el de cerrar de los modales): anima lo que
+   cambie, incluso padding y bordes. Aquí solo color y escala (mismos :not() que allá, para ganarle en especificidad). */
+body.hn-refresh :is(.hn-main, .modal) button:not(.btn):not(.hn-sidebar-toggle):not(.navbar-toggler) {
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 160ms var(--hn-ease-out);
+}
+
+/* ===== Formularios ===== */
+.hn-refresh .form-control,
+.hn-refresh .form-select {
+    border-color: var(--hn-linea-fuerte) !important;
+    border-radius: 2px !important;
+    font-size: 14px;
+    color: var(--hn-grafito);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+/* El foco aparece al instante y se desvanece al salir del campo. */
+.hn-refresh .form-control:focus,
+.hn-refresh .form-select:focus { border-color: var(--hn-blue) !important; box-shadow: 0 0 0 3px #f2b63073 !important; transition-duration: 0ms; }
+@media (hover: hover) and (pointer: fine) {
+    .hn-refresh :is(.form-control, .form-select):hover:not(:focus, :disabled, [readonly], .input-validation-error, .is-invalid) { border-color: #8995a1 !important; }
+}
+.hn-refresh :is(.form-control, .form-select):is(.input-validation-error, .is-invalid) { border-color: var(--fiber-rojo) !important; }
+.hn-refresh :is(.form-control, .form-select):is(.input-validation-error, .is-invalid):focus { box-shadow: 0 0 0 3px #c8362f40 !important; }
+.hn-refresh .form-control:disabled,
+.hn-refresh .form-control[readonly] { background: var(--hn-concreto-2) !important; }
+.hn-refresh .form-label { font-size: 13px; font-weight: 600; color: var(--hn-grafito); }
+/* Casillas e interruptores: el anillo solo aparece al llegar con el teclado, no al hacer clic. */
+.hn-refresh .form-check-input { transition: background-color 120ms ease, border-color 120ms ease, background-position 150ms var(--hn-ease-out); }
+.hn-refresh .form-check-input:focus { border-color: rgba(0, 0, 0, .25); box-shadow: none; }
+.hn-refresh .form-switch .form-check-input:focus:not(:checked) {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='rgba%280, 0, 0, 0.25%29'/%3e%3c/svg%3e");
+}
+.hn-refresh .form-check-input:checked { background-color: var(--hn-blue); border-color: var(--hn-blue); }
+.hn-refresh .form-check-input:focus-visible { border-color: var(--hn-blue); box-shadow: 0 0 0 3px #f2b63073; }
+
+/* ===== Tablas ===== */
+.hn-refresh .table { --bs-table-border-color: var(--hn-linea-suave); color: var(--hn-grafito); font-size: 13px; }
+.hn-refresh .table > thead > tr > th {
+    background: var(--hn-concreto-2);
+    color: #4a5663;
+    font-family: var(--hn-font-head);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+    border-bottom: 2px solid var(--hn-grafito);
+}
+.hn-refresh .table-hover > tbody > tr:hover > * { --bs-table-accent-bg: var(--hn-concreto-2); }
+
+/* ===== Etiquetas, avisos y pestañas ===== */
+.hn-refresh .badge,
+.hn-refresh .hn-badge { border-radius: 2px !important; font-weight: 600; }
+.hn-refresh .alert { border-radius: 3px; }
+.hn-filter-chip,
+.hn-filter-chip > span { border-radius: 2px; }
+.hn-filter-chip { border-color: var(--hn-linea-fuerte); color: var(--hn-grafito); font-size: 13px; }
+.hn-filter-chip.is-active { background: var(--hn-grafito); border-color: var(--hn-grafito); color: #fff; }
+.hn-filter-chip.is-active > span { background: var(--fiber-amarillo); color: var(--hn-grafito); }
+
+.hn-refresh .hn-main :is(.content-tabs, .hn-context-tabs, .module-context-tabs, .nav-tabs:not(.hn-health-tabs), .nav-pills) {
+    background: #e2e6e9 !important;
+    border-color: var(--hn-linea) !important;
+    border-radius: 3px;
+}
+.hn-refresh .hn-main :is(.content-tabs, .hn-context-tabs, .module-context-tabs, .nav-tabs:not(.hn-health-tabs), .nav-pills) :is(.nav-link, .hn-tab-link, a, button) {
+    border-radius: 2px !important;
+    color: #4a5663 !important;
+    font-size: 14px;
+}
+.hn-refresh .hn-main :is(.content-tabs, .hn-context-tabs, .module-context-tabs, .nav-tabs:not(.hn-health-tabs), .nav-pills) :is(.nav-link, .hn-tab-link, a, button):hover { background: var(--hn-linea) !important; color: var(--hn-grafito) !important; }
+.hn-refresh .hn-main :is(.content-tabs, .hn-context-tabs, .module-context-tabs, .nav-tabs:not(.hn-health-tabs), .nav-pills) :is(.active, [aria-selected="true"]) {
+    background: var(--hn-grafito) !important;
+    border-color: var(--hn-grafito) !important;
+    color: #fff !important;
+    box-shadow: none !important;
+}
+.hn-refresh .hn-health-tabs .nav-link.active { border-bottom-color: var(--hn-grafito) !important; color: var(--hn-grafito) !important; }
+/* Pestañas: misma respuesta al presionar que los botones. */
+.hn-refresh .hn-main :is(.content-tabs, .hn-context-tabs, .module-context-tabs, .nav-tabs, .nav-pills) :is(.nav-link, .hn-tab-link) {
+    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, transform 160ms var(--hn-ease-out);
+}
+.hn-refresh .hn-main :is(.content-tabs, .hn-context-tabs, .module-context-tabs, .nav-tabs, .nav-pills) :is(.nav-link, .hn-tab-link):active { transform: scale(.97); }
+
+/* Confirmación tras una acción ("Pago confirmado…"): entra una sola vez al cargar para que se note
+   arriba de la página, que es donde queda tras el envío. */
+.hn-refresh .hn-flash { animation: hn-flash-in 240ms var(--hn-ease-out) both; }
+@keyframes hn-flash-in { from { opacity: 0; translate: 0 -6px; } }
+
+/* ===== Banda grafito con cinta de fibra: banner del panel y encabezado de módulo ===== */
+.hn-feature-banner,
+.hn-refresh .hn-main .hn-head-card {
+    background: var(--hn-ribbon) left bottom / 100% 5px no-repeat, var(--hn-grafito);
+    border: 0;
+    border-radius: 3px;
+}
+.hn-feature-banner::after,
+.hn-refresh .hn-main .hn-head-card::after { content: none; }
+.hn-feature-banner .hn-eyebrow,
+.hn-refresh .hn-main .hn-head-card .hn-eyebrow { background: transparent; border-color: var(--hn-grafito-line); border-left-color: var(--fiber-amarillo); color: #c5ced6; }
+.hn-feature-banner h2 { font-family: var(--hn-font-head); font-size: 38px; font-weight: 600; letter-spacing: 0; line-height: 1.1; }
+.hn-feature-banner h2 span { color: inherit; }
+.hn-feature-banner p { color: #aeb9c4; font-size: 15px; line-height: 1.6; }
+.hn-feature-mark { border: 2px solid var(--fiber-amarillo); border-radius: 3px; }
+.hn-feature-mark strong { font-family: var(--hn-font-head); font-weight: 700; color: #fff; letter-spacing: 0; }
+.hn-feature-mark small { color: var(--fiber-amarillo); font-size: 11px; font-weight: 600; letter-spacing: .12em; }
+
+.hn-refresh .hn-main .hn-head-card :is(h1, h2, h3, .h4, .h5) { font-family: var(--hn-font-head); font-weight: 600; letter-spacing: 0; }
+.hn-refresh .hn-main .hn-head-card :is(p, small, .small, .text-muted, .text-secondary, .form-text):not(.dropdown-menu *) { color: #aeb9c4 !important; }
+.hn-refresh .hn-main .hn-head-card a:not(.btn):not(.dropdown-item) { color: #f6cf6d; }
+.hn-refresh .hn-main .hn-head-card .btn-primary { background: var(--fiber-amarillo) !important; border-color: var(--fiber-amarillo) !important; color: var(--hn-grafito) !important; }
+.hn-refresh .hn-main .hn-head-card .btn-primary:hover { background: #ffc94d !important; }
+.hn-refresh .hn-main .hn-head-card .btn:not(.btn-primary):not(.btn-success):not(.btn-danger):not(.btn-warning):not(.btn-close) {
+    background: transparent !important;
+    border-color: #4a5866 !important;
+    color: #e6ebef !important;
+}
+.hn-refresh .hn-main .hn-head-card .btn:not(.btn-primary):not(.btn-success):not(.btn-danger):not(.btn-warning):not(.btn-close):is(:hover, .active, [aria-expanded="true"]) {
+    background: var(--hn-grafito-2) !important;
+    border-color: #5d6c7a !important;
+    color: #fff !important;
+}
+.hn-refresh .hn-main .hn-head-card :is(a, button, .btn):focus-visible { outline-color: var(--fiber-amarillo); box-shadow: none !important; }
+
+.hn-module-panel iframe { background: var(--hn-concreto); }
+
+/* ===== Menús desplegables ===== */
+.hn-refresh .dropdown-menu {
+    padding: 4px;
+    border-color: var(--hn-linea-fuerte);
+    border-radius: 3px;
+    /* Sombra en capas, corta y nítida: separa el menú del contenido sin difuminarlo. */
+    box-shadow: 0 1px 2px rgba(30, 41, 51, .06), 0 4px 8px -2px rgba(30, 41, 51, .10), 0 12px 24px -6px rgba(30, 41, 51, .14);
+    font-size: 14px;
+}
+/* El resaltado sigue al ratón y a las flechas sin retraso. */
+.hn-refresh .dropdown-item { border-radius: 2px; color: var(--hn-grafito); }
+.hn-refresh .dropdown-item:is(:hover, :focus) { background: var(--hn-concreto); color: var(--hn-grafito); }
+.hn-refresh .dropdown-item:active { background: var(--hn-linea); color: var(--hn-grafito); }
+.hn-refresh .dropdown-item.active { background: var(--hn-blue); color: #fff; }
+.hn-refresh .dropdown-item:focus-visible { outline: 2px solid var(--hn-grafito); outline-offset: -2px; box-shadow: none !important; }
+/* Aparece desde el botón que lo abrió y se cierra al instante. Popper ya posiciona con transform,
+   por eso el desplazamiento usa translate. */
+.hn-refresh .dropdown-menu.show { transition: opacity 150ms var(--hn-ease-out), translate 150ms var(--hn-ease-out); }
+@starting-style {
+    .hn-refresh .dropdown-menu.show { opacity: 0; translate: 0 -4px; }
+    .hn-refresh .dropdown-menu.show[data-popper-placement^="top"] { translate: 0 4px; }
+}
+
+/* ===== Modales y panel del menú en celular ===== */
+/* El modal crece desde el centro y sale más rápido de lo que entra. Bootstrap espera estas duraciones. */
+.hn-refresh .modal.fade { transition: opacity 150ms ease; }
+.hn-refresh .modal.fade.show { transition-duration: 200ms; }
+.hn-refresh .modal.fade .modal-dialog { transform: scale(.96); transition: transform 150ms var(--hn-ease-out); }
+.hn-refresh .modal.fade.show .modal-dialog { transform: none; transition-duration: 240ms; }
+.hn-refresh .modal.fade.modal-static .modal-dialog { transform: scale(1.02); }
+.hn-refresh :is(.modal-backdrop, .offcanvas-backdrop) { background-color: var(--hn-grafito); }
+.hn-refresh :is(.modal-backdrop, .offcanvas-backdrop).fade { transition: opacity 150ms ease; }
+.hn-refresh :is(.modal-backdrop, .offcanvas-backdrop).show { opacity: .6; transition-duration: 200ms; }
+.hn-refresh .modal-header { border-bottom-color: var(--hn-linea) !important; }
+.hn-refresh .modal-footer { border-top-color: var(--hn-linea) !important; background: var(--hn-concreto-2) !important; }
+.hn-refresh .modal-title { font-family: var(--hn-font-head); font-weight: 600; letter-spacing: 0; }
+
+.hn-refresh .hn-offcanvas.offcanvas { transition: transform 200ms var(--hn-ease-out); }
+.hn-refresh .hn-offcanvas.offcanvas.show { transition: transform 320ms var(--hn-ease-drawer); }
+
+/* Secciones que se despliegan: más cortas que los 350 ms de Bootstrap y sin arranque lento. */
+.hn-refresh .collapsing { transition: height 220ms var(--hn-ease-out); }
+.hn-refresh .collapsing.collapse-horizontal { transition: width 220ms var(--hn-ease-out); }
+
+/* Panel de módulo (hn-module-panels.js): una línea recorre el borde superior mientras llega la página (solo si
+   tarda más de 150 ms) y, al abrir, el contenido aparece con un fundido en vez de saltar sobre el fondo vacío.
+   Solo opacity y translate: siguen fluidos aunque el iframe tenga ocupado el hilo principal. */
+.hn-module-panel iframe { transition: opacity 200ms var(--hn-ease-out); }
+.hn-module-panel.is-opening iframe { opacity: 0; transition: none; }
+.hn-module-panel .modal-body::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    width: 30%;
+    height: 3px;
+    background: var(--hn-blue);
+    opacity: 0;
+    pointer-events: none;
+}
+.hn-module-panel.is-loading .modal-body::before { animation: hn-panel-progress 1s linear 150ms infinite; }
+@keyframes hn-panel-progress {
+    from { opacity: 1; translate: -100% 0; }
+    to { opacity: 1; translate: 340% 0; }
+}
+
+/* ===== Tooltips (hn-ui.js) =====
+   Menú compacto y botón de compactar. El primero espera 400 ms; mientras recorres el menú,
+   los siguientes salen sin espera ni animación. */
+.hn-tip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1090;
+    max-width: 260px;
+    padding: 5px 8px;
+    border: 1px solid var(--hn-grafito-line);
+    border-radius: 2px;
+    background: var(--hn-grafito);
+    box-shadow: 0 4px 12px rgba(30, 41, 51, .18);
+    color: #fff;
+    font: 500 12px/1.35 var(--hn-font);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    scale: .97;
+    translate: 0 -50%;
+    transform-origin: left center;
+    transition: opacity 100ms ease, scale 100ms ease;
+}
+.hn-tip[data-side="bottom"] { translate: -50% 0; transform-origin: top center; }
+.hn-tip.is-open { opacity: 1; scale: 1; transition: opacity 125ms var(--hn-ease-out), scale 125ms var(--hn-ease-out); }
+.hn-tip.is-instant { transition: none; }
+
+/* ===== Ingreso (Account/Login, _AuthLayout con RefreshLogin) =====
+   Mismas dos columnas y el mismo contenido. La columna de la marca pasa a grafito con retícula de plano y la cinta
+   de fibra al pie, como el banner del panel; el formulario usa los controles de Campo con textos legibles. */
+body.hn-auth-refresh { background: #fff; color: var(--hn-grafito); }
+.hn-auth-refresh .hn-login-story {
+    background: var(--hn-ribbon) left bottom / 100% 5px no-repeat, var(--hn-grafito);
+    padding-bottom: 29px;
+}
+.hn-auth-refresh .hn-login-story::before {
+    background-image: linear-gradient(#ffffff0a 1px, transparent 1px), linear-gradient(90deg, #ffffff0a 1px, transparent 1px);
+    background-size: 48px 48px;
+}
+.hn-auth-refresh .hn-login-story::after { content: none; }
+.hn-auth-refresh .hn-login-brand > span { width: 40px; height: 40px; border-radius: 3px; background: var(--hn-blue); font-family: var(--hn-font-head); font-size: 16px; font-weight: 700; }
+.hn-auth-refresh .hn-login-brand strong { font-family: var(--hn-font-head); font-size: 20px; font-weight: 600; letter-spacing: 0; }
+.hn-auth-refresh .hn-login-brand small { margin-top: 2px; color: #8f9ba7; font-size: 11px; letter-spacing: .08em; }
+.hn-auth-refresh .hn-login-story .hn-eyebrow { margin-bottom: 22px; background: transparent; border-color: var(--hn-grafito-line); border-left-color: var(--fiber-amarillo); color: #c5ced6; font-size: 11px; }
+.hn-auth-refresh .hn-login-story .hn-eyebrow::before { content: none; }
+.hn-auth-refresh .hn-login-story h1 { font-family: var(--hn-font-head); font-size: clamp(40px, 4.4vw, 64px); font-weight: 600; letter-spacing: 0; line-height: 1.05; color: #fff; }
+.hn-auth-refresh .hn-login-story h1 span { color: inherit; }
+.hn-auth-refresh .hn-login-story-content > p { max-width: 400px; color: #aeb9c4; font-size: 15px; line-height: 1.6; }
+.hn-auth-refresh .hn-login-modules { max-width: 400px; padding: 16px; border: 1px solid var(--hn-grafito-line); border-radius: 3px; background: transparent; }
+.hn-auth-refresh .hn-login-modules > strong { color: #c5ced6; font-size: 13px; font-weight: 600; }
+/* Cada área lleva arriba el color de fibra que tiene en el menú: personas violeta, servicios azul, proyectos verde. */
+.hn-auth-refresh .hn-login-module-grid > div { padding: 14px 6px 12px; border: 1px solid var(--hn-grafito-line); border-top: 3px solid var(--hn-login-fiber, var(--fiber-pizarra)); border-radius: 2px; background: var(--hn-grafito-2); }
+.hn-auth-refresh .hn-login-module-grid > div:nth-child(1) { --hn-login-fiber: var(--fiber-violeta); }
+.hn-auth-refresh .hn-login-module-grid > div:nth-child(2) { --hn-login-fiber: var(--fiber-azul); }
+.hn-auth-refresh .hn-login-module-grid > div:nth-child(3) { --hn-login-fiber: var(--fiber-verde); }
+.hn-auth-refresh .hn-login-module-grid i { color: #c5ced6; font-size: 18px; }
+.hn-auth-refresh .hn-login-module-grid small { color: #aeb9c4; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+.hn-auth-refresh .hn-login-story-footer { color: #8f9ba7; font-size: 12px; }
+
+.hn-auth-refresh .hn-login-symbol { margin-bottom: 24px; border: 1px solid var(--hn-linea); border-radius: 3px; background: var(--hn-concreto-2); color: var(--hn-grafito); }
+.hn-auth-refresh .hn-login-form-wrap .hn-eyebrow { font-size: 11px; }
+.hn-auth-refresh .hn-login-form-wrap h2 { margin: 14px 0 8px; font-family: var(--hn-font-head); font-size: 34px; font-weight: 600; letter-spacing: 0; color: var(--hn-grafito); }
+.hn-auth-refresh .hn-login-form-wrap > p { margin-bottom: 28px; color: var(--hn-muted); font-size: 15px; line-height: 1.6; }
+.hn-auth-refresh .hn-login-form-wrap .form-floating > .form-control { height: 56px; min-height: 56px; font-size: 15px; }
+.hn-auth-refresh .hn-login-form-wrap .form-floating > label { color: var(--hn-muted); font-size: 14px; }
+.hn-auth-refresh .hn-login-form-wrap .form-check-label { color: var(--hn-grafito); font-size: 13px; }
+.hn-auth-refresh .hn-login-form-wrap .text-muted.small { font-size: 12px; }
+.hn-auth-refresh .hn-login-form-wrap .btn-primary { min-height: 46px; border-color: var(--hn-blue); border-radius: 2px; background: var(--hn-blue); font-size: 15px; font-weight: 600; }
+.hn-auth-refresh .hn-login-form-wrap .btn-primary:hover { border-color: var(--hn-blue-dark); background: var(--hn-blue-dark); }
+.hn-auth-refresh .hn-login-help { border-top-color: var(--hn-linea); color: var(--hn-muted); font-size: 13px; line-height: 1.6; }
+.hn-auth-refresh .hn-login-panel-footer { color: var(--hn-muted); font-size: 12px; }
+
+/* ===== Acabado =====
+   Detalles de precisión al estilo de las herramientas que se usan todo el día: texto nítido, cifras alineadas,
+   selección y barras de desplazamiento discretas, avisos sobrios y resaltado inmediato al recorrer menús. */
+html { color-scheme: light; scrollbar-width: thin; scrollbar-color: var(--hn-linea-fuerte) transparent; }
+body.hn-refresh { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+.hn-refresh ::selection { background: #f2b63066; color: var(--hn-grafito); }
+.hn-refresh .hn-sidebar { scrollbar-width: thin; scrollbar-color: var(--hn-grafito-line) transparent; }
+.hn-refresh .table :is(td, th) { font-variant-numeric: tabular-nums; }
+.hn-refresh :is(.form-control, .form-select)::placeholder { color: #8995a1; opacity: 1; }
+/* Con etiqueta flotante, Bootstrap oculta el texto de ejemplo para que no se encime con la etiqueta. */
+.hn-refresh .form-floating > :is(.form-control, .form-select)::placeholder { color: transparent; }
+.hn-refresh .hn-main a:not(.btn, .nav-link, .dropdown-item, .hn-tab-link) { text-underline-offset: .2em; text-decoration-thickness: 1px; }
+
+/* Al recorrer el menú el resaltado aparece sin espera y se desvanece al salir. */
+.hn-refresh :is(.hn-side-link, .hn-side-sublink):hover,
+.hn-refresh .hn-side-link:hover .hn-side-icon { transition-duration: 0ms; }
+
+/* Avisos: superficie casi blanca con franja del color del aviso, en lugar del fondo pastel de Bootstrap. */
+.hn-refresh .alert {
+    --hn-alert: var(--fiber-azul);
+    border: 1px solid var(--hn-linea);
+    border-left: 4px solid var(--hn-alert);
+    background: color-mix(in srgb, var(--hn-alert) 7%, #fff);
+    color: var(--hn-grafito);
+    font-size: 14px;
+}
+.hn-refresh .alert-success { --hn-alert: var(--fiber-verde); }
+.hn-refresh .alert-warning { --hn-alert: var(--fiber-amarillo); }
+.hn-refresh .alert-danger { --hn-alert: var(--fiber-rojo); }
+.hn-refresh :is(.alert-secondary, .alert-light, .alert-dark) { --hn-alert: var(--fiber-pizarra); }
+.hn-refresh .alert .alert-link { color: inherit; }
+
+/* Rendimiento: animar una sombra obliga a redibujar la tarjeta en cada cuadro. Las secciones de los formularios
+   de empleados (site.css) ya no se elevan al pasar el cursor: Campo es plano y el contenido no se mueve mientras
+   se captura. En el listado de personas (hn-people.css) solo se anima el borde; la sombra cambia sin transición. */
+.hn-refresh .hn-checklist-card { transition: none; }
+.hn-refresh .hn-checklist-card:hover { transform: none; box-shadow: none; }
+body.hn-refresh .hn-people-grid .hn-person-card { transition: border-color 150ms ease; }
+
+@media (max-width: 767.98px) {
+    .hn-page-heading h1 { font-size: 28px; }
+    .hn-feature-banner h2 { font-size: 30px; }
+}
+
+/* Con movimiento reducido: sin escalas ni desplazamientos (hn-refresh.css ya quita las transiciones). */
+@media (prefers-reduced-motion: reduce) {
+    .hn-refresh .btn:active:not(:disabled):not(.disabled),
+    .hn-refresh :is(.hn-sidebar-toggle, .btn-close):active { transform: none; }
+    .hn-refresh .modal.fade .modal-dialog { transform: none; }
+    .hn-tip { scale: none; }
+    .hn-refresh .hn-main :is(.content-tabs, .hn-context-tabs, .module-context-tabs, .nav-tabs, .nav-pills) :is(.nav-link, .hn-tab-link):active { transform: none; }
+    /* Indicadores de progreso: laten en lugar de girar o recorrer la pantalla. */
+    .hn-refresh .btn.is-busy::after { border-right-color: currentColor; animation: hn-pulse 900ms ease-in-out 250ms infinite alternate; }
+    .hn-module-panel.is-loading .modal-body::before { width: 100%; animation: hn-pulse 900ms ease-in-out 150ms infinite alternate; }
+    .hn-refresh .hn-flash { animation-name: hn-fade-in; }
+    .hn-refresh .hn-side-group::details-content { transition: none; }
+}
+@keyframes hn-pulse { from { opacity: 1; } to { opacity: .35; } }
+@keyframes hn-fade-in { from { opacity: 0; } }

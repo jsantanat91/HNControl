@@ -31,9 +31,9 @@
   ];
 
   const primary = palette[0];
-  const grid = "rgba(15,23,42,.08)";
+  const grid = "rgba(30,41,51,.10)";
 
-  Chart.defaults.font.family = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  Chart.defaults.font.family = '"Barlow", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
   Chart.defaults.color = cssVar("--hn-muted", "#64748b");
   Chart.defaults.borderColor = grid;
 
@@ -46,6 +46,19 @@
   Chart.defaults.plugins.legend.labels.boxHeight = 8;
   Chart.defaults.plugins.tooltip.padding = 10;
 
+  // Movimiento: Chart.js trae 1 s de entrada y 400 ms en tooltips y resaltado.
+  // La entrada se dibuja en el hilo principal justo mientras la página termina de cargar y crea las demás
+  // gráficas: ahí es donde se pierden cuadros. Además son datos para leer, así que aparecen ya dibujados.
+  // El tooltip y el resaltado se animan solo al pasar el ratón, con la página en reposo.
+  Chart.defaults.animation.duration = 0;
+  const tooltip = Chart.defaults.plugins.tooltip;
+  if (tooltip.animation) tooltip.animation.duration = 120;
+  if (tooltip.animations && tooltip.animations.opacity) tooltip.animations.opacity.duration = 120;
+  if (Chart.defaults.transitions.active) Chart.defaults.transitions.active.animation.duration = 120;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    Chart.defaults.animation = false;
+  }
+
   // line defaults
   Chart.defaults.elements.line.borderWidth = 2;
   Chart.defaults.elements.line.tension = 0.35;
@@ -55,7 +68,7 @@
   Chart.defaults.elements.point.hoverRadius = 4;
 
   // bar defaults
-  Chart.defaults.datasets.bar.borderRadius = 10;
+  Chart.defaults.datasets.bar.borderRadius = 2;
   Chart.defaults.datasets.bar.borderSkipped = false;
 
   // doughnut defaults

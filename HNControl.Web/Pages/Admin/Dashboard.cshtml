@@ -27,11 +27,11 @@
 
 @if (!string.IsNullOrWhiteSpace(Model.FlashSuccess))
 {
-    <div class="alert alert-success py-2">@Model.FlashSuccess</div>
+    <div class="alert alert-success py-2 hn-flash" role="status">@Model.FlashSuccess</div>
 }
 @if (!string.IsNullOrWhiteSpace(Model.FlashError))
 {
-    <div class="alert alert-warning py-2">@Model.FlashError</div>
+    <div class="alert alert-warning py-2 hn-flash" role="alert">@Model.FlashError</div>
 }
 
 <div class="row g-3">
@@ -306,14 +306,14 @@
             responsive: true, maintainAspectRatio: false, layout: { padding: { left: 8, right: 8 } },
             interaction: { mode: 'index', intersect: false },
             plugins: { legend: { display: datasets.length > 1, position: 'bottom', labels: { usePointStyle: true, boxWidth: 7 } } },
-            scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0 } }, y: { beginAtZero: true, grid: { color: '#edf2f8' }, ticks: { precision: 0 } } }, ...options
+            scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0 } }, y: { beginAtZero: true, grid: { color: '#e3e7ea' }, ticks: { precision: 0 } } }, ...options
         }};
         new Chart(canvas, config);
     }
-    draw('ordersChart', @Html.Raw(Model.OrdersLabelsJson), [{ label: 'Órdenes completadas', data: @Html.Raw(Model.OrdersValuesJson), borderColor: '#5489d3', backgroundColor: '#eaf2ff', borderWidth: 2, pointRadius: 2, pointHoverRadius: 5, tension: 0, fill: true }], {}, 'line');
-    draw('invChart', @Html.Raw(Model.InvLabelsJson), [{ label: 'Entradas', data: @Html.Raw(Model.InvInValuesJson), backgroundColor: '#75a3e4', borderRadius: 4 }, { label: 'Salidas', data: @Html.Raw(Model.InvOutValuesJson), backgroundColor: '#60b5b1', borderRadius: 4 }]);
-    draw('topVarChart', @Html.Raw(Model.TopVarLabelsJson), [{ label: 'Variable ganada', data: @Html.Raw(Model.TopVarValuesJson), backgroundColor: '#739fdf', borderRadius: 5, maxBarThickness: 18 }], { indexAxis: 'y', scales: { x: { beginAtZero: true, max: 100, ticks: { callback: value => value + '%' }, grid: { color: '#edf2f8' } }, y: { grid: { display: false }, ticks: { callback: function(value) { const label=this.getLabelForValue(value); return label.length>22 ? label.slice(0,20)+'…' : label; } } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: item => Number(item.raw).toFixed(1)+'% del componente variable' } } } }, 'bar', false);
-    draw('examAdminChart', @Html.Raw(Model.ExamStatusLabelsJson), [{ label: 'Exámenes', data: @Html.Raw(Model.ExamStatusValuesJson), backgroundColor: '#80a8df', borderRadius: 5 }]);
+    draw('ordersChart', @Html.Raw(Model.OrdersLabelsJson), [{ label: 'Órdenes completadas', data: @Html.Raw(Model.OrdersValuesJson), borderColor: '#1558a4', backgroundColor: '#1558a41a', borderWidth: 2, pointRadius: 2, pointHoverRadius: 5, tension: 0, fill: true }], {}, 'line');
+    draw('invChart', @Html.Raw(Model.InvLabelsJson), [{ label: 'Entradas', data: @Html.Raw(Model.InvInValuesJson), backgroundColor: '#1f6fd1', borderRadius: 2 }, { label: 'Salidas', data: @Html.Raw(Model.InvOutValuesJson), backgroundColor: '#e5762a', borderRadius: 2 }]);
+    draw('topVarChart', @Html.Raw(Model.TopVarLabelsJson), [{ label: 'Variable ganada', data: @Html.Raw(Model.TopVarValuesJson), backgroundColor: '#1558a4', borderRadius: 2, maxBarThickness: 18 }], { indexAxis: 'y', scales: { x: { beginAtZero: true, max: 100, ticks: { callback: value => value + '%' }, grid: { color: '#e3e7ea' } }, y: { grid: { display: false }, ticks: { callback: function(value) { const label=this.getLabelForValue(value); return label.length>22 ? label.slice(0,20)+'…' : label; } } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: item => Number(item.raw).toFixed(1)+'% del componente variable' } } } }, 'bar', false);
+    draw('examAdminChart', @Html.Raw(Model.ExamStatusLabelsJson), [{ label: 'Exámenes', data: @Html.Raw(Model.ExamStatusValuesJson), backgroundColor: '#7a52b3', borderRadius: 2 }]);
 })();
 </script>
 }
