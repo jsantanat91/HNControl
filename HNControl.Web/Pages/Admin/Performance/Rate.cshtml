@@ -6,7 +6,7 @@
 }
 <link rel="stylesheet" href="~/css/hn-kpi.css" asp-append-version="true" />
 <div class="hn-kpi">
-    <div class="hn-kpi-heading"><div><div class="hn-eyebrow">KPI · Modelo 80/20</div><h1>Evaluar rendimiento</h1><p>Selecciona una calificación por indicador y registra tus observaciones.</p></div><a class="btn btn-outline-secondary" asp-page="./Dashboard" asp-route-year="@Model.PeriodStart.Year" asp-route-month="@Model.PeriodStart.Month" asp-route-half="@Model.Input.Half" data-module-panel-close>Volver al resumen</a></div>
+    <div class="hn-kpi-heading hn-head-card"><div><div class="hn-eyebrow">KPI · Modelo 80/20</div><h1>Evaluar rendimiento</h1><p>Selecciona una calificación por indicador y registra tus observaciones.</p></div><a class="btn btn-outline-secondary" asp-page="./Dashboard" asp-route-year="@Model.PeriodStart.Year" asp-route-month="@Model.PeriodStart.Month" asp-route-half="@Model.Input.Half" data-module-panel-close>Volver al resumen</a></div>
     @if(!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-danger" role="alert">@Model.Error</div> }
     @if(!string.IsNullOrWhiteSpace(Model.Info)) { <div class="alert alert-success" role="status">@Model.Info</div> }
     <form method="get" class="hn-kpi-filter hn-kpi-picker" id="kpiContextForm">

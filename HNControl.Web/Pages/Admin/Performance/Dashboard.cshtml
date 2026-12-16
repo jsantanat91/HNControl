@@ -10,7 +10,7 @@
 }
 <link rel="stylesheet" href="~/css/hn-kpi.css" asp-append-version="true" />
 <div class="hn-kpi">
-    <div class="hn-kpi-heading"><div><div class="hn-eyebrow">Personas · Desempeño</div><h1>KPI <span>80/20</span></h1><p>Evalúa a tu equipo y revisa el componente variable de cada quincena.</p></div><a class="btn btn-outline-secondary" asp-page="/Performance/ExportPayroll" asp-route-start="@Model.PeriodStart.ToString("yyyy-MM-dd")" asp-route-end="@Model.PeriodEnd.ToString("yyyy-MM-dd")"><i class="bi bi-download me-2" aria-hidden="true"></i>Exportar nómina · Excel</a></div>
+    <div class="hn-kpi-heading hn-head-card"><div><div class="hn-eyebrow">Personas · Desempeño</div><h1>KPI <span>80/20</span></h1><p>Evalúa a tu equipo y revisa el componente variable de cada quincena.</p></div><a class="btn btn-outline-secondary" asp-page="/Performance/ExportPayroll" asp-route-start="@Model.PeriodStart.ToString("yyyy-MM-dd")" asp-route-end="@Model.PeriodEnd.ToString("yyyy-MM-dd")"><i class="bi bi-download me-2" aria-hidden="true"></i>Exportar nómina · Excel</a></div>
     <form method="get" class="hn-kpi-filter">
         <div><label for="kpiYear">Año</label><input id="kpiYear" type="number" min="1900" max="9998" class="form-control" name="year" value="@Model.Year" required /></div>
         <div><label for="kpiMonth">Mes</label><select id="kpiMonth" class="form-select" name="month">@for(var m = 1; m <= 12; m++) { <option value="@m" selected="@(Model.Month == m)">@(global::System.Globalization.CultureInfo.GetCultureInfo("es-MX").DateTimeFormat.GetMonthName(m))</option> }</select></div>

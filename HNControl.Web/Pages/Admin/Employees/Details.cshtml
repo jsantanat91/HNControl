@@ -10,8 +10,7 @@
     var initials = string.Join("", (employee.FullName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => x.Substring(0, 1))).ToUpperInvariant();
     var photoUrl = Url.Page("/Admin/Employees/Details", "Photo", new { userId = employee.UserId });
     var selectedTab = Request.Query["tab"].ToString();
-    var inPanel = Request.Query["panel"] == "1";
-    var activeTab = new[] { "datos", "desempeno", "viaticos" }.Contains(selectedTab) ? selectedTab : "resumen";
+    var activeTab = new[] { "datos", "expediente", "desempeno", "viaticos" }.Contains(selectedTab) ? selectedTab : "resumen";
     string Display(string? value) => string.IsNullOrWhiteSpace(value) ? "Sin registrar" : value;
     string TabClass(string name) => activeTab == name ? "active" : "";
     string PaneClass(string name) => activeTab == name ? "show active" : "";
@@ -29,11 +28,6 @@
     <div class="hn-profile-toolbar">
         <a class="hn-profile-back" asp-page="./Index" data-module-panel-close><i class="bi bi-arrow-left" aria-hidden="true"></i>Volver a empleados</a>
         <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-primary" asp-page="/EmployeeRecords/Details" asp-route-userId="@employee.UserId"
-               asp-route-panel="@(inPanel ? "1" : null)" data-module-panel="@(inPanel ? null : $"Expediente · {employee.FullName}")">
-                <i class="bi bi-person-vcard me-2" aria-hidden="true"></i>Expediente
-            </a>
-            <a class="btn btn-outline-secondary" asp-page="/Admin/Viaticos/Index" asp-route-UserId="@employee.UserId"><i class="bi bi-wallet2 me-2" aria-hidden="true"></i>Viáticos</a>
             <a class="btn btn-outline-secondary" asp-page="/Admin/Employees/Deductions/Index" asp-route-userId="@employee.UserId">Ajustes de nómina</a>
             <a class="btn btn-outline-primary" asp-page="/Admin/Performance/Rate" asp-route-employeeId="@employee.UserId" asp-route-ym="@now.ToString("yyyy-MM")" asp-route-half="@(now.Day <= 15 ? 1 : 2)">Calificar KPI</a>
             @if (Model.CanSendWelcome)
@@ -78,6 +72,7 @@
     <nav class="nav hn-profile-tabs" role="tablist" aria-label="Secciones de la ficha">
         <button class="btn @TabClass("resumen")" id="resumen-tab" data-bs-toggle="tab" data-bs-target="#resumen" type="button" role="tab" aria-controls="resumen" aria-selected="@(activeTab == "resumen" ? "true" : "false")"><i class="bi bi-grid" aria-hidden="true"></i>Resumen</button>
         <button class="btn @TabClass("datos")" id="datos-tab" data-bs-toggle="tab" data-bs-target="#datos" type="button" role="tab" aria-controls="datos" aria-selected="@(activeTab == "datos" ? "true" : "false")"><i class="bi bi-person-vcard" aria-hidden="true"></i>Datos del empleado</button>
+        <button class="btn @TabClass("expediente")" id="expediente-tab" data-bs-toggle="tab" data-bs-target="#expediente" type="button" role="tab" aria-controls="expediente" aria-selected="@(activeTab == "expediente" ? "true" : "false")"><i class="bi bi-folder2-open" aria-hidden="true"></i>Expediente</button>
         <button class="btn @TabClass("desempeno")" id="desempeno-tab" data-bs-toggle="tab" data-bs-target="#desempeno" type="button" role="tab" aria-controls="desempeno" aria-selected="@(activeTab == "desempeno" ? "true" : "false")"><i class="bi bi-bar-chart" aria-hidden="true"></i>Desempeño</button>
         <button class="btn @TabClass("viaticos")" id="viaticos-tab" data-bs-toggle="tab" data-bs-target="#viaticos" type="button" role="tab" aria-controls="viaticos" aria-selected="@(activeTab == "viaticos" ? "true" : "false")"><i class="bi bi-wallet2" aria-hidden="true"></i>Viáticos</button>
     </nav>
@@ -139,6 +134,11 @@
                     <div><dt>Tipo de contrato SAT</dt><dd>@SatPayrollCatalog.Describe(SatPayrollCatalog.Contracts, employee.SatContractTypeCode)</dd></div><div><dt>Tipo de jornada SAT</dt><dd>@SatPayrollCatalog.Describe(SatPayrollCatalog.Workdays, employee.SatWorkdayTypeCode)</dd></div><div><dt>Riesgo de puesto SAT</dt><dd>@SatPayrollCatalog.Describe(SatPayrollCatalog.Risks, employee.SatJobRiskCode)</dd></div>
                 </dl></article>
             </div>
+        </section>
+        <section class="tab-pane fade @PaneClass("expediente")" id="expediente" role="tabpanel" aria-labelledby="expediente-tab" tabindex="0">
+            <div class="hn-profile-section-heading"><div><h2>Expediente</h2><p>Documentos del empleado y su verificación.</p></div><a class="btn btn-sm btn-outline-secondary" asp-page="/EmployeeRecords/Details" asp-route-userId="@employee.UserId">Abrir en página<i class="bi bi-arrow-up-right ms-2" aria-hidden="true"></i></a></div>
+            @* El expediente se muestra aquí con su propia página en modo incrustado; se carga al abrir la pestaña. *@
+            <iframe class="hn-profile-record-frame" title="Expediente de @employee.FullName" data-src="@Url.Page("/EmployeeRecords/Details", new { userId = employee.UserId, panel = "1" })"></iframe>
         </section>
         <section class="tab-pane fade @PaneClass("desempeno")" id="desempeno" role="tabpanel" aria-labelledby="desempeno-tab" tabindex="0">
             <div class="hn-profile-section-heading"><div><h2>Desempeño y evolución</h2><p>Calificaciones y variable de los periodos evaluados.</p></div>
@@ -213,6 +213,34 @@
         }
         renderChart('kpiMonthChart', kpiLabels, kpiValues, 'bar', 'kpiEmpty');
         renderChart('varHistChart', varLabels, varValues.map(v => Number(v) * 100), 'line', 'variableEmpty');
+        // Pestaña Expediente: carga la página del expediente al abrirse y ajusta el alto a su contenido.
+        const recordFrame = document.querySelector('.hn-profile-record-frame');
+        if (recordFrame) {
+            const loadRecord = () => { if (!recordFrame.getAttribute('src')) recordFrame.src = recordFrame.dataset.src; };
+            document.getElementById('expediente-tab')?.addEventListener('show.bs.tab', loadRecord);
+            if (document.getElementById('expediente')?.classList.contains('active')) loadRecord();
+            let recordObserver = null;
+            recordFrame.addEventListener('load', () => {
+                recordObserver?.disconnect();
+                try {
+                    const doc = recordFrame.contentDocument;
+                    const content = doc?.querySelector('.hn-main .container-xl');
+                    if (!content) return;
+                    doc.body.classList.add('hn-panel-view', 'hn-tab-embed');
+                    const fit = () => { recordFrame.style.height = Math.ceil(content.getBoundingClientRect().height) + 'px'; };
+                    fit();
+                    if (window.ResizeObserver) { recordObserver = new ResizeObserver(fit); recordObserver.observe(content); }
+                    // Los enlaces y formularios del expediente siguen dentro de la pestaña, en modo incrustado.
+                    const embedded = value => { const url = new URL(value, recordFrame.contentWindow.location.href); if (url.origin !== location.origin) return null; url.searchParams.set('panel', '1'); return url.href; };
+                    doc.addEventListener('click', event => {
+                        const anchor = event.target instanceof recordFrame.contentWindow.Element ? event.target.closest('a[href]') : null;
+                        if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download') || anchor.getAttribute('href').startsWith('#')) return;
+                        const href = embedded(anchor.href); if (href) anchor.href = href;
+                    }, true);
+                    doc.addEventListener('submit', event => { const href = embedded(event.target.action || recordFrame.contentWindow.location.href); if (href) event.target.action = href; }, true);
+                } catch { /* Otra página fuera del sitio: se muestra tal cual. */ }
+            });
+        }
         const tabs = [...document.querySelectorAll('.hn-profile-tabs [role="tab"]')];
         tabs.forEach((tab, index) => {
             tab.tabIndex = tab.classList.contains('active') ? 0 : -1;

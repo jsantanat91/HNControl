@@ -596,6 +596,91 @@ body.hn-refresh :is(.hn-main, .modal) button:not(.btn):not(.hn-sidebar-toggle):n
 .hn-refresh :is(.hn-profile-back, .hn-ops-back) i { font-size: 15px; }
 .hn-refresh .hn-ops-toolbar:has(> .hn-ops-back) { align-items: center; }
 
+/* ===== Ficha del empleado: pestaña Expediente =====
+   La página del expediente se incrusta en la pestaña; sin su navegación propia ni márgenes, crece con su contenido. */
+.hn-profile-record-frame { display: block; width: 100%; min-height: 420px; border: 0; background: transparent; }
+body.hn-tab-embed { overflow: hidden; background: transparent; }
+.hn-refresh.hn-tab-embed .hn-main { min-height: 0; padding: 0; }
+.hn-tab-embed .hn-main > .container-xl { max-width: none; padding: 0; }
+.hn-tab-embed .hn-record-actions { display: none !important; }
+
+/* ===== KPI 80/20: evaluar rendimiento y resumen =====
+   El encabezado es la banda de módulo (.hn-head-card en el markup). Cada indicador es un <fieldset>: su <legend>
+   flota para quedar dentro de la tarjeta (sin flotar, el navegador lo monta sobre el borde superior). */
+.hn-refresh .hn-kpi :is(.hn-kpi-filter, .hn-kpi-metric, .hn-kpi-panel, .hn-kpi-live) {
+    border: 1px solid var(--hn-linea);
+    border-radius: 3px;
+    background: #fff;
+    box-shadow: none;
+}
+.hn-refresh .hn-kpi label { color: var(--hn-muted); font-size: 12px; font-weight: 600; }
+.hn-refresh .hn-kpi-heading.hn-head-card h1 span { color: inherit; }
+.hn-refresh .hn-kpi-evaluation-heading h2 { font-family: var(--hn-font-head); font-size: 24px; font-weight: 600; letter-spacing: 0; color: var(--hn-grafito); }
+.hn-refresh .hn-kpi-evaluation-heading p { color: var(--hn-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.hn-refresh .hn-kpi-badge { border-radius: 2px; padding: 5px 10px; font-size: 12px; }
+.hn-refresh .hn-kpi-metrics { gap: 14px; }
+.hn-refresh .hn-kpi-metric { display: flex; flex-direction: column; padding: 18px 20px; }
+.hn-refresh .hn-kpi-metric legend {
+    float: left;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    width: 100%;
+    margin: 0 0 4px;
+    color: var(--hn-grafito);
+    font-family: var(--hn-font-head);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+.hn-refresh .hn-kpi-metric legend span {
+    margin: 0;
+    color: var(--hn-muted);
+    font-family: var(--hn-font);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.hn-refresh .hn-kpi-metric p { min-height: 0; margin: 0 0 16px; color: var(--hn-muted); font-size: 13px; line-height: 1.5; }
+/* Las calificaciones quedan al pie: alineadas entre tarjetas de la misma fila aunque una descripción ocupe dos líneas. */
+.hn-refresh .hn-kpi-choices { margin-top: auto; gap: 6px; }
+.hn-refresh .hn-kpi-choices label {
+    min-height: 42px;
+    border: 1px solid var(--hn-linea);
+    border-radius: 2px;
+    background: #fff;
+    color: var(--hn-grafito);
+    font-family: var(--hn-font-head);
+    font-size: 16px;
+    font-weight: 600;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 160ms var(--hn-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+    .hn-refresh .hn-kpi-choices input:not(:checked) + label:hover { border-color: var(--hn-linea-fuerte); background: var(--hn-concreto-2); }
+}
+.hn-refresh .hn-kpi-choices label:active { transform: scale(.97); }
+.hn-refresh .hn-kpi-choices input:checked + label { border-color: var(--hn-blue); background: var(--hn-blue); box-shadow: none; color: #fff; font-weight: 700; }
+.hn-refresh .hn-kpi-choices input:focus-visible + label { outline: 2px solid var(--hn-blue); outline-offset: 2px; }
+.hn-refresh .hn-kpi-scale { color: var(--hn-muted); font-size: 11px; }
+.hn-refresh .hn-kpi-notes { padding: 18px 20px; }
+.hn-refresh .hn-kpi-notes p { color: var(--hn-muted); font-size: 13px; }
+.hn-refresh .hn-kpi-live { padding: 20px; box-shadow: inset 0 3px 0 var(--hn-blue); }
+.hn-refresh .hn-kpi-live h3 { margin: 16px 0 4px; color: var(--hn-muted); font-size: 13px; font-weight: 600; }
+.hn-refresh .hn-kpi-live-score strong { color: var(--hn-grafito); font-family: var(--hn-font-head); font-size: 44px; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.hn-refresh .hn-kpi-live-score span { color: var(--hn-muted); }
+.hn-refresh .hn-kpi progress { height: 6px; border-radius: 0; background: var(--hn-concreto); }
+.hn-refresh .hn-kpi progress::-webkit-progress-bar { background: var(--hn-concreto); }
+.hn-refresh .hn-kpi progress::-webkit-progress-value { border-radius: 0; background: var(--hn-blue); }
+.hn-refresh .hn-kpi progress::-moz-progress-bar { background: var(--hn-blue); }
+.hn-refresh .hn-kpi-live dl > div { padding: 9px 0; border-top: 1px solid var(--hn-linea-suave); }
+.hn-refresh .hn-kpi-live dt { color: var(--hn-muted); font-size: 13px; font-weight: 500; }
+.hn-refresh .hn-kpi-live dd { color: var(--hn-grafito); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hn-refresh .hn-kpi-live-total { margin-top: 0; border-top: 1px solid var(--hn-linea) !important; }
+.hn-refresh .hn-kpi-live-total dd { font-family: var(--hn-font-head); font-size: 20px; }
+.hn-refresh .hn-kpi-live p { color: var(--hn-muted); font-size: 12px; line-height: 1.6; }
+.hn-refresh .hn-kpi-savebar > span { color: var(--hn-muted); font-size: 13px; }
+.hn-refresh .hn-kpi-savebar strong { color: var(--hn-grafito); font-weight: 600; }
+
 /* ===== Ingreso (Account/Login, _AuthLayout con RefreshLogin) =====
    Mismas dos columnas y el mismo contenido. La columna de la marca pasa a grafito con un fondo de red de fibra
    (login-fondo-red.svg) y la cinta de fibra al pie; el formulario usa los controles de Campo con textos legibles. */
