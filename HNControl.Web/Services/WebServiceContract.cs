@@ -70,6 +70,16 @@ public static class WebServiceContract
             ? ClientSigningSnapshot.CheckInWebTemplateRevision : ClientSigningSnapshot.CurrentWebTemplateRevision;
     }
 
+    public static WebServiceContractData DraftCheckInAnnex() => new()
+    {
+        CheckInRecords = "Check-in registra fecha, hora, origen y folio de las marcas. Las omisiones se tramitan mediante ajustes trazables. Con el módulo de firmas habilitado, se conservan los PDFs firmados con verificación SHA-256. El empleador valida la jornada, complementa los datos requeridos para exhibirla y facilita su consulta. Cuando apliquen las disposiciones de la STPS, la persona trabajadora podrá pedir aclaración dentro de los 15 días siguientes al registro.",
+        CheckInSla = "Primera respuesta humana dentro de 4 horas hábiles de soporte ante una caída total y de 1 día hábil de soporte para los demás incidentes, desde la recepción del ticket. [POR CONFIRMAR: disponibilidad mensual, medición, exclusiones, cobertura crítica fuera de horario y créditos pactados.]",
+        CheckInExports = "HN entregará por un canal seguro los reportes en CSV y PDF y los metadatos disponibles en un máximo de 10 días hábiles desde la recepción de la solicitud del contacto autorizado. Si existe un requerimiento de autoridad, HN colaborará para atender el plazo aplicable. La exportación podrá solicitarse durante el año de custodia previsto tras la baja del servicio, salvo que corresponda un plazo mayor.",
+        CheckInExit = "Para terminar por decisión comercial de HN, se avisará por escrito con al menos 60 días naturales de anticipación. HN mantendrá el acceso para exportar durante el preaviso y coordinará la entrega de datos antes del cierre. Cuando el cliente solicite la cancelación, regirá el efecto inmediato previsto en el contrato.",
+        CheckInProcessing = "HN dará aviso inicial al cliente sin demora y como máximo dentro de 24 horas de conocer una vulneración que afecte sus datos. Cuando corresponda, el responsable avisará de inmediato a las personas titulares. Los subencargados requieren autorización expresa previa. [POR CONFIRMAR: país de alojamiento y respaldos, subencargados autorizados y transferencias o remisiones aplicables.]",
+        CheckInCapacity = "HN comunicará el límite y cotizará la ampliación antes de aplicarla. Todo cargo requiere aceptación escrita del cliente. Si el límite impide registrar una marca, el cliente usará el registro alternativo acordado y documentará la fecha y hora originales. Las incidencias se conciliarán mediante el flujo de ajustes."
+    };
+
     public static WebServiceContractData Read(string? notes)
     {
         var meta = ClientServiceContractMetadata.ParseMeta(notes);
@@ -170,7 +180,8 @@ public static class WebServiceContract
                 (data.CheckInCapacity, "reglas para ampliar la capacidad contratada", 350)
             })
             {
-                if (string.IsNullOrWhiteSpace(value)) missing.Add(label);
+                if (string.IsNullOrWhiteSpace(value) || value.Contains("[POR CONFIRMAR", StringComparison.OrdinalIgnoreCase))
+                    missing.Add(label);
                 else if (value.Length > limit) missing.Add($"{label} (máximo {limit} caracteres)");
             }
         }

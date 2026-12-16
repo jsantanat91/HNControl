@@ -113,6 +113,21 @@ internal static class WebContractTests
         contract.Notes = WebServiceContract.Write(contract.Notes, data, true);
         check(WebServiceContract.MissingRequired(contract).Count == 6,
             "El anexo de Check-in requiere seis compromisos documentados antes de emitir");
+        var proposal = WebServiceContract.DraftCheckInAnnex();
+        check(System.ComponentModel.DataAnnotations.Validator.TryValidateObject(proposal,
+                new System.ComponentModel.DataAnnotations.ValidationContext(proposal), null, validateAllProperties: true)
+            && proposal.CheckInExports!.Contains("10 días hábiles")
+            && proposal.CheckInExit!.Contains("60 días naturales") && proposal.CheckInProcessing!.Contains("24 horas"),
+            "La propuesta base incluye los plazos editables dentro de los límites de captura");
+        proposal.ServiceUrl = data.ServiceUrl;
+        proposal.PlatformName = data.PlatformName;
+        proposal.IncludedScope = data.IncludedScope;
+        proposal.SupportHours = data.SupportHours;
+        proposal.IncludeCheckInAnnex = true;
+        contract.Notes = WebServiceContract.Write(contract.Notes, proposal, true);
+        check(WebServiceContract.MissingRequired(contract).SequenceEqual(
+                ["SLA, cobertura y créditos acordados", "alojamiento, subencargados y plazo de aviso"]),
+            "El borrador precargado bloquea la emisión mientras haya infraestructura o SLA por confirmar");
         data.CheckInRecords = "REGISTROS DEMO: configuración de prueba y trazabilidad verificada.";
         data.CheckInSla = "SLA DEMO: condiciones validadas por ambas partes para esta prueba.";
         data.CheckInExports = "EXPORTACIÓN DEMO: formatos, metadatos y plazo de entrega acordados.";

@@ -3,9 +3,13 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.24";
+    public const string Version = "2.6.25";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.25", new DateOnly(2026, 12, 16), "Condiciones base del anexo de Check-in", new[]
+        {
+            new ReleaseChange("Servicios web", "Carga una propuesta editable de plazos y condiciones en los campos vacíos del anexo de Check-in.")
+        }),
         new ReleaseNote("2.6.24", new DateOnly(2026, 12, 16), "Documentos internos y contratos de Check-in", new[]
         {
             new ReleaseChange("Documentos internos", "Descarga cada revisión desde su tarjeta y devuelve documentos archivados a Vigentes con permiso de aprobación."),

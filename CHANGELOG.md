@@ -1,5 +1,9 @@
 # HN Control — notas de versión
 
+## Web 2.6.25 · 16 de diciembre de 2026
+
+- El anexo de HN Check-in permite cargar una propuesta editable de condiciones y plazos. Los compromisos marcados por confirmar se deben resolver antes de emitir.
+
 ## Web 2.6.24 · 16 de diciembre de 2026
 
 - Documentos internos con descarga directa por revisión y reactivación auditada desde la ficha de un documento archivado.

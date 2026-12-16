@@ -1,4 +1,7 @@
 @model HNControl.Web.Services.WebServiceContractData
+@{
+    var checkInDraft = HNControl.Web.Services.WebServiceContract.DraftCheckInAnnex();
+}
 <div class="border rounded-3 p-3 mt-2">
     <h3 class="h6 mb-1">Servicio web mensual</h3>
     <p class="form-text mb-3">Mensual sin plazo forzoso, con corte el día 1 y pago el día 15. Define el acceso y el alcance que se contratará.</p>
@@ -56,39 +59,43 @@
         </div>
         <p class="form-text">Disponible para la URL oficial de HN Check-in. Completa los compromisos acordados antes de emitir el contrato.</p>
         <div class="row g-3 @(Model.IncludeCheckInAnnex ? "" : "d-none")" id="checkInAnnexFields">
+            <div class="col-12">
+                <button class="btn btn-outline-primary btn-sm" id="loadCheckInAnnexDraft" type="button">Cargar propuesta base</button>
+                <p class="form-text mb-0" id="checkInAnnexDraftStatus" role="status">Los plazos sugeridos son editables. Antes de emitir, confirma las condiciones pactadas y resuelve los textos marcados como POR CONFIRMAR.</p>
+            </div>
             <div class="col-md-6">
                 <label class="form-label" asp-for="CheckInRecords">Registro de jornada e integridad</label>
-                <textarea class="form-control" asp-for="CheckInRecords" rows="3" maxlength="600"
+                <textarea class="form-control" asp-for="CheckInRecords" rows="4" maxlength="600" data-checkin-draft="@checkInDraft.CheckInRecords"
                           placeholder="Datos capturados, identificación, reloj, historial de correcciones, contingencia y constancias verificadas."></textarea>
                 <span class="text-danger" asp-validation-for="CheckInRecords"></span>
             </div>
             <div class="col-md-6">
                 <label class="form-label" asp-for="CheckInSla">Disponibilidad, incidentes y créditos</label>
-                <textarea class="form-control" asp-for="CheckInSla" rows="3" maxlength="600"
+                <textarea class="form-control" asp-for="CheckInSla" rows="4" maxlength="600" data-checkin-draft="@checkInDraft.CheckInSla"
                           placeholder="Disponibilidad y medición, respuesta por gravedad, atención fuera de horario y compensaciones acordadas."></textarea>
                 <span class="text-danger" asp-validation-for="CheckInSla"></span>
             </div>
             <div class="col-md-6">
                 <label class="form-label" asp-for="CheckInExports">Exportación y custodia</label>
-                <textarea class="form-control" asp-for="CheckInExports" rows="3" maxlength="500"
+                <textarea class="form-control" asp-for="CheckInExports" rows="4" maxlength="500" data-checkin-draft="@checkInDraft.CheckInExports"
                           placeholder="Formatos verificados, bitácoras y metadatos incluidos, plazo de entrega y custodia acordada."></textarea>
                 <span class="text-danger" asp-validation-for="CheckInExports"></span>
             </div>
             <div class="col-md-6">
                 <label class="form-label" asp-for="CheckInExit">Terminación y migración</label>
-                <textarea class="form-control" asp-for="CheckInExit" rows="3" maxlength="500"
+                <textarea class="form-control" asp-for="CheckInExit" rows="4" maxlength="500" data-checkin-draft="@checkInDraft.CheckInExit"
                           placeholder="Plazo de preaviso de HN, continuidad, acceso a los datos y asistencia de salida acordada."></textarea>
                 <span class="text-danger" asp-validation-for="CheckInExit"></span>
             </div>
             <div class="col-md-6">
                 <label class="form-label" asp-for="CheckInProcessing">Tratamiento y seguridad</label>
-                <textarea class="form-control" asp-for="CheckInProcessing" rows="3" maxlength="600"
+                <textarea class="form-control" asp-for="CheckInProcessing" rows="4" maxlength="600" data-checkin-draft="@checkInDraft.CheckInProcessing"
                           placeholder="Ubicación de datos y respaldos, subencargados autorizados, transferencias y plazo de aviso de incidentes."></textarea>
                 <span class="text-danger" asp-validation-for="CheckInProcessing"></span>
             </div>
             <div class="col-md-6">
                 <label class="form-label" asp-for="CheckInCapacity">Capacidad, excedentes y continuidad</label>
-                <textarea class="form-control" asp-for="CheckInCapacity" rows="3" maxlength="350"
+                <textarea class="form-control" asp-for="CheckInCapacity" rows="4" maxlength="350" data-checkin-draft="@checkInDraft.CheckInCapacity"
                           placeholder="Avisos del límite, ampliación autorizada, precio o cotización y registro alternativo."></textarea>
                 <span class="text-danger" asp-validation-for="CheckInCapacity"></span>
             </div>
@@ -156,6 +163,16 @@
         };
         format.addEventListener('change', refresh);
         checkInAnnex.addEventListener('change', refreshAnnex);
+        document.getElementById('loadCheckInAnnexDraft').addEventListener('click', () => {
+            const fields = [...checkInAnnexFields.querySelectorAll('[data-checkin-draft]')].filter(x => !x.value.trim());
+            fields.forEach(x => {
+                x.value = x.dataset.checkinDraft;
+                x.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+            document.getElementById('checkInAnnexDraftStatus').textContent = fields.length
+                ? 'Propuesta cargada en los campos vacíos. Revisa los plazos y completa los pendientes.'
+                : 'Los campos ya tienen texto. Tu captura se conserva.';
+        });
         refresh();
         // Event-date helpers also run on page load; reapply this variant after their initial update.
         setTimeout(() => {
