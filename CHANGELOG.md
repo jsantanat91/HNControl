@@ -1,5 +1,10 @@
 # HN Control — notas de versión
 
+## Web 2.6.24 · 16 de diciembre de 2026
+
+- Documentos internos con descarga directa por revisión y reactivación auditada desde la ficha de un documento archivado.
+- Anexo opcional de HN Check-in en Servicios web. La emisión requiere capturar los compromisos acordados y conserva la revisión del contrato preparado para firma.
+
 ## Web 2.6.23 · 15 de diciembre de 2026
 
 - Préstamos de nómina con abonos automáticos, calendario y reparto exacto de centavos.

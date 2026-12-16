@@ -83,6 +83,24 @@
         </details>
     </section>
 
+    @if (archived && detail.CanApprove && (current || (doc.PublishedRevisionNumber is null && isLatest)))
+    {
+        <section class="idoc-panel">
+            <h2>Volver a Vigentes</h2>
+            <p>@(current ? $"La revisión {selected.Number} volverá a estar disponible en la biblioteca."
+                : $"Se aprobará y publicará la revisión {selected.Number} para las personas con acceso a la biblioteca.")</p>
+            <form method="post" asp-page-handler="Restore" asp-route-id="@doc.Id" class="idoc-approval">
+                <input type="hidden" name="revisionId" value="@selected.Id" />
+                <input type="hidden" name="version" value="@doc.WorkflowVersion" />
+                <label for="idoc-restore-note" class="form-label">Motivo de reactivación (opcional)</label>
+                <textarea name="reason" id="idoc-restore-note" rows="2" maxlength="1000" class="form-control"></textarea>
+                <div class="idoc-buttons">
+                    <button type="submit" class="btn btn-primary">@(current ? "Reactivar documento" : "Reactivar y publicar")</button>
+                </div>
+            </form>
+        </section>
+    }
+
     @if (latest is not null && !archived)
     {
         <section class="idoc-panel">

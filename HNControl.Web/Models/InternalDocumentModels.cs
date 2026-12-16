@@ -6,7 +6,7 @@ namespace HNControl.Web.Models;
 public enum InternalDocumentLibrary { General = 1, Noc, Hr, Finance }
 public enum InternalDocumentKind { Policy = 1, Regulation, Procedure, Template, Evidence }
 public enum InternalDocumentState { Draft = 1, InReview, Published }
-public enum InternalDocumentEventKind { Created = 1, Revised, Submitted, Returned, Published, Archived, Downloaded }
+public enum InternalDocumentEventKind { Created = 1, Revised, Submitted, Returned, Published, Archived, Downloaded, Restored }
 
 [Table("InternalDocuments")]
 public sealed class InternalDocument
@@ -96,6 +96,7 @@ public static class InternalDocumentLabels
         InternalDocumentEventKind.Published => "Aprobada y publicada",
         InternalDocumentEventKind.Archived => "Documento archivado",
         InternalDocumentEventKind.Downloaded => "Descarga autorizada",
+        InternalDocumentEventKind.Restored => "Documento reactivado",
         _ => ""
     };
 }

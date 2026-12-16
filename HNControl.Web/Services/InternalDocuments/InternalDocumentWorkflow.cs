@@ -163,8 +163,12 @@ public sealed class InternalDocumentWorkflow(ApplicationDbContext db, InternalDo
         var rights = await access.ForAsync(user, ct);
         var document = await Documents.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new KeyNotFoundException();
         Authorize(action == InternalDocumentEventKind.Submitted ? rights.CanEdit(document.Library) : rights.CanApprove(document.Library));
-        RequireCurrent(document, version);
-        var revision = await CurrentAsync(document, ct);
+        var restoring = action == InternalDocumentEventKind.Restored;
+        RequireCurrent(document, version, restoring);
+        var revisionNumber = restoring
+            ? document.PublishedRevisionNumber ?? document.RevisionNumber
+            : document.RevisionNumber;
+        var revision = await Revisions.SingleAsync(x => x.DocumentId == id && x.Number == revisionNumber, ct);
         if (revision.Id != revisionId)
             throw new InternalDocumentException("La revisión cambió. Abre la versión actual antes de continuar.");
         var note = (reason ?? "").Trim();
@@ -179,14 +183,23 @@ public sealed class InternalDocumentWorkflow(ApplicationDbContext db, InternalDo
                 revision.State = InternalDocumentState.Draft;
                 break;
             case InternalDocumentEventKind.Published when revision.State == InternalDocumentState.InReview:
-                await using (await storage.ReadVerifiedAsync(document.Library, revision, ct)) { }
-                now = DateTime.UtcNow;
-                revision.State = InternalDocumentState.Published;
-                revision.PublishedAt = now;
-                document.PublishedRevisionNumber = revision.Number;
+                now = await PublishAsync(document, revision, ct);
                 break;
             case InternalDocumentEventKind.Archived:
                 document.ArchivedAt = now;
+                break;
+            case InternalDocumentEventKind.Restored:
+                if (document.PublishedRevisionNumber is null)
+                {
+                    now = await PublishAsync(document, revision, ct);
+                    Record(user, document, revision, InternalDocumentEventKind.Published, note, now);
+                }
+                else
+                {
+                    await using (await storage.ReadVerifiedAsync(document.Library, revision, ct)) { }
+                    now = DateTime.UtcNow;
+                }
+                document.ArchivedAt = null;
                 break;
             default:
                 throw new InternalDocumentException("Esta acción no corresponde al estado actual de la revisión.");
@@ -195,6 +208,16 @@ public sealed class InternalDocumentWorkflow(ApplicationDbContext db, InternalDo
         document.UpdatedAt = now;
         Record(user, document, revision, action, note, now);
         await SaveChangesAsync(ct);
+    }
+
+    private async Task<DateTime> PublishAsync(InternalDocument document, InternalDocumentRevision revision, CancellationToken ct)
+    {
+        await using (await storage.ReadVerifiedAsync(document.Library, revision, ct)) { }
+        var now = DateTime.UtcNow;
+        revision.State = InternalDocumentState.Published;
+        revision.PublishedAt = now;
+        document.PublishedRevisionNumber = revision.Number;
+        return now;
     }
 
     public async Task<(Stream File, string Name)> DownloadAsync(ClaimsPrincipal user, Guid id, Guid revisionId, CancellationToken ct)
@@ -221,12 +244,12 @@ public sealed class InternalDocumentWorkflow(ApplicationDbContext db, InternalDo
     private Task<InternalDocumentRevision> CurrentAsync(InternalDocument doc, CancellationToken ct) =>
         Revisions.SingleAsync(x => x.DocumentId == doc.Id && x.Number == doc.RevisionNumber, ct);
 
-    private static void RequireCurrent(InternalDocument doc, int version)
+    private static void RequireCurrent(InternalDocument doc, int version, bool restoring = false)
     {
-        if (doc.ArchivedAt.HasValue)
-            throw new InternalDocumentException("El documento está archivado.");
         if (doc.WorkflowVersion != version)
             throw new InternalDocumentException("El expediente cambió. Actualiza la ficha antes de continuar.");
+        if (doc.ArchivedAt.HasValue != restoring)
+            throw new InternalDocumentException(restoring ? "El documento ya está activo." : "El documento está archivado.");
     }
 
     private void Record(ClaimsPrincipal user, InternalDocument doc, InternalDocumentRevision revision, InternalDocumentEventKind action,

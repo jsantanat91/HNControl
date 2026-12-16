@@ -136,6 +136,38 @@ internal static class InternalDocumentsTests
             && await workflow.FindPublishedReferenceAsync(reader, first.RevisionId, ct) is not null
             && await workflow.FindPublishedReferenceAsync(outsider, first.RevisionId, ct) is null,
             "El archivo retira el documento de vigentes y preserva su referencia habilitada por área");
+
+        var archived = (await workflow.DetailAsync(reviewer, first.DocumentId, null, ct))!;
+        check(await ThrowsAsync<UnauthorizedAccessException>(() => workflow.TransitionAsync(editor, first.DocumentId,
+                second.RevisionId, archived.Document.WorkflowVersion, InternalDocumentEventKind.Restored, null, ct))
+            && await ThrowsAsync<InternalDocumentException>(() => workflow.TransitionAsync(reviewer, first.DocumentId,
+                first.RevisionId, archived.Document.WorkflowVersion, InternalDocumentEventKind.Restored, null, ct)),
+            "Reactivar requiere permiso de aprobación y la última publicación archivada");
+        await workflow.TransitionAsync(reviewer, first.DocumentId, second.RevisionId, archived.Document.WorkflowVersion,
+            InternalDocumentEventKind.Restored, "Vuelve a consulta", ct);
+        var restored = (await workflow.DetailAsync(reviewer, first.DocumentId, null, ct))!;
+        check(restored.Document.ArchivedAt == null && restored.Selected.PublishedAt == archived.Selected.PublishedAt
+            && restored.Events.Any(x => x.Kind == InternalDocumentEventKind.Restored && x.Note == "Vuelve a consulta")
+            && (await workflow.ListAsync(readRights, null, InternalDocumentListMode.Published, null, null, 1, ct)).Items.Single().RevisionId == second.RevisionId,
+            "La reactivación conserva la revisión aprobada y la vuelve a mostrar en Vigentes");
+
+        var neverPublished = await workflow.SaveAsync(editor, null, input, File("Contrato", "contrato.txt"), ct);
+        var unapproved = (await workflow.DetailAsync(reviewer, neverPublished.DocumentId, null, ct))!;
+        await workflow.TransitionAsync(reviewer, neverPublished.DocumentId, neverPublished.RevisionId, unapproved.Document.WorkflowVersion,
+            InternalDocumentEventKind.Archived, null, ct);
+        var archivedDraft = (await workflow.DetailAsync(reviewer, neverPublished.DocumentId, null, ct))!;
+        dav.CorruptDownloads = true;
+        check(await ThrowsAsync<InternalDocumentException>(() => workflow.TransitionAsync(reviewer, neverPublished.DocumentId,
+            neverPublished.RevisionId, archivedDraft.Document.WorkflowVersion, InternalDocumentEventKind.Restored, null, ct)),
+            "El archivo se verifica antes de publicar al reactivar");
+        dav.CorruptDownloads = false;
+        await workflow.TransitionAsync(reviewer, neverPublished.DocumentId, neverPublished.RevisionId, archivedDraft.Document.WorkflowVersion,
+            InternalDocumentEventKind.Restored, "Aprobado al reactivar", ct);
+        var firstPublication = (await workflow.DetailAsync(reviewer, neverPublished.DocumentId, null, ct))!;
+        check(firstPublication.Document.ArchivedAt == null && firstPublication.Document.PublishedRevisionNumber == 1
+            && firstPublication.Events.Any(x => x.Kind == InternalDocumentEventKind.Published)
+            && (await workflow.ListPublishedReferencesAsync(reader, ct)).Any(x => x.DocumentId == neverPublished.DocumentId),
+            "Un aprobador puede publicar la primera revisión de un documento archivado y se auditan ambas acciones");
     }
 
     private static ClaimsPrincipal Person(string id, params string[] permissions) => new(new ClaimsIdentity(

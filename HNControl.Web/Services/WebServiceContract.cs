@@ -13,6 +13,13 @@ public sealed class WebServiceContractData
     [Range(1, 1000000)] public int? LicensedQuantity { get; set; }
     [MaxLength(40)] public string? LicenseUnit { get; set; }
     [MaxLength(120)] public string? SupportHours { get; set; }
+    public bool IncludeCheckInAnnex { get; set; }
+    [MaxLength(600)] public string? CheckInRecords { get; set; }
+    [MaxLength(600)] public string? CheckInSla { get; set; }
+    [MaxLength(500)] public string? CheckInExports { get; set; }
+    [MaxLength(500)] public string? CheckInExit { get; set; }
+    [MaxLength(600)] public string? CheckInProcessing { get; set; }
+    [MaxLength(350)] public string? CheckInCapacity { get; set; }
 }
 
 public sealed class WebServiceUrlAttribute : ValidationAttribute
@@ -29,12 +36,19 @@ public static class WebServiceContract
     public const string CheckInUrl = "https://checkin.hubnet-solutions.net/";
     public const string GpsUrl = "https://gps.hubnet-solutions.com.mx/";
     private const string VariantKey = "VarianteContrato";
+    private const string CheckInAnnexKey = "WebAnexoCheckin";
     private static readonly (string Key, string Property)[] Fields =
     [
         ("WebPlataforma", nameof(WebServiceContractData.PlatformName)), ("WebUrl", nameof(WebServiceContractData.ServiceUrl)),
         ("WebPlan", nameof(WebServiceContractData.PlanName)), ("WebAlcance", nameof(WebServiceContractData.IncludedScope)),
         ("WebCantidad", nameof(WebServiceContractData.LicensedQuantity)), ("WebUnidad", nameof(WebServiceContractData.LicenseUnit)),
-        ("WebHorario", nameof(WebServiceContractData.SupportHours))
+        ("WebHorario", nameof(WebServiceContractData.SupportHours)),
+        ("CheckinRegistros", nameof(WebServiceContractData.CheckInRecords)),
+        ("CheckinSla", nameof(WebServiceContractData.CheckInSla)),
+        ("CheckinExportacion", nameof(WebServiceContractData.CheckInExports)),
+        ("CheckinSalida", nameof(WebServiceContractData.CheckInExit)),
+        ("CheckinTratamiento", nameof(WebServiceContractData.CheckInProcessing)),
+        ("CheckinCapacidad", nameof(WebServiceContractData.CheckInCapacity))
     ];
 
     public static bool IsWeb(ClientServiceContract? contract) => ClientServiceContractMetadata.ParseMeta(contract?.Notes)
@@ -45,10 +59,25 @@ public static class WebServiceContract
         && !string.IsNullOrWhiteSpace(uri.Host) && string.IsNullOrEmpty(uri.UserInfo)
         && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment);
 
+    private static bool IsCheckIn(string? url) => IsValidUrl(url)
+        && new Uri(url!.Trim()).Host.Equals(new Uri(CheckInUrl).Host, StringComparison.OrdinalIgnoreCase);
+
+    public static int TemplateRevision(ClientServiceContract? contract)
+    {
+        if (!IsWeb(contract)) return 0;
+        var data = Read(contract!.Notes);
+        return data.IncludeCheckInAnnex && IsCheckIn(data.ServiceUrl)
+            ? ClientSigningSnapshot.CheckInWebTemplateRevision : ClientSigningSnapshot.CurrentWebTemplateRevision;
+    }
+
     public static WebServiceContractData Read(string? notes)
     {
         var meta = ClientServiceContractMetadata.ParseMeta(notes);
-        var data = new WebServiceContractData();
+        var data = new WebServiceContractData
+        {
+            IncludeCheckInAnnex = meta.TryGetValue(CheckInAnnexKey, out var annex)
+                && bool.TryParse(annex, out var include) && include
+        };
         foreach (var field in Fields)
         {
             if (!meta.TryGetValue(field.Key, out var value)) continue;
@@ -69,7 +98,7 @@ public static class WebServiceContract
         if (enabled)
         {
             replaced.UnionWith(Fields.Select(x => x.Key));
-            replaced.UnionWith(["Recurrencia", "TiposServicio", "Plazo"]);
+            replaced.UnionWith(["Recurrencia", "TiposServicio", "Plazo", CheckInAnnexKey]);
         }
         var lines = (notes ?? "").Split('\n').Select(x => x.TrimEnd('\r'))
             .Where(x => !replaced.Contains(MetaKey(x))).ToList();
@@ -80,6 +109,7 @@ public static class WebServiceContract
             lines.Add("[META] TiposServicio=Otro");
             lines.Add("[META] Plazo=Indefinido");
             data ??= new();
+            if (data.IncludeCheckInAnnex) lines.Add($"[META] {CheckInAnnexKey}=true");
             foreach (var field in Fields)
             {
                 var raw = typeof(WebServiceContractData).GetProperty(field.Property)!.GetValue(data);
@@ -127,6 +157,23 @@ public static class WebServiceContract
         if (meta.TryGetValue("Plazo", out var term) && !string.IsNullOrWhiteSpace(term)
             && !term.Equals("Indefinido", StringComparison.OrdinalIgnoreCase)) missing.Add("servicio web mensual sin plazo forzoso");
         if (contract.ContractEndDate.HasValue) missing.Add("servicio web sin fecha de vencimiento fija");
+        if (data.IncludeCheckInAnnex)
+        {
+            if (!IsCheckIn(data.ServiceUrl)) missing.Add("URL oficial de HN Check-in para el anexo");
+            foreach (var (value, label, limit) in new (string?, string, int)[]
+            {
+                (data.CheckInRecords, "funciones verificadas de registro y evidencia", 600),
+                (data.CheckInSla, "SLA, cobertura y créditos acordados", 600),
+                (data.CheckInExports, "formato, plazos y custodia de exportación", 500),
+                (data.CheckInExit, "preaviso y transición de salida", 500),
+                (data.CheckInProcessing, "alojamiento, subencargados y plazo de aviso", 600),
+                (data.CheckInCapacity, "reglas para ampliar la capacidad contratada", 350)
+            })
+            {
+                if (string.IsNullOrWhiteSpace(value)) missing.Add(label);
+                else if (value.Length > limit) missing.Add($"{label} (máximo {limit} caracteres)");
+            }
+        }
         return missing;
     }
 
@@ -140,9 +187,17 @@ public static class WebServiceContract
             ["WEBPLAN"] = Known(data.PlanName), ["WEBALCANCE"] = Known(data.IncludedScope),
             ["WEBLICENCIAS"] = data.LicensedQuantity is >= 1 and <= 1000000 && !string.IsNullOrWhiteSpace(data.LicenseUnit)
                 ? $"{data.LicensedQuantity.Value.ToString(CultureInfo.InvariantCulture)} {data.LicenseUnit.Trim()}" : "No especificadas",
-            ["WEBHORARIO"] = Known(data.SupportHours)
+            ["WEBHORARIO"] = Known(data.SupportHours),
+            ["CHECKINREGISTROS"] = Pending(data.CheckInRecords),
+            ["CHECKINSLA"] = Pending(data.CheckInSla),
+            ["CHECKINEXPORTACION"] = Pending(data.CheckInExports),
+            ["CHECKINSALIDA"] = Pending(data.CheckInExit),
+            ["CHECKINTRATAMIENTO"] = Pending(data.CheckInProcessing),
+            ["CHECKINCAPACIDAD"] = Pending(data.CheckInCapacity)
         };
     }
+
+    private static string Pending(string? value) => string.IsNullOrWhiteSpace(value) ? "Pendiente de acordar" : value.Trim();
 
     private static string MetaKey(string line)
     {

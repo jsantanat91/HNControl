@@ -37,6 +37,7 @@
 .idoc-owner { color: #435b77; font-size: .86rem; overflow-wrap: anywhere; }
 .idoc-doc footer, .idoc-list > li { display: flex; justify-content: space-between; align-items: center; gap: .55rem; flex-wrap: wrap; }
 .idoc-doc footer { border-top: 1px solid #e6edf6; padding-top: .65rem; margin-top: auto; }
+.idoc-card-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-inline-start: auto; }
 .idoc-empty { text-align: center; padding: 2rem 1rem; }
 .idoc-empty > i { color: #276475; font-size: 1.5rem; }
 .idoc-pages { padding: .4rem 0 1rem; }

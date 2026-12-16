@@ -97,9 +97,48 @@ internal static class WebContractTests
             && !Text(minimalXml).Contains("No especificad"),
             "Plan y capacidad opcionales ausentes no dejan filas pendientes en el contrato web");
         CheckFrozenRouting(templates, check);
+        CheckCheckInAnnex(templates, check);
         await CheckIssuanceGateAsync(templates, check);
         await CheckWelcomeAsync(check);
         WriteDemonstrations(templates, check);
+    }
+
+    private static void CheckCheckInAnnex(ITemplateDocxService templates, Action<bool, string> check)
+    {
+        var client = DemoClient();
+        var contract = WebContract(client, "HN Check-in", WebServiceContract.CheckInUrl, 4500m, 0m);
+        var existing = DraftDocument(client, contract);
+        var data = WebServiceContract.Read(contract.Notes);
+        data.IncludeCheckInAnnex = true;
+        contract.Notes = WebServiceContract.Write(contract.Notes, data, true);
+        check(WebServiceContract.MissingRequired(contract).Count == 6,
+            "El anexo de Check-in requiere seis compromisos documentados antes de emitir");
+        data.CheckInRecords = "REGISTROS DEMO: configuración de prueba y trazabilidad verificada.";
+        data.CheckInSla = "SLA DEMO: condiciones validadas por ambas partes para esta prueba.";
+        data.CheckInExports = "EXPORTACIÓN DEMO: formatos, metadatos y plazo de entrega acordados.";
+        data.CheckInExit = "SALIDA DEMO: preaviso y transición pactados para esta prueba.";
+        data.CheckInProcessing = "TRATAMIENTO DEMO: alojamiento, subencargados y aviso de ejemplo.";
+        data.CheckInCapacity = "CAPACIDAD DEMO: ampliación por escrito y contingencia.";
+        contract.Notes = WebServiceContract.Write(contract.Notes, data, true);
+        var issued = SignedDocument(client, contract);
+        var bytes = templates.BuildClientLegalDocx(issued, client, contract);
+        var text = Text(Read(bytes));
+        check(WebServiceContract.MissingRequired(contract).Count == 0
+            && WebServiceContract.TemplateRevision(contract) == ClientSigningSnapshot.CheckInWebTemplateRevision
+            && text.Contains("Anexo de HN Check-in") && text.Contains("SLA DEMO") && text.Contains("CAPACIDAD DEMO")
+            && !text.Contains("Uso de GPS") && !Regex.IsMatch(text, @"\bCHECKIN[A-Z]{3,}\b")
+            && text.IndexOf("CAPACIDAD DEMO", StringComparison.Ordinal) < text.IndexOf("Firma ficticia cliente DEMO", StringComparison.Ordinal),
+            "El contrato Check-in incorpora el anexo acordado antes de las firmas y resuelve todas sus variables");
+        CheckSignatures(bytes, check, "Contrato Check-in con anexo");
+        Directory.CreateDirectory("artifacts/web-contract");
+        File.WriteAllBytes("artifacts/web-contract/contrato-web-checkin-anexo-demo.docx", bytes);
+        data.ServiceUrl = WebServiceContract.GpsUrl;
+        contract.Notes = WebServiceContract.Write(contract.Notes, data, true);
+        check(WebServiceContract.MissingRequired(contract).Any(x => x.Contains("URL oficial"))
+            && WebServiceContract.TemplateRevision(contract) == 1
+            && Text(Read(templates.BuildClientLegalDocx(issued, client, contract))) == text
+            && !Text(Read(templates.BuildClientLegalDocx(existing, client, contract))).Contains("CAPACIDAD DEMO"),
+            "El anexo es exclusivo de Check-in y su revisión queda congelada junto al contrato");
     }
 
     private static void CheckFrozenRouting(ITemplateDocxService templates, Action<bool, string> check)
@@ -199,6 +238,14 @@ internal static class WebContractTests
 
         var complete = WebServiceContract.Read(contract.Notes);
         complete.PlatformName = "Check-In Web CONFIG DEMO";
+        complete.IncludeCheckInAnnex = true;
+        contract.Notes = WebServiceContract.Write(contract.Notes, complete, true);
+        await db.SaveChangesAsync();
+        check(await page.OnPostGenerateAsync(client.Id, ClientLegalDocumentType.Contract, contract.Id) is RedirectToPageResult
+            && page.FlashType == "warning" && page.Flash!.Contains("SLA")
+            && previous.SigningSnapshotJson == previousSnapshot && converter.LastDocx == null,
+            "La emisión de un anexo Check-in pendiente se bloquea antes de cambiar el contrato existente");
+        complete.IncludeCheckInAnnex = false;
         contract.Notes = WebServiceContract.Write(contract.Notes, complete, true);
         settings.CompanyRfc = "";
         await db.SaveChangesAsync();

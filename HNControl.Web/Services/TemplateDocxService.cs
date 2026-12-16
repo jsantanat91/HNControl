@@ -24,7 +24,7 @@ public class TemplateDocxService : ITemplateDocxService
             !document.SignedAt.HasValue && !document.ProviderSignedAt.HasValue && string.IsNullOrEmpty(document.PdfStoragePath);
         var revision = newDraft ? ClientSigningSnapshot.CurrentServiceTemplateRevision : 0;
         var eventRevision = newDraft ? ClientSigningSnapshot.CurrentEventTemplateRevision : 1;
-        var webRevision = newDraft && WebServiceContract.IsWeb(contract) ? ClientSigningSnapshot.CurrentWebTemplateRevision : 0;
+        var webRevision = newDraft ? WebServiceContract.TemplateRevision(contract) : 0;
         ContractProviderIdentity? providerIdentity = null;
         if (!string.IsNullOrWhiteSpace(document.SigningSnapshotJson))
         {
@@ -42,6 +42,7 @@ public class TemplateDocxService : ITemplateDocxService
             : webRevision > 0 ? webRevision switch
             {
                 1 => "Contrato_Servicios_Web_v1.docx",
+                2 => "Contrato_Servicios_Web_Checkin_v2.docx",
                 _ => throw new InvalidOperationException("La revisión de la plantilla de servicios web no está disponible.")
             }
             : EventContract.IsEvent(contract) ? eventRevision switch

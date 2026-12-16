@@ -49,6 +49,51 @@
             <span class="text-danger" asp-validation-for="SupportHours"></span>
         </div>
     </div>
+    <div class="border-top mt-3 pt-3">
+        <div class="form-check">
+            <input class="form-check-input" asp-for="IncludeCheckInAnnex" />
+            <label class="form-check-label fw-semibold" asp-for="IncludeCheckInAnnex">Incluir anexo de HN Check-in</label>
+        </div>
+        <p class="form-text">Disponible para la URL oficial de HN Check-in. Completa los compromisos acordados antes de emitir el contrato.</p>
+        <div class="row g-3 @(Model.IncludeCheckInAnnex ? "" : "d-none")" id="checkInAnnexFields">
+            <div class="col-md-6">
+                <label class="form-label" asp-for="CheckInRecords">Registro de jornada e integridad</label>
+                <textarea class="form-control" asp-for="CheckInRecords" rows="3" maxlength="600"
+                          placeholder="Datos capturados, identificación, reloj, historial de correcciones, contingencia y constancias verificadas."></textarea>
+                <span class="text-danger" asp-validation-for="CheckInRecords"></span>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" asp-for="CheckInSla">Disponibilidad, incidentes y créditos</label>
+                <textarea class="form-control" asp-for="CheckInSla" rows="3" maxlength="600"
+                          placeholder="Disponibilidad y medición, respuesta por gravedad, atención fuera de horario y compensaciones acordadas."></textarea>
+                <span class="text-danger" asp-validation-for="CheckInSla"></span>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" asp-for="CheckInExports">Exportación y custodia</label>
+                <textarea class="form-control" asp-for="CheckInExports" rows="3" maxlength="500"
+                          placeholder="Formatos verificados, bitácoras y metadatos incluidos, plazo de entrega y custodia acordada."></textarea>
+                <span class="text-danger" asp-validation-for="CheckInExports"></span>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" asp-for="CheckInExit">Terminación y migración</label>
+                <textarea class="form-control" asp-for="CheckInExit" rows="3" maxlength="500"
+                          placeholder="Plazo de preaviso de HN, continuidad, acceso a los datos y asistencia de salida acordada."></textarea>
+                <span class="text-danger" asp-validation-for="CheckInExit"></span>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" asp-for="CheckInProcessing">Tratamiento y seguridad</label>
+                <textarea class="form-control" asp-for="CheckInProcessing" rows="3" maxlength="600"
+                          placeholder="Ubicación de datos y respaldos, subencargados autorizados, transferencias y plazo de aviso de incidentes."></textarea>
+                <span class="text-danger" asp-validation-for="CheckInProcessing"></span>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" asp-for="CheckInCapacity">Capacidad, excedentes y continuidad</label>
+                <textarea class="form-control" asp-for="CheckInCapacity" rows="3" maxlength="350"
+                          placeholder="Avisos del límite, ampliación autorizada, precio o cotización y registro alternativo."></textarea>
+                <span class="text-danger" asp-validation-for="CheckInCapacity"></span>
+            </div>
+        </div>
+    </div>
 </div>
 <script>
     document.addEventListener('DOMContentLoaded', () => {
@@ -65,6 +110,13 @@
         const recurrence = document.getElementById('Input_BillingRecurrence');
         const term = document.getElementById('Input_ContractTermOption');
         const end = document.getElementById('Input_ContractEndDate');
+        const checkInAnnex = document.getElementById('Input_Web_IncludeCheckInAnnex');
+        const checkInAnnexFields = document.getElementById('checkInAnnexFields');
+        const refreshAnnex = () => {
+            const show = format.value === 'WebMensual' && checkInAnnex.checked;
+            checkInAnnexFields.classList.toggle('d-none', !show);
+            checkInAnnexFields.querySelectorAll('textarea').forEach(field => field.disabled = !show);
+        };
         const sections = [...format.closest('form').querySelectorAll('.hn-form-section')];
         const hints = sections.slice(0, 2).map(section => section.querySelector('.hn-form-section-hint'));
         const standardHints = hints.map(hint => hint.textContent);
@@ -81,6 +133,7 @@
             wasWeb = enabled;
             webFields.hidden = !enabled;
             webFields.querySelectorAll('input, select, textarea, button').forEach(x => x.disabled = !enabled);
+            refreshAnnex();
             serviceOnly.forEach(box => {
                 box.hidden = enabled;
                 box.querySelectorAll('input, select, textarea, button').forEach(x => x.disabled = enabled);
@@ -102,6 +155,7 @@
             });
         };
         format.addEventListener('change', refresh);
+        checkInAnnex.addEventListener('change', refreshAnnex);
         refresh();
         // Event-date helpers also run on page load; reapply this variant after their initial update.
         setTimeout(() => {

@@ -88,8 +88,9 @@
                 <li class="idoc-panel idoc-doc">
                     <div class="idoc-chips">
                         <span class="idoc-chip">@row.Library.Name()</span>
-                        <span class="idoc-chip idoc-chip-@row.State.ToString().ToLowerInvariant()">
-                            @(Model.Mode == InternalDocumentListMode.Archived ? "Archivado" : row.State.Name())
+                        <span class="idoc-chip @(Model.Mode == InternalDocumentListMode.Archived ? "" : $"idoc-chip-{row.State.ToString().ToLowerInvariant()}")">
+                            @(Model.Mode == InternalDocumentListMode.Archived ? "Archivado" :
+                                Model.Mode == InternalDocumentListMode.Published ? "Vigente" : row.State.Name())
                         </span>
                     </div>
                     <div class="idoc-title-row">
@@ -110,8 +111,14 @@
                     }
                     <footer>
                         <span class="idoc-owner"><i class="bi bi-person" aria-hidden="true"></i> @row.Owner</span>
-                        <a asp-page="./Details" asp-route-id="@row.DocumentId" asp-route-revisionId="@row.RevisionId"
-                           class="btn btn-sm btn-outline-primary" aria-label="Abrir @row.Title">Abrir <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                        <div class="idoc-card-actions">
+                            <a asp-page="./Details" asp-route-id="@row.DocumentId" asp-route-revisionId="@row.RevisionId"
+                               class="btn btn-sm btn-outline-secondary" aria-label="Abrir @row.Title">Abrir</a>
+                            <a asp-page="./Details" asp-page-handler="Download" asp-route-id="@row.DocumentId" asp-route-revisionId="@row.RevisionId"
+                               class="btn btn-sm btn-outline-primary" aria-label="Descargar @row.Title">
+                                <i class="bi bi-download" aria-hidden="true"></i> Descargar
+                            </a>
+                        </div>
                     </footer>
                 </li>
             }

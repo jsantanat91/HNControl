@@ -14,6 +14,7 @@ public sealed record ClientSigningSnapshot(Client Client, ClientServiceContract?
     public const int CurrentServiceTemplateRevision = 5;
     public const int CurrentEventTemplateRevision = 2;
     public const int CurrentWebTemplateRevision = 1;
+    public const int CheckInWebTemplateRevision = 2;
     public bool UsesCorporateServiceTemplate { get; init; }
     public int? ServiceTemplateRevision { get; init; }
     public int? EventTemplateRevision { get; init; }
@@ -47,6 +48,6 @@ public sealed record ClientSigningSnapshot(Client Client, ClientServiceContract?
             ServiceTemplateRevision = corporateServiceTemplate ? CurrentServiceTemplateRevision : 0,
             EventTemplateRevision = corporateServiceTemplate ? CurrentEventTemplateRevision : 1,
             WebTemplateRevision = corporateServiceTemplate && WebServiceContract.IsWeb(contract)
-                ? CurrentWebTemplateRevision : null
+                ? WebServiceContract.TemplateRevision(contract) : null
         });
 }

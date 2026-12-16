@@ -51,6 +51,9 @@ public sealed class DetailsModel(InternalDocumentWorkflow workflow) : PageModel
     public Task<IActionResult> OnPostArchiveAsync(Guid id, Guid revisionId, int version, string? reason, CancellationToken ct) =>
         MoveAsync(id, revisionId, version, InternalDocumentEventKind.Archived, reason, ct);
 
+    public Task<IActionResult> OnPostRestoreAsync(Guid id, Guid revisionId, int version, string? reason, CancellationToken ct) =>
+        MoveAsync(id, revisionId, version, InternalDocumentEventKind.Restored, reason, ct);
+
     private async Task<IActionResult> MoveAsync(Guid id, Guid revisionId, int version, InternalDocumentEventKind action,
         string? reason, CancellationToken ct)
     {

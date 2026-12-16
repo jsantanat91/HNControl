@@ -31,6 +31,11 @@ public static class ClientCommunicationTemplates
                 </div>
                 """;
         }));
+        var hasCheckInAnnex = documents.Any(item =>
+            WebServiceContract.TemplateRevision(ClientSigningSnapshot.WebContract(item.Document)) == ClientSigningSnapshot.CheckInWebTemplateRevision);
+        var custody = hasCheckInAnnex
+            ? "Consulta los plazos de custodia, exportación y transición en el anexo de Check-in de tu contrato. Se respetan los derechos y plazos legales aplicables."
+            : "Después de la baja se conserva contractualmente la información durante un año, con acceso restringido y posibilidad de solicitar su exportación. Se respetan los derechos de supresión y los plazos legales que correspondan. La conservación no mantiene activa la suscripción ni autoriza usos adicionales de los datos.";
         return Layout("Sus servicios web con HN Solutions", $"""
             <p>Estimado(a) <strong>{E(client.Name)}</strong>:</p>
             <p>Gracias por elegir nuestras plataformas. Revise los servicios, alcance y condiciones de su suscripción:</p>
@@ -44,7 +49,7 @@ public static class ClientCommunicationTemplates
             <a href="mailto:soporte@hubnet-solutions.com.mx">soporte@hubnet-solutions.com.mx</a><br>
             <a href="https://support.hubnet-solutions.net">Portal de soporte</a></p>
             <p>Indique su número de contrato y plataforma. La atención se brinda en el horario pactado y los incidentes reciben diagnóstico y seguimiento conforme a su impacto.</p>
-            <p>Después de la baja se conserva contractualmente la información durante un año, con acceso restringido y posibilidad de solicitar su exportación. Se respetan los derechos de supresión y los plazos legales que correspondan. La conservación no mantiene activa la suscripción ni autoriza usos adicionales de los datos.</p>
+            <p>{custody}</p>
             """, "Atención y Servicios Web");
     }
     public const string EventWelcomeSubject = "HN Solutions · Bienvenida y coordinación de conectividad para su evento";
