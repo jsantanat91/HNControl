@@ -1,5 +1,9 @@
 # HN Control — notas de versión
 
+## Web 2.6.27 · 18 de diciembre de 2026
+
+- Documentos internos actualiza al arrancar la restricción de PostgreSQL que impedía registrar la reactivación. Si falta el permiso de propietario, la ficha indica qué script aplicar.
+
 ## Web 2.6.26 · 18 de diciembre de 2026
 
 - Sistema → WhatsApp permite recibir y responder por BSUID o teléfono desde una bandeja de administración. Configura la suscripción a messages en Meta y el secreto de aplicación en Sistema → Configuración → WhatsApp.

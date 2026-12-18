@@ -8,6 +8,7 @@ using HNControl.Web.Services.InternalDocuments;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 
 internal static class InternalDocumentsTests
@@ -19,6 +20,32 @@ internal static class InternalDocumentsTests
         await connection.OpenAsync(ct);
         await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(connection).Options);
         await db.Database.EnsureCreatedAsync(ct);
+        await RunWorkflowAsync(db, check);
+    }
+
+    public static async Task RunPostgresAsync(Action<bool, string> check)
+    {
+        var connection = Environment.GetEnvironmentVariable("HNCONTROL_TEST_POSTGRES")
+            ?? throw new InvalidOperationException("Configure HNCONTROL_TEST_POSTGRES for this test.");
+        var schema = "documents_test_" + Guid.NewGuid().ToString("N");
+        var scoped = new Npgsql.NpgsqlConnectionStringBuilder(connection) { SearchPath = schema, Pooling = false };
+        await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(scoped.ConnectionString).Options);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var createSchema = $"CREATE SCHEMA {schema}";
+        await db.Database.ExecuteSqlRawAsync(createSchema);
+        await db.Database.ExecuteSqlRawAsync(db.Database.GenerateCreateScript());
+        // Reproduce the original PostgreSQL check, which is absent from the EF model.
+        await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "InternalDocumentEvents" ADD CHECK ("Kind" BETWEEN 1 AND 7)""");
+        using var script = typeof(InternalDocumentWorkflow).Assembly.GetManifestResourceStream("HNControl.Web.Sql.20261210_internal_documents.sql")!;
+        using var reader = new StreamReader(script);
+        var upgrade = (await reader.ReadToEndAsync()).Replace("public.", schema + ".", StringComparison.Ordinal);
+        await RunWorkflowAsync(db, check, upgrade);
+        await transaction.RollbackAsync();
+    }
+
+    private static async Task RunWorkflowAsync(ApplicationDbContext db, Action<bool, string> check, string? upgrade = null)
+    {
+        var ct = CancellationToken.None;
         db.EmployeeProfiles.Add(new() { UserId = "owner", FullName = "Responsable de prueba", IsActive = true });
         await db.SaveChangesAsync(ct);
 
@@ -143,6 +170,27 @@ internal static class InternalDocumentsTests
             && await ThrowsAsync<InternalDocumentException>(() => workflow.TransitionAsync(reviewer, first.DocumentId,
                 first.RevisionId, archived.Document.WorkflowVersion, InternalDocumentEventKind.Restored, null, ct)),
             "Reactivar requiere permiso de aprobación y la última publicación archivada");
+        if (upgrade is not null)
+        {
+            try
+            {
+                await workflow.TransitionAsync(reviewer, first.DocumentId, second.RevisionId, archived.Document.WorkflowVersion,
+                    InternalDocumentEventKind.Restored, null, ct);
+                throw new Exception("The old PostgreSQL check should reject Restored.");
+            }
+            catch (InternalDocumentException ex) when (ex.Message.Contains("20261210_internal_documents.sql"))
+            {
+                db.ChangeTracker.Clear();
+                var unchanged = (await workflow.DetailAsync(reviewer, first.DocumentId, null, ct))!;
+                check(unchanged.Document.ArchivedAt.HasValue && unchanged.Events.All(x => x.Kind != InternalDocumentEventKind.Restored),
+                    "La restricción anterior deja el documento archivado y se indica cómo actualizar la base");
+            }
+            await using var command = db.Database.GetDbConnection().CreateCommand();
+            command.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+            command.CommandText = upgrade;
+            await command.ExecuteNonQueryAsync();
+            await command.ExecuteNonQueryAsync();
+        }
         await workflow.TransitionAsync(reviewer, first.DocumentId, second.RevisionId, archived.Document.WorkflowVersion,
             InternalDocumentEventKind.Restored, "Vuelve a consulta", ct);
         var restored = (await workflow.DetailAsync(reviewer, first.DocumentId, null, ct))!;
@@ -166,6 +214,7 @@ internal static class InternalDocumentsTests
         var firstPublication = (await workflow.DetailAsync(reviewer, neverPublished.DocumentId, null, ct))!;
         check(firstPublication.Document.ArchivedAt == null && firstPublication.Document.PublishedRevisionNumber == 1
             && firstPublication.Events.Any(x => x.Kind == InternalDocumentEventKind.Published)
+            && firstPublication.Events.Any(x => x.Kind == InternalDocumentEventKind.Restored)
             && (await workflow.ListPublishedReferencesAsync(reader, ct)).Any(x => x.DocumentId == neverPublished.DocumentId),
             "Un aprobador puede publicar la primera revisión de un documento archivado y se auditan ambas acciones");
     }

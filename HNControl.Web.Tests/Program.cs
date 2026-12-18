@@ -46,7 +46,7 @@ if (args.FirstOrDefault() == "--employee-records")
     return;
 }
 
-if (args.FirstOrDefault() is "--sgsi" or "--sgsi-registry" or "--internal-documents" or "--sgsi-operations")
+if (args.FirstOrDefault() is "--sgsi" or "--sgsi-registry" or "--internal-documents" or "--internal-documents-postgres" or "--sgsi-operations")
 {
     var checks = 0;
     void Verify(bool ok, string label)
@@ -58,6 +58,7 @@ if (args.FirstOrDefault() is "--sgsi" or "--sgsi-registry" or "--internal-docume
 
     if (args[0] is "--sgsi" or "--sgsi-registry") await SgsiRegistryTests.RunAsync(Verify);
     if (args[0] is "--sgsi" or "--internal-documents") await InternalDocumentsTests.RunAsync(Verify);
+    if (args[0] == "--internal-documents-postgres") await InternalDocumentsTests.RunPostgresAsync(Verify);
     if (args[0] is "--sgsi" or "--sgsi-operations") await SgsiOperationsTests.RunAsync(Verify);
     if (args[0] == "--sgsi") await SgsiFoundationTests.RunAsync(Verify);
     Console.WriteLine($"All {checks} SGSI checks passed.");

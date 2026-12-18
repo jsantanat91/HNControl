@@ -273,6 +273,12 @@ public sealed class InternalDocumentWorkflow(ApplicationDbContext db, InternalDo
             throw new InternalDocumentException("El expediente cambió. Actualiza la ficha antes de continuar.", ex);
         }
         catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException
+            { SqlState: Npgsql.PostgresErrorCodes.CheckViolation, ConstraintName: "InternalDocumentEvents_Kind_check" })
+        {
+            throw new InternalDocumentException(
+                "No se guardó el cambio. Pide al administrador que actualice la base de Documentos internos con el script 20261210_internal_documents.sql.", ex);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException
             { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_InternalDocumentRevisions_DocumentId_Number" })
         {
             throw new InternalDocumentException("Otra persona preparó una revisión. Actualiza la ficha.", ex);

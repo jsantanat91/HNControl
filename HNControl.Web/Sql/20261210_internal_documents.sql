@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS public."InternalDocumentEvents" (
     "Id" uuid PRIMARY KEY,
     "DocumentId" uuid NOT NULL,
     "RevisionId" uuid NOT NULL REFERENCES public."InternalDocumentRevisions"("Id") ON DELETE RESTRICT,
-    "Kind" integer NOT NULL CHECK ("Kind" BETWEEN 1 AND 7),
+    "Kind" integer NOT NULL CONSTRAINT "CK_InternalDocumentEvents_Kind_1_8" CHECK ("Kind" BETWEEN 1 AND 8),
     "ActorUserId" varchar(256) NOT NULL,
     "ActorName" varchar(256) NOT NULL,
     "Note" varchar(1000) NOT NULL,
@@ -45,3 +45,19 @@ CREATE TABLE IF NOT EXISTS public."InternalDocumentEvents" (
 );
 CREATE INDEX IF NOT EXISTS "IX_InternalDocumentEvents_DocumentId_CreatedAt"
     ON public."InternalDocumentEvents" ("DocumentId", "CreatedAt");
+
+-- El esquema original solo admitía hasta Downloaded (7). Restored (8) también se audita.
+-- Sustituir el CHECK original una sola vez, dentro de la transacción de arranque del SGSI.
+DO $restore$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public."InternalDocumentEvents"'::regclass
+          AND contype = 'c' AND conname = 'InternalDocumentEvents_Kind_check'
+    ) THEN
+        ALTER TABLE public."InternalDocumentEvents"
+            DROP CONSTRAINT "InternalDocumentEvents_Kind_check",
+            ADD CONSTRAINT "CK_InternalDocumentEvents_Kind_1_8" CHECK ("Kind" BETWEEN 1 AND 8);
+    END IF;
+END;
+$restore$;
