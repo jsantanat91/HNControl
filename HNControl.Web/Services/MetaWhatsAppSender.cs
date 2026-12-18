@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HNControl.Web.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -44,30 +45,30 @@ public class MetaWhatsAppSender : IWhatsAppSender
     }
 
     public async Task SendAsync(string phone, string message, CancellationToken ct = default)
-    {
-        var to = NormalizePhone(phone);
-        if (string.IsNullOrWhiteSpace(to) || string.IsNullOrWhiteSpace(message))
-            return;
+        => await SendTextAsync(WhatsAppRecipient.Parse(phone), message, null, ct);
 
-        await PostAsync(to, new
+    internal Task<string> SendTextAsync(string destination, string message, string? expectedScope, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(message) || message.Length > 4096)
+            throw new InvalidOperationException("Escribe entre 1 y 4096 caracteres.");
+        return PostAsync(destination, new
         {
-            messaging_product = "whatsapp",
-            to,
             type = "text",
-            text = new { preview_url = true, body = message }
-        }, ct);
+            text = new { preview_url = false, body = message }
+        }, ct, expectedScope);
     }
 
     public async Task SendTemplateAsync(WhatsAppTemplateMessage message, CancellationToken ct = default)
     {
-        var to = NormalizePhone(message.Phone);
-        if (string.IsNullOrWhiteSpace(to)) return;
+        var to = WhatsAppRecipient.Parse(message.Phone);
+        if (message.AuthenticationCode && WhatsAppRecipient.IsId(to))
+            throw new InvalidOperationException("La autenticación requiere un teléfono.");
 
         // Sin plantilla configurada: caemos a texto libre (solo entrega en ventana 24h / pruebas).
         if (string.IsNullOrWhiteSpace(message.TemplateName))
         {
             if (!string.IsNullOrWhiteSpace(message.FallbackText))
-                await SendAsync(to, message.FallbackText!, ct);
+                await SendTextAsync(to, message.FallbackText!, null, ct);
             return;
         }
 
@@ -102,8 +103,6 @@ public class MetaWhatsAppSender : IWhatsAppSender
 
         await PostAsync(to, new
         {
-            messaging_product = "whatsapp",
-            to,
             type = "template",
             template = new
             {
@@ -132,10 +131,10 @@ public class MetaWhatsAppSender : IWhatsAppSender
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
-        var response = await client.SendAsync(request, ct);
+        using var response = await client.SendAsync(request, ct);
         var body = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Meta respondio {(int)response.StatusCode}: {Truncate(body, 300)}");
+            throw new InvalidOperationException($"Meta rechazó la conexión (HTTP {(int)response.StatusCode}). Verifica el token y el ID del número.");
 
         try
         {
@@ -149,15 +148,20 @@ public class MetaWhatsAppSender : IWhatsAppSender
         }
         catch
         {
-            return Truncate(body, 200);
+            throw new InvalidOperationException("Meta no devolvió los datos esperados de la línea.");
         }
     }
 
-    private async Task PostAsync(string to, object body, CancellationToken ct)
+    private async Task<string> PostAsync(string to, object body, CancellationToken ct, string? expectedScope = null)
     {
         var cfg = await LoadConfigSafeAsync(ct);
-        if (cfg?.WhatsAppEnabled != true)
-            return;
+        if (cfg?.WhatsAppEnabled != true || (expectedScope != null && expectedScope != WhatsAppInbox.Scope(cfg)))
+            throw new InvalidOperationException("Verifica la cuenta activa de WhatsApp antes de enviar.");
+
+        var payload = JsonSerializer.SerializeToNode(body, JsonOptions)!.AsObject();
+        payload["messaging_product"] = "whatsapp";
+        payload["recipient_type"] = "individual";
+        payload[WhatsAppRecipient.IsId(to) ? "recipient" : "to"] = to;
 
         var phoneNumberId = (cfg.WhatsAppGatewayUrl ?? "").Trim();
         var accessToken = !string.IsNullOrWhiteSpace(cfg.WhatsAppApiKeyProtected)
@@ -173,17 +177,24 @@ public class MetaWhatsAppSender : IWhatsAppSender
         var client = _httpClientFactory.CreateClient("whatsapp");
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
-            Content = new StringContent(JsonSerializer.Serialize(body, JsonOptions), Encoding.UTF8, "application/json")
+            Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json")
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
-        var response = await client.SendAsync(request, ct);
-        if (response.IsSuccessStatusCode)
-            return;
+        using var response = await client.SendAsync(request, ct);
+        var responseBody = await response.Content.ReadAsStringAsync(ct);
+        JsonNode? json = null;
+        try { json = JsonNode.Parse(responseBody); }
+        catch (JsonException) { /* No exponer la respuesta del proveedor. */ }
+        if (response.IsSuccessStatusCode && json?["messages"] is JsonArray { Count: > 0 } messages
+            && messages[0]?["id"]?.GetValue<string>() is { Length: > 0 } id)
+            return id;
 
-        var err = await response.Content.ReadAsStringAsync(ct);
-        _log.LogWarning("Meta Cloud API respondio {Status}: {Body}", (int)response.StatusCode, Truncate(err, 400));
-        throw new InvalidOperationException($"Meta Cloud API respondio {(int)response.StatusCode}: {Truncate(err, 300)}");
+        var code = (json as JsonObject)?["error"]?["code"]?.ToString();
+        _log.LogWarning("WhatsApp Cloud API HTTP {Status}, código {Code}", (int)response.StatusCode, code);
+        throw new InvalidOperationException(code == "131062"
+            ? "Meta requiere el número del destinatario para este tipo de mensaje."
+            : $"Meta no confirmó el envío (HTTP {(int)response.StatusCode}, código {code ?? "desconocido"}).");
     }
 
     private async Task<Models.SystemConfiguration?> LoadConfigSafeAsync(CancellationToken ct)
@@ -220,23 +231,4 @@ public class MetaWhatsAppSender : IWhatsAppSender
             }
         }
     }
-
-    /// <summary>
-    /// Normaliza a E.164 sin '+' (formato de la Cloud API). Mexico: 52 + 10 digitos
-    /// (sin el '1' de movil que usaba WhatsApp Web).
-    /// </summary>
-    private static string NormalizePhone(string? value)
-    {
-        var digits = new string((value ?? "").Where(char.IsDigit).ToArray());
-        if (digits.StartsWith("00", StringComparison.Ordinal))
-            digits = digits[2..];
-        if (digits.Length == 10)
-            return "52" + digits;
-        if (digits.Length == 13 && digits.StartsWith("521", StringComparison.Ordinal))
-            return "52" + digits[3..];
-        return digits;
-    }
-
-    private static string Truncate(string value, int max)
-        => string.IsNullOrEmpty(value) || value.Length <= max ? value : value[..max];
 }

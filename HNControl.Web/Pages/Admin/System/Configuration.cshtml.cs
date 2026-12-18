@@ -48,6 +48,9 @@ public class ConfigurationModel : PageModel
     [TempData(Key = "ZohoBooksError")] public string? ZohoError { get; set; }
 
     public ZohoBooksModel.ConnectionView? ZohoConnection { get; private set; }
+    public bool ShowWhatsApp { get; private set; }
+    public bool HasWebhookSecret { get; private set; }
+    public bool HasVerifyToken { get; private set; }
     public bool ShowZoho { get; private set; }
 
     [BindProperty] public InputModel Input { get; set; } = new();
@@ -108,7 +111,8 @@ public class ConfigurationModel : PageModel
         [MaxLength(1000)] public string WhatsAppInternalPhonesCsv { get; set; } = "";
         public bool WhatsAppNotifyTickets { get; set; } = true;
         public bool WhatsAppNotifyCustomers { get; set; }
-        [MaxLength(40)] public string WhatsAppTestPhone { get; set; } = "";
+        [MaxLength(256)] public string WhatsAppAppSecret { get; set; } = "";
+        [MaxLength(135)] public string WhatsAppTestPhone { get; set; } = "";
         [MaxLength(2000)] public string WhatsAppOtpTemplate { get; set; } = DefaultWhatsAppOtpTemplate;
         [MaxLength(2000)] public string WhatsAppPayrollReceiptTemplate { get; set; } = DefaultWhatsAppPayrollReceiptTemplate;
         // Meta Cloud API
@@ -129,6 +133,7 @@ public class ConfigurationModel : PageModel
     public async Task OnGetAsync(string? tab = null, CancellationToken ct = default)
     {
         await LoadAsync();
+        ShowWhatsApp = string.Equals(tab, "wa", StringComparison.OrdinalIgnoreCase);
         ShowZoho = string.Equals(tab, "zoho", StringComparison.OrdinalIgnoreCase);
         if (_zohoSettings != null) ZohoConnection = await ZohoBooksModel.ReadViewAsync(_zohoSettings, ct);
     }
@@ -412,10 +417,44 @@ public class ConfigurationModel : PageModel
         {
             var entity = await GetOrCreateAsync();
 
+            try
+            {
+                var targets = string.Join(", ", WhatsAppRecipient.Alerts(Input.WhatsAppInternalPhonesCsv));
+                if (targets.Length > 1000) throw new InvalidOperationException("La lista de destinatarios supera los 1000 caracteres.");
+                if (!string.IsNullOrWhiteSpace(Input.WhatsAppAppSecret) &&
+                    (string.IsNullOrWhiteSpace(Input.WhatsAppWabaId) || string.IsNullOrWhiteSpace(Input.WhatsAppGatewayUrl)))
+                    throw new InvalidOperationException("Indica el WABA ID y el Phone Number ID antes de guardar el secreto.");
+                if ((Input.WhatsAppWebhookVerifyToken?.Length ?? 0) > 120 || (Input.WhatsAppAppSecret?.Length ?? 0) > 256 || (Input.WhatsAppInternalPhonesCsv?.Length ?? 0) > 1000)
+                    throw new InvalidOperationException("Revisa la longitud de los campos de WhatsApp.");
+            }
+            catch (InvalidOperationException e)
+            {
+                Flash = e.Message;
+                FlashType = "warning";
+                return RedirectToPage(new { tab = "wa" });
+            }
+
             ApplyWhatsAppInput(entity);
+            if (!string.IsNullOrWhiteSpace(Input.WhatsAppAppSecret))
+            {
+                var scope = WhatsAppInbox.Scope(entity);
+                var key = await _db.WhatsAppWebhookKeys.FindAsync(scope);
+                if (key == null)
+                {
+                    key = new WhatsAppWebhookKey { Scope = scope };
+                    _db.WhatsAppWebhookKeys.Add(key);
+                }
+                key.SecretProtected = _protector.Protect(Input.WhatsAppAppSecret.Trim());
+            }
 
             entity.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            Flash = "No se guardó la conexión. Instala el esquema de WhatsApp como propietario de la base de datos.";
+            FlashType = "warning";
+            return RedirectToPage(new { tab = "wa" });
         }
         catch (InvalidOperationException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UndefinedColumn })
         {
@@ -438,15 +477,16 @@ public class ConfigurationModel : PageModel
             return WhatsAppOwnerWarning();
         }
 
-        Flash = "Configuracion WhatsApp guardada.";
+        Flash = "Configuración de WhatsApp guardada.";
         FlashType = "success";
-        return RedirectToPage();
+        return RedirectToPage(new { tab = "wa" });
     }
 
     private async Task<IActionResult> SaveWhatsAppCompatibleOrWarnAsync()
     {
         try
         {
+            if (!string.IsNullOrWhiteSpace(Input.WhatsAppAppSecret)) return WhatsAppOwnerWarning();
             await SaveWhatsAppCompatibleAsync();
         }
         catch (InvalidOperationException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
@@ -458,9 +498,9 @@ public class ConfigurationModel : PageModel
             return WhatsAppOwnerWarning();
         }
 
-        Flash = "Configuracion WhatsApp guardada.";
+        Flash = "Configuración de WhatsApp guardada.";
         FlashType = "success";
-        return RedirectToPage();
+        return RedirectToPage(new { tab = "wa" });
     }
 
     private IActionResult WhatsAppOwnerWarning()
@@ -509,34 +549,37 @@ public class ConfigurationModel : PageModel
             FlashType = "danger";
         }
 
-        return RedirectToPage();
+        return RedirectToPage(new { tab = "wa" });
     }
 
-    public async Task<IActionResult> OnPostTestWhatsAppAsync()
+    public async Task<IActionResult> OnPostTestWhatsAppAsync([FromServices] WhatsAppInbox inbox, CancellationToken ct)
     {
         var phone = (Input.WhatsAppTestPhone ?? "").Trim();
         if (string.IsNullOrWhiteSpace(phone))
         {
-            Flash = "Ingresa un telefono de prueba para WhatsApp.";
+            Flash = "Ingresa el @usuario, teléfono o ID de WhatsApp del contacto.";
             FlashType = "warning";
-            return RedirectToPage();
+            return RedirectToPage(new { tab = "wa" });
         }
 
         try
         {
             // Texto libre: la Cloud API solo lo entrega dentro de la ventana de 24h o a numeros
             // de prueba de Meta. Fuera de eso, usa una plantilla aprobada (OTP/Nomina/Tickets).
-            await _whatsApp.SendAsync(phone, "Prueba de WhatsApp desde HN Control (Meta Cloud API).");
-            Flash = $"WhatsApp enviado a {phone}. (Si el numero no escribio en las ultimas 24h, Meta puede rechazar el texto libre; usa plantillas para mensajes iniciados por el negocio.)";
+            if (!await _whatsApp.IsConfiguredAsync()) throw new InvalidOperationException("Activa y guarda WhatsApp antes de probar.");
+            const string message = "Prueba de WhatsApp desde HN Control (Meta Cloud API).";
+            if (phone.StartsWith('@')) await inbox.ReplyToUsernameAsync(phone, message, ct);
+            else await _whatsApp.SendAsync(phone, message, ct);
+            Flash = "Meta aceptó la prueba. La entrega depende de la ventana de 24 horas.";
             FlashType = "success";
         }
         catch (Exception ex)
         {
-            Flash = $"No se pudo enviar WhatsApp: {ex.Message}";
+            Flash = ex is InvalidOperationException && ex.InnerException == null ? ex.Message : "No se pudo confirmar la prueba. Revisa la bandeja y la configuración.";
             FlashType = "danger";
         }
 
-        return RedirectToPage();
+        return RedirectToPage(new { tab = "wa" });
     }
 
     public async Task<IActionResult> OnPostValidateFiscalAsync()
@@ -652,7 +695,7 @@ public class ConfigurationModel : PageModel
             WhatsAppWabaId = cfg.WhatsAppWabaId,
             WhatsAppGraphApiVersion = string.IsNullOrWhiteSpace(cfg.WhatsAppGraphApiVersion) ? "v21.0" : cfg.WhatsAppGraphApiVersion,
             WhatsAppTemplateLanguage = string.IsNullOrWhiteSpace(cfg.WhatsAppTemplateLanguage) ? "es_MX" : cfg.WhatsAppTemplateLanguage,
-            WhatsAppWebhookVerifyToken = cfg.WhatsAppWebhookVerifyToken,
+
             WhatsAppOtpTemplateName = cfg.WhatsAppOtpTemplateName,
             WhatsAppPayrollTemplateName = cfg.WhatsAppPayrollTemplateName,
             WhatsAppTicketTemplateName = cfg.WhatsAppTicketTemplateName,
@@ -668,6 +711,13 @@ public class ConfigurationModel : PageModel
         HasMercadoPagoToken = !string.IsNullOrWhiteSpace(cfg.MercadoPagoAccessTokenProtected);
         HasMercadoPagoWebhookSecret = !string.IsNullOrWhiteSpace(cfg.MercadoPagoWebhookSecretProtected);
         HasWhatsAppApiKey = !string.IsNullOrWhiteSpace(cfg.WhatsAppApiKeyProtected);
+        HasVerifyToken = !string.IsNullOrWhiteSpace(cfg.WhatsAppWebhookVerifyToken);
+        if (!string.IsNullOrEmpty(cfg.WhatsAppWabaId))
+        {
+            var scope = WhatsAppInbox.Scope(cfg);
+            try { HasWebhookSecret = await _db.WhatsAppWebhookKeys.AnyAsync(k => k.Scope == scope); }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedTable) { HasWebhookSecret = false; }
+        }
     }
 
     private async Task<SystemConfiguration?> GetLatestConfigSafeAsync()
@@ -828,7 +878,8 @@ public class ConfigurationModel : PageModel
         entity.WhatsAppWabaId = (Input.WhatsAppWabaId ?? "").Trim();
         entity.WhatsAppGraphApiVersion = string.IsNullOrWhiteSpace(Input.WhatsAppGraphApiVersion) ? "v21.0" : Input.WhatsAppGraphApiVersion.Trim();
         entity.WhatsAppTemplateLanguage = string.IsNullOrWhiteSpace(Input.WhatsAppTemplateLanguage) ? "es_MX" : Input.WhatsAppTemplateLanguage.Trim();
-        entity.WhatsAppWebhookVerifyToken = (Input.WhatsAppWebhookVerifyToken ?? "").Trim();
+        if (!string.IsNullOrWhiteSpace(Input.WhatsAppWebhookVerifyToken))
+            entity.WhatsAppWebhookVerifyToken = Input.WhatsAppWebhookVerifyToken.Trim();
         entity.WhatsAppOtpTemplateName = (Input.WhatsAppOtpTemplateName ?? "").Trim();
         entity.WhatsAppPayrollTemplateName = (Input.WhatsAppPayrollTemplateName ?? "").Trim();
         entity.WhatsAppTicketTemplateName = (Input.WhatsAppTicketTemplateName ?? "").Trim();

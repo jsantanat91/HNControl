@@ -1,5 +1,11 @@
 # HN Control — notas de versión
 
+## Web 2.6.26 · 18 de diciembre de 2026
+
+- Sistema → WhatsApp permite recibir y responder por BSUID o teléfono desde una bandeja de administración. Configura la suscripción a messages en Meta y el secreto de aplicación en Sistema → Configuración → WhatsApp.
+- La interfaz usa Inter, encabezados en degradado azul marino, tarjetas planas, estados pastel y filtros en píldora.
+- MailKit actualizado a 4.18.2 para corregir el aviso de STARTTLS.
+
 ## Web 2.6.25 · 16 de diciembre de 2026
 
 - El anexo de HN Check-in permite cargar una propuesta editable de condiciones y plazos. Los compromisos marcados por confirmar se deben resolver antes de emitir.

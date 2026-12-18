@@ -7,23 +7,16 @@
 
 <link rel="stylesheet" href="~/css/hn-dashboard.css" asp-append-version="true" />
 <div class="hn-executive">
-<div class="hn-page-heading">
+<header class="hn-head-card">
     <div>
-        <div class="hn-eyebrow">TU PLATAFORMA DE OPERACIÓN</div>
-        <h1>Panel ejecutivo<span class="hn-title-dot">.</span></h1>
-        <p>El estado de tu equipo, tus servicios y tu operación diaria.</p>
+        <h1 class="h4 mb-1">Panel ejecutivo</h1>
+        <p class="small mb-0">Equipo, servicios y pendientes de operación.</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-outline-primary" asp-page="/Admin/Performance/Dashboard">Evaluar equipo</a>
-        <a class="btn btn-outline-secondary" asp-page="/Performance/ExportPayroll" asp-route-start="@Model.PayrollPeriodStart.ToString("yyyy-MM-dd")" asp-route-end="@Model.PayrollPeriodEnd.ToString("yyyy-MM-dd")">Exportar nómina</a>
+        <a class="btn btn-primary" asp-page="/Performance/ExportPayroll" asp-route-start="@Model.PayrollPeriodStart.ToString("yyyy-MM-dd")" asp-route-end="@Model.PayrollPeriodEnd.ToString("yyyy-MM-dd")">Exportar nómina</a>
     </div>
-</div>
-
-<div class="hn-feature-banner">
-    <div><div class="hn-eyebrow">TODO CONECTADO</div><h2>Tu operación.<br />En una sola <span>vista.</span></h2>
-    <p>Personas, clientes y servicios.<br />La información que necesitas para dar el siguiente paso.</p></div>
-    <div class="hn-feature-mark" aria-hidden="true"><strong>HN</strong><small>CONTROL</small></div>
-</div>
+</header>
 
 @if (!string.IsNullOrWhiteSpace(Model.FlashSuccess))
 {

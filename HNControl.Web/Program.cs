@@ -326,7 +326,9 @@ builder.Services.AddScoped<ClientDocumentSigningService>();
 builder.Services.AddScoped<DocumentNotificationRecipients>();
 builder.Services.AddScoped<ServiceOrderCreationNotifications>();
 builder.Services.AddScoped<DeliveryDocumentSigningService>();
-builder.Services.AddScoped<IWhatsAppSender, MetaWhatsAppSender>();
+builder.Services.AddScoped<MetaWhatsAppSender>();
+builder.Services.AddScoped<IWhatsAppSender>(sp => sp.GetRequiredService<MetaWhatsAppSender>());
+builder.Services.AddScoped<WhatsAppInbox>();
 builder.Services.AddScoped<IPayrollDeductionLedger, PayrollDeductionLedgerService>();
 
 // PDF renderer para órdenes de servicio
@@ -393,6 +395,11 @@ using (var scope = app.Services.CreateScope())
     await EnsureSalesFeasibilitySchemaAsync(db);
     await EnsureClientPortalSchemaAsync(db);
     await EnsureSystemConfigurationSchemaAsync(db);
+    try { await WhatsAppInbox.EnsureSchemaAsync(db); }
+    catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+    {
+        app.Logger.LogWarning("Bandeja de WhatsApp pendiente. Ejecuta Sql/20261218_whatsapp_inbox.sql como propietario.");
+    }
     await EnsureDeductionLedgerSchemaAsync(db);
     if (!string.IsNullOrWhiteSpace(builder.Configuration["SupportIntegration:ApiKey"]))
         await db.Database.ExecuteSqlRawAsync(SupportIntegrationSchema.Sql);

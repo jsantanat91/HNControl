@@ -33,7 +33,7 @@
   const primary = palette[0];
   const grid = "rgba(30,41,51,.10)";
 
-  Chart.defaults.font.family = '"Barlow", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  Chart.defaults.font.family = '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
   Chart.defaults.color = cssVar("--hn-muted", "#64748b");
   Chart.defaults.borderColor = grid;
 

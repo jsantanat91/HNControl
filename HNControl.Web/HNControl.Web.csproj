@@ -4,10 +4,12 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>2.6.25</Version>
+    <Version>2.6.26</Version>
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Sql\20261218_whatsapp_inbox.sql" />
+    <Content Include="Sql\20261218_whatsapp_inbox.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Sql\20261204_*.sql" />
     <EmbeddedResource Include="Sql\20261205_*.sql" />
     <EmbeddedResource Include="Sql\20261210_*.sql" />
@@ -25,7 +27,7 @@
     <Content Include="Sql\20261108_INVENTARIO_SERVICIOS.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.24" />
     <PackageReference Include="ClosedXML" Version="0.105.0" />
-    <PackageReference Include="MailKit" Version="4.15.0" />
+    <PackageReference Include="MailKit" Version="4.18.2" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.24" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.24">
       <PrivateAssets>all</PrivateAssets>

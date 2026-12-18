@@ -28,7 +28,7 @@ public interface IWhatsAppSender
 /// Mensaje de plantilla. Los parametros son posicionales ({{1}}, {{2}}...) y su ORDEN
 /// debe coincidir con la plantilla aprobada en Meta.
 /// </summary>
-/// <param name="Phone">Telefono destino (se normaliza a E.164 sin '+').</param>
+/// <param name="Phone">Teléfono o BSUID de Meta. Las plantillas de autenticación requieren teléfono.</param>
 /// <param name="TemplateName">Nombre exacto de la plantilla aprobada. Si es null/vacio, se usa FallbackText como texto libre.</param>
 /// <param name="Parameters">Parametros del cuerpo, en orden.</param>
 /// <param name="FallbackText">Texto a enviar si no hay plantilla configurada (ventana 24h / pruebas).</param>

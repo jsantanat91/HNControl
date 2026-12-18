@@ -156,13 +156,11 @@
 
     <meta name="theme-color" content="#1e2933" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
 
+    <link rel="stylesheet" href="~/css/hn-fonts.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/hn-ui.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/hn-refresh.css" asp-append-version="true" />
@@ -280,6 +278,7 @@
                         </summary>
                         <div class="hn-side-sub">
                             <a class="hn-side-sublink @(isSystemConfigPath ? "active" : "")" asp-page="/Admin/System/Configuration">Configuraci&oacute;n</a>
+                            <a class="hn-side-sublink @Active("/Admin/System/WhatsApp")" asp-page="/Admin/System/WhatsApp">WhatsApp</a>
                             <a class="hn-side-sublink @(isSystemBackupPath ? "active" : "")" asp-page="/Admin/System/Backup">Respaldo DB</a>
                             <a class="hn-side-sublink @(isSystemHealthPath ? "active" : "")" asp-page="/Admin/System/Health">Salud y versiones</a>
                             <a class="hn-side-sublink @(isSecurityPath ? "active" : "")" asp-page="/Admin/Security/Roles/Index">Seguridad</a>
@@ -553,6 +552,7 @@
                         <summary class="hn-side-link @Active("/Admin/System")"><span class="hn-side-icon"><i class="bi bi-database"></i></span><span class="hn-side-text">Sistema</span></summary>
                         <div class="hn-side-sub">
                             <a class="hn-side-sublink @(isSystemConfigPath ? "active" : "")" asp-page="/Admin/System/Configuration">Configuraci&oacute;n</a>
+                            <a class="hn-side-sublink @Active("/Admin/System/WhatsApp")" asp-page="/Admin/System/WhatsApp">WhatsApp</a>
                             <a class="hn-side-sublink @(isSystemBackupPath ? "active" : "")" asp-page="/Admin/System/Backup">Respaldo DB</a>
                             <a class="hn-side-sublink @(isSystemHealthPath ? "active" : "")" asp-page="/Admin/System/Health">Salud y versiones</a>
                             <a class="hn-side-sublink @(isSecurityPath ? "active" : "")" asp-page="/Admin/Security/Roles/Index">Seguridad</a>

@@ -1,0 +1,128 @@
+@page
+@model HNControl.Web.Pages.Admin.SystemPages.WhatsAppModel
+@using HNControl.Web.Pages.Admin.SystemPages
+@{
+    ViewData["Title"] = "WhatsApp";
+    var selected = Model.Selected;
+    string Status(string state) => state switch {
+        "delivered" => "Entregado", "read" => "Leído", "sent" => "Enviado",
+        "failed" => "No entregado", _ => "Aceptado por Meta"
+    };
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/whatsapp.css" asp-append-version="true" />
+}
+<header class="hn-head-card">
+    <div>
+        <h1 class="h4 mb-1">WhatsApp</h1>
+        <p class="mb-0 small">Conversaciones de la cuenta de empresa</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a asp-page="./Configuration" asp-route-tab="wa" class="btn btn-outline-secondary">Configurar</a>
+        <a asp-page="./WhatsApp" asp-route-chat="@selected?.Id" asp-route-q="@Model.Search" asp-route-open="@Model.OpenOnly" asp-route-p="@Model.Current" class="btn btn-primary">Actualizar</a>
+    </div>
+</header>
+@if (!Model.Ready && Model.Error == null)
+{
+    <div class="alert alert-info">Completa la conexión con Meta en <a asp-page="./Configuration" asp-route-tab="wa">Configuración de WhatsApp</a> para recibir mensajes.</div>
+}
+<div class="wa-grid @(selected == null ? "" : "wa-selected")">
+    <section class="card wa-contacts" aria-label="Conversaciones">
+        <form method="get" class="p-3 border-bottom">
+            <label class="form-label" for="wa-query">Buscar conversación</label>
+            <div class="d-flex gap-2">
+                <input id="wa-query" type="search" class="form-control" name="q" value="@Model.Search" placeholder="@@usuario, nombre, ID o teléfono" maxlength="135" />
+                <button type="submit" class="btn btn-outline-secondary" aria-label="Buscar"><i class="bi bi-search"></i></button>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button class="hn-filter-chip @(!Model.OpenOnly ? "is-active" : "")" name="open" value="false">Todas</button>
+                <button class="hn-filter-chip @(Model.OpenOnly ? "is-active" : "")" name="open" value="true">Puedo responder</button>
+            </div>
+        </form>
+        @foreach (var m in Model.Contacts)
+        {
+            <a class="wa-contact @(selected?.Contact == m.Contact ? "is-current" : "")" asp-page="./WhatsApp" asp-route-chat="@m.Id"
+               asp-route-q="@Model.Search" asp-route-open="@Model.OpenOnly" asp-route-p="@Model.Current">
+                <span class="wa-avatar"><i class="bi bi-person" aria-hidden="true"></i></span>
+                <span class="wa-person"><strong>@WhatsAppModel.Label(m)</strong>
+                    <small>@(m.Username != "" ? "@" + m.Username : m.Phone != "" ? "+" + m.Phone : m.Contact)</small>
+                </span>
+                <time>@AppTime.ToMx(m.AtUtc).ToString("dd MMM HH:mm")</time>
+            </a>
+        }
+        @if (Model.Contacts.Count == 0)
+        {
+            <p class="p-4 text-muted small mb-0">@(Model.Search != "" || Model.OpenOnly ? "Sin coincidencias con estos filtros." : "Aquí aparecerán los mensajes nuevos que reciba Control.")</p>
+        }
+        @if (Model.Current > 1 || Model.HasNext)
+        {
+            <div class="p-3 d-flex gap-2 align-items-center justify-content-between border-top">
+                @if (Model.Current > 1) { <a asp-route-p="@(Model.Current - 1)" asp-route-q="@Model.Search" asp-route-open="@Model.OpenOnly">Anterior</a> }
+                <small>Página @Model.Current</small>
+                @if (Model.HasNext) { <a asp-route-p="@(Model.Current + 1)" asp-route-q="@Model.Search" asp-route-open="@Model.OpenOnly">Siguiente</a> }
+            </div>
+        }
+    </section>
+    <section class="card wa-chat" id="conversation" aria-label="Mensajes">
+        @if (Model.Error != null) { <div class="alert alert-warning m-3" role="alert">@Model.Error</div> }
+        @if (Model.Notice != null) { <div class="alert alert-success m-3" role="status">@Model.Notice</div> }
+        @if (selected == null)
+        {
+            <div class="wa-empty">
+                <i class="bi bi-chat-square-text" aria-hidden="true"></i>
+                <h2 class="h5">Selecciona una conversación</h2>
+                <p>Busca por @@usuario aunque el contacto oculte su número. Puedes responder durante las 24 horas siguientes a su último mensaje.</p>
+            </div>
+        }
+        else
+        {
+            var canReply = WhatsAppInbox.CanReply(selected);
+            <div class="p-3 border-bottom">
+                <a asp-page="./WhatsApp" asp-route-q="@Model.Search" asp-route-open="@Model.OpenOnly" asp-route-p="@Model.Current" class="wa-back">Volver a conversaciones</a>
+                <div class="d-flex gap-2 flex-wrap align-items-center justify-content-between">
+                    <h2 class="h5 m-0">@WhatsAppModel.Label(selected)</h2>
+                    <span class="badge @(canReply ? "bg-success" : "bg-secondary")">@(canReply ? "Ventana abierta" : "Ventana cerrada")</span>
+                </div>
+                <div class="text-muted small mt-1">
+                    @if (selected.Username != "") { <span>@@@selected.Username · </span> }
+                    @(selected.Phone != "" ? "+" + selected.Phone : "Sin número visible")
+                    @if (WhatsAppRecipient.IsId(selected.Contact)) { <span> · ID @selected.Contact</span> }
+                </div>
+            </div>
+            <div class="wa-thread" id="wa-history" tabindex="0" aria-label="Últimos 100 mensajes">
+                @foreach (var item in Model.History)
+                {
+                    <article class="wa-bubble @(item.Outbound ? "wa-out" : "")">
+                        <div>@Model.Body(item)</div>
+                        <small class="@(item.Status == "failed" ? "text-danger" : "")">
+                            @AppTime.ToMx(item.AtUtc).ToString("dd MMM yyyy · HH:mm")
+                            @if (item.Outbound) { <span> · @Status(item.Status)</span> }
+                        </small>
+                    </article>
+                }
+            </div>
+            @if (canReply && Model.Ready)
+            {
+                <form method="post" asp-page-handler="Reply" asp-route-chat="@selected.Id" asp-route-q="@Model.Search"
+                      asp-route-open="@Model.OpenOnly" asp-route-p="@Model.Current" class="p-3 border-top">
+                    <label class="form-label" for="wa-message">Tu respuesta</label>
+                    <textarea name="message" required maxlength="4096" id="wa-message" class="form-control" rows="3" placeholder="Escribe un mensaje"></textarea>
+                    <div class="d-flex align-items-center flex-wrap gap-2 justify-content-between mt-2">
+                        <small class="text-muted">Hasta el @AppTime.ToMx(selected.AtUtc.AddHours(24)).ToString("dd MMM · HH:mm") (CDMX)</small>
+                        <button class="btn btn-primary" type="submit">Enviar respuesta</button>
+                    </div>
+                </form>
+            }
+            else if (!canReply)
+            {
+                <p class="p-3 mb-0 small text-muted border-top">Pasaron 24 horas. Espera un nuevo mensaje del contacto para responder aquí.</p>
+            }
+        }
+    </section>
+</div>
+@section Scripts {
+    <script>
+        const historyPanel = document.getElementById('wa-history');
+        if (historyPanel) historyPanel.scrollTop = historyPanel.scrollHeight;
+    </script>
+}

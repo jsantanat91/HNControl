@@ -367,7 +367,7 @@ public async Task<IActionResult> OnPostMarkPaidAsync(string userId, int? payroll
 
             // Plantilla Utility. Params: {{1}}NombreEmpleado {{2}}Periodo {{3}}TotalNeto {{4}}FechaPago.
             await _whatsApp.SendTemplateAsync(new WhatsAppTemplateMessage(
-                phone,
+                WhatsAppRecipient.PhoneOnly(phone),
                 cfg?.WhatsAppPayrollTemplateName,
                 new[]
                 {

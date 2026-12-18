@@ -1,75 +1,21 @@
 ﻿@page
 @using HNControl.Web.Models
 @model HNControl.Web.Pages.Admin.SystemPages.ConfigurationModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Settings
 @{
+    var callbackBase = !string.IsNullOrWhiteSpace(Model.Input.PublicBaseUrl)
+        ? Model.Input.PublicBaseUrl : Settings["PublicLinks:BaseUrl"];
+    if (string.IsNullOrWhiteSpace(callbackBase)) callbackBase = $"{Request.Scheme}://{Request.Host}";
     ViewData["Title"] = "Configuraci\u00F3n del sistema";
 }
 
-<style>
-    .content-tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: .45rem;
-        align-items: center;
-        padding: .45rem;
-        margin-bottom: 1rem;
-        background: #fff;
-        border: 1px solid rgba(37, 99, 235, .12);
-        border-radius: .9rem;
-        box-shadow: 0 16px 34px rgba(15, 23, 42, .07);
-    }
-
-    .content-tabs .nav-item {
-        margin: 0;
-    }
-
-    .content-tabs .nav-link {
-        display: inline-flex;
-        align-items: center;
-        gap: .45rem;
-        min-height: 2.3rem;
-        padding: .48rem .78rem;
-        color: #25324b;
-        font-size: .88rem;
-        font-weight: 700;
-        border: 1px solid transparent;
-        border-radius: .65rem;
-        background: transparent;
-        transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
-    }
-
-    .content-tabs .nav-link:hover,
-    .content-tabs .nav-link:focus {
-        color: #1d4ed8;
-        background: #f5f8ff;
-        border-color: #d8e3ff;
-    }
-
-    .content-tabs .nav-link.active {
-        color: #2746e8;
-        background: linear-gradient(180deg, #f6f8ff 0%, #eef3ff 100%);
-        border-color: #b8c8ff;
-        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .75);
-    }
-
-    .content-tabs .tab-icon {
-        color: #64748b;
-        font-size: .82rem;
-        line-height: 1;
-    }
-
-    .content-tabs .nav-link.active .tab-icon {
-        color: #2746e8;
-    }
-</style>
-
-<div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+<div class="hn-head-card d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
     <div>
         <h1 class="h4 m-0">Configuración</h1>
-        <div class="text-muted small">General y Fiscal (SAT/PAC/SMTP) para operación central y timbrado.</div>
+        <div class="text-muted small">Empresa, facturación y canales de comunicación.</div>
     </div>
     <div class="d-flex flex-wrap justify-content-end gap-2">
-        <a class="btn btn-outline-secondary" asp-page="/Admin/System/Backup">Respaldo DB</a>
+        <a class="btn btn-outline-secondary" asp-page="/Admin/System/Backup">Respaldos</a>
     </div>
 </div>
 
@@ -86,27 +32,27 @@
     <div class="card-body">
         <ul class="nav content-tabs" id="cfgTabs" role="tablist">
             <li class="nav-item" role="presentation">
-                <button class="nav-link @(!Model.ShowZoho ? "active" : "")" type="button" data-bs-toggle="pill" data-bs-target="#tabGeneral">
-                    <span class="tab-icon" aria-hidden="true">☰</span>
+                <button class="nav-link @(!Model.ShowZoho && !Model.ShowWhatsApp ? "active" : "")" type="button" data-bs-toggle="pill" data-bs-target="#tabGeneral">
+                    <span class="tab-icon" aria-hidden="true"><i class="bi bi-sliders"></i></span>
                     <span>General</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link" type="button" data-bs-toggle="pill" data-bs-target="#tabFiscal">
-                    <span class="tab-icon" aria-hidden="true">◉</span>
+                    <span class="tab-icon" aria-hidden="true"><i class="bi bi-receipt"></i></span>
                     <span>Fiscal</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link" type="button" data-bs-toggle="pill" data-bs-target="#tabApi">
-                    <span class="tab-icon" aria-hidden="true">⌁</span>
+                    <span class="tab-icon" aria-hidden="true"><i class="bi bi-credit-card"></i></span>
                     <span>Mercado Pago</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link" type="button" data-bs-toggle="pill" data-bs-target="#tabWa">
-                    <span class="tab-icon" aria-hidden="true">✉</span>
-                    <span>WA</span>
+                <button class="nav-link @(Model.ShowWhatsApp ? "active" : "")" type="button" data-bs-toggle="pill" data-bs-target="#tabWa">
+                    <span class="tab-icon" aria-hidden="true"><i class="bi bi-whatsapp"></i></span>
+                    <span>WhatsApp</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -119,7 +65,7 @@
         </ul>
 
         <div class="tab-content">
-            <div class="tab-pane fade @(!Model.ShowZoho ? "show active" : "")" id="tabGeneral">
+            <div class="tab-pane fade @(!Model.ShowZoho && !Model.ShowWhatsApp ? "show active" : "")" id="tabGeneral">
                 <form method="post" asp-page-handler="SaveGeneral" enctype="multipart/form-data" class="row g-3">
                     <div class="col-12 col-md-4">
                         <label class="form-label">Nombre comercial</label>
@@ -143,7 +89,7 @@
                             <a class="small" asp-page="./Configuration" asp-page-handler="DownloadLogo">Descargar logo actual</a>
                         }
                     </div>
-                    <div class="col-12 d-flex gap-2">
+                    <div class="col-12 d-flex flex-wrap gap-2">
                         <button class="btn btn-primary" type="submit">Guardar datos generales</button>
                     </div>
                 </form>
@@ -367,7 +313,7 @@
                         }
                     </div>
 
-                    <div class="col-12 d-flex gap-2">
+                    <div class="col-12 d-flex flex-wrap gap-2">
                         <button class="btn btn-primary" type="submit">Guardar Mercado Pago</button>
                         <button class="btn btn-outline-primary" type="submit" asp-page-handler="CheckMercadoPagoConnection">Probar conexión Mercado Pago</button>
                     </div>
@@ -377,11 +323,14 @@
                 </form>
             </div>
 
-            <div class="tab-pane fade" id="tabWa">
+            <div class="tab-pane fade @(Model.ShowWhatsApp ? "show active" : "")" id="tabWa">
                 <form method="post" asp-page-handler="SaveWhatsApp" class="row g-3">
                     <div class="col-12">
-                        <div class="fw-semibold">WhatsApp Business · Meta Cloud API</div>
-                        <div class="text-muted small">Envío oficial vía graph.facebook.com. Los mensajes iniciados por el negocio requieren plantillas aprobadas en Meta.</div>
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                            <div><h2 class="h5 mb-1">WhatsApp Business</h2>
+                                <p class="text-muted small mb-0">Conecta la cuenta de Meta para recibir mensajes y enviar avisos.</p></div>
+                            <a class="btn btn-outline-primary" asp-page="./WhatsApp">Abrir bandeja</a>
+                        </div>
                     </div>
 
                     <div class="col-12 col-md-3">
@@ -408,7 +357,7 @@
                     </div>
 
                     <div class="col-6 col-md-4">
-                        <label class="form-label">WABA ID (opcional)</label>
+                        <label class="form-label">WABA ID · requerido para recibir</label>
                         <input class="form-control" asp-for="Input.WhatsAppWabaId" placeholder="ID de la cuenta WhatsApp Business" />
                     </div>
 
@@ -423,15 +372,23 @@
                         <div class="form-text">Debe coincidir con el idioma configurado en la plantilla de Meta.</div>
                     </div>
 
-                    <div class="col-12 col-md-6">
-                        <label class="form-label">Webhook Verify Token (opcional)</label>
-                        <input class="form-control" asp-for="Input.WhatsAppWebhookVerifyToken" placeholder="Cadena que eliges tú; debe coincidir en Meta" />
+                    <div class="col-12 border-top pt-3">
+                        <h3 class="h6">Recepción de mensajes</h3>
+                        <p class="small text-muted mb-1">En Meta, suscribe el campo <code>messages</code> a esta URL. Usa el mismo token de verificación en ambos sistemas.</p>
+                        <code class="text-break">@(callbackBase.TrimEnd('/'))/api/whatsapp/webhook</code>
                     </div>
-
                     <div class="col-12 col-md-6">
-                        <label class="form-label">Teléfonos internos para alertas</label>
+                        <label class="form-label" asp-for="Input.WhatsAppWebhookVerifyToken">Token de verificación</label>
+                        <input class="form-control" asp-for="Input.WhatsAppWebhookVerifyToken" type="password" autocomplete="new-password" placeholder="@(Model.HasVerifyToken ? "Guardado · deja vacío para conservar" : "Elige una cadena privada")" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label" asp-for="Input.WhatsAppAppSecret">Secreto de la aplicación de Meta</label>
+                        <input class="form-control" asp-for="Input.WhatsAppAppSecret" type="password" autocomplete="new-password" placeholder="@(Model.HasWebhookSecret ? "Guardado · deja vacío para conservar" : "App Secret de la aplicación")" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label">Destinatarios internos de tickets</label>
                         <input class="form-control" asp-for="Input.WhatsAppInternalPhonesCsv" placeholder="525655273643, 5255..." />
-                        <div class="form-text">Separados por coma. Se usan para tickets y alertas internas.</div>
+                        <div class="form-text">Separa los teléfonos o identificadores de WhatsApp (BSUID) con comas.</div>
                     </div>
 
                     <div class="col-12 col-md-3">
@@ -483,10 +440,10 @@
                     <div class="col-12 col-lg-6">
                         <label class="form-label">Nombre de plantilla Tickets/alertas (Utility)</label>
                         <input class="form-control" asp-for="Input.WhatsAppTicketTemplateName" placeholder="Ej: hn_alerta_ticket" />
-                        <div class="form-text">Utility. Parámetro: {{1}} = resumen de la alerta.</div>
+                        <div class="form-text">Parámetros de la plantilla en orden de envío · ticket, cliente, sucursal y estado.</div>
                     </div>
 
-                    <div class="col-12 d-flex gap-2">
+                    <div class="col-12 d-flex flex-wrap gap-2">
                         <button class="btn btn-primary" type="submit">Guardar WhatsApp</button>
                         <button class="btn btn-outline-primary" type="submit" asp-page-handler="CheckWhatsAppConnection">Probar conexión</button>
                     </div>
@@ -497,14 +454,14 @@
 
                 <form method="post" asp-page-handler="TestWhatsApp" class="row g-3 mt-2">
                     <div class="col-12 col-md-5">
-                        <label class="form-label">Enviar prueba WhatsApp</label>
-                        <input class="form-control" asp-for="Input.WhatsAppTestPhone" placeholder="525655273643" />
+                        <label class="form-label">Destinatario de la prueba</label>
+                        <input class="form-control" asp-for="Input.WhatsAppTestPhone" placeholder="@@usuario, teléfono o ID de WhatsApp" />
                     </div>
                     <div class="col-12 col-md-3 d-flex align-items-end">
                         <button class="btn btn-outline-success w-100" type="submit">Probar WhatsApp</button>
                     </div>
                     <div class="col-12">
-                        <div class="form-text">Guarda la configuración WA antes de probar el envío.</div>
+                        <div class="form-text">Guarda antes de probar. Usa un @@usuario que haya escrito a esta cuenta en las últimas 24 horas.</div>
                     </div>
                 </form>
             </div>

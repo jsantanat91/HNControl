@@ -63,6 +63,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public DbSet<PermissionAuditLog> PermissionAuditLogs => Set<PermissionAuditLog>();
     public DbSet<LoginTwoFactorChallenge> LoginTwoFactorChallenges => Set<LoginTwoFactorChallenge>();
     public DbSet<EmployeeOrgChartNode> EmployeeOrgChartNodes => Set<EmployeeOrgChartNode>();
+    public DbSet<WhatsAppEntry> WhatsAppEntries => Set<WhatsAppEntry>();
+    public DbSet<WhatsAppWebhookKey> WhatsAppWebhookKeys => Set<WhatsAppWebhookKey>();
     public DbSet<SystemConfiguration> SystemConfigurations => Set<SystemConfiguration>();
     public DbSet<ZohoBooksConnection> ZohoBooksConnections => Set<ZohoBooksConnection>();
     public DbSet<ZohoInvoiceDraftOperation> ZohoInvoiceDraftOperations => Set<ZohoInvoiceDraftOperation>();

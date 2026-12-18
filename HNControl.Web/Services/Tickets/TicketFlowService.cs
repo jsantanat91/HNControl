@@ -766,7 +766,8 @@ public class TicketFlowService : ITicketFlowService
             if (cfg?.WhatsAppEnabled != true || !cfg.WhatsAppNotifyTickets)
                 return [];
 
-            return SplitPhones(cfg.WhatsAppInternalPhonesCsv);
+            return WhatsAppRecipient.Alerts(cfg.WhatsAppInternalPhonesCsv)
+                .Select(x => WhatsAppRecipient.IsId(x) ? x : "+" + x).ToList();
         }
         catch
         {
@@ -789,14 +790,6 @@ public class TicketFlowService : ITicketFlowService
             return false;
         }
     }
-
-    private static List<string> SplitPhones(string csv)
-        => (csv ?? "")
-            .Split(new[] { ',', ';', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(x => new string(x.Where(char.IsDigit).ToArray()))
-            .Where(x => x.Length >= 10)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
 
     private static string ToPlainText(string subject, string htmlBody)
     {

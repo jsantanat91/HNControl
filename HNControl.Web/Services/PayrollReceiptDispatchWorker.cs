@@ -186,7 +186,7 @@ public class PayrollReceiptDispatchWorker : BackgroundService
 
             // Plantilla Utility. Params: {{1}}NombreEmpleado {{2}}Periodo {{3}}TotalNeto {{4}}FechaPago.
             await whatsApp.SendTemplateAsync(new WhatsAppTemplateMessage(
-                phone,
+                WhatsAppRecipient.PhoneOnly(phone),
                 cfg?.WhatsAppPayrollTemplateName,
                 new[]
                 {

@@ -3,9 +3,14 @@ namespace HNControl.Web.Services;
 /// <summary>Versioned release notes shipped with the application; no database changes.</summary>
 public static class ApplicationRelease
 {
-    public const string Version = "2.6.25";
+    public const string Version = "2.6.26";
     public static IReadOnlyList<ReleaseNote> History { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseNote("2.6.26", new DateOnly(2026, 12, 18), "WhatsApp y diseño de HN Control", new[]
+        {
+            new ReleaseChange("WhatsApp", "Busca por usuario y responde desde Sistema incluso cuando el contacto oculta su número. La bandeja requiere conectar el webhook de Meta."),
+            new ReleaseChange("Interfaz", "Encabezados azul marino, tipografía Inter, tarjetas más limpias y estados con mejor contraste.")
+        }),
         new ReleaseNote("2.6.25", new DateOnly(2026, 12, 16), "Condiciones base del anexo de Check-in", new[]
         {
             new ReleaseChange("Servicios web", "Carga una propuesta editable de plazos y condiciones en los campos vacíos del anexo de Check-in.")

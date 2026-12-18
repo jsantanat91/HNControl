@@ -198,7 +198,7 @@ public class LoginModel : PageModel
                 // Plantilla Utility "folio" (hn_folio). Params: {{1}}Nombre {{2}}Folio.
                 // Si no hay plantilla configurada, cae a texto libre (ventana 24h / pruebas).
                 await _whatsApp.SendTemplateAsync(new WhatsAppTemplateMessage(
-                    phone,
+                    WhatsAppRecipient.PhoneOnly(phone),
                     cfg?.WhatsAppOtpTemplateName,
                     new[] { employeeName, code },
                     FallbackText: message));
